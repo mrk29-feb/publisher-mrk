@@ -1,0 +1,415 @@
+/* ==========================================================================
+   PUBLISHER STUDIO MRK: LAYOUT BUKU (PDF lewat pdfmake, EPUB 3)
+   - susunBuku(): data buku dari naskah (.docx atau ZIP Novela) + data proyek
+   - pdf(): PDF buku final, dummy ber-watermark untuk ISBN, atau cuplikan
+   - epub(): EPUB 3 (novel, opsional untuk akademik)
+   Dua lintasan: lintasan 1 mencatat halaman tiap bab, lintasan 2 menulis
+   daftar isi, nomor halaman romawi/arab, dan judul berjalan.
+   ========================================================================== */
+(function (root) {
+  'use strict';
+  const PB = root.PB; const DX = root.PBDocx; const D = root.PB_DATA;
+  const T = {};
+  const MM = 2.8346;
+  const teks = (runs) => (runs || []).map((r) => r.x).join('');
+  const escX = (s) => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+
+  // ---------------- data buku ----------------
+  T.lini = (p, set) => (set.lini || D.LINI_BAWAAN).find((l) => l.id === p.lini) || D.LINI_BAWAAN[0];
+  T.susunBuku = (p, set, kamusPenulis) => {
+    const lini = T.lini(p, set); const profil = set.profil || PB.profilBawaan();
+    const orang = PB.penulisProyek(p, kamusPenulis);
+    const B = { judul: p.judul || 'Tanpa Judul', subjudul: p.subjudul || '', lini, profil, akademik: lini.id !== 'novel', book_chapter: PB.bookChapter(p), depan: [], bab: [], belakang: [], penulis: orang.penulis, editor: orang.editor, p };
+    if (B.book_chapter) {
+      if (p.naskah_depan && p.naskah_depan.model) { const s = DX.susun(p.naskah_depan.model); s.depan.concat(s.bab).forEach((d) => B.depan.push(Object.assign({ gambar: p.naskah_depan.model.gambar, catatan: p.naskah_depan.model.catatan }, d, { jenis: d.jenis || 'pengantar' }))); }
+      (p.bab_penulis || []).filter((b) => b.status !== 'ditolak' && b.naskah && b.naskah.model).forEach((b) => {
+        const s = DX.susunBab(b.naskah.model);
+        const namaPenulis = (b.penulis_ids || []).map((id) => PB.namaLengkap(kamusPenulis[id])).filter(Boolean);
+        B.bab.push({ id: b.id, judul: b.judul || s.judul, penulis: s.penulis.length ? s.penulis : namaPenulis, afiliasi: s.afiliasi, abstrak: s.abstrak, kata_kunci: s.kata_kunci, blok: s.blok, gambar: b.naskah.model.gambar, catatan: b.naskah.model.catatan });
+      });
+    } else if (p.naskah && p.naskah.model) {
+      const s = DX.susun(p.naskah.model); const g = p.naskah.model.gambar; const c = p.naskah.model.catatan;
+      B.judul = p.judul || s.judul_buku || B.judul; B.subjudul = p.subjudul || s.subjudul || '';
+      s.depan.forEach((d) => B.depan.push(Object.assign({ gambar: g, catatan: c }, d)));
+      s.bab.forEach((d, i) => B.bab.push(Object.assign({ id: 'b' + (i + 1), gambar: g, catatan: c }, d)));
+      s.belakang.forEach((d) => B.belakang.push(Object.assign({ gambar: g, catatan: c }, d)));
+    }
+    // Tentang penulis dari data penulis bila naskah tidak memuatnya
+    if (!B.belakang.some((x) => x.jenis === 'tentang')) {
+      const daftar = (B.book_chapter ? B.editor.concat(B.penulis) : B.penulis.concat(B.editor)).filter((x) => x && x.bio);
+      if (daftar.length) B.belakang.push({ jenis: 'tentang', judul: daftar.length > 1 ? 'Tentang Penulis' : (B.book_chapter && B.editor.length && !B.penulis.length ? 'Tentang Editor' : 'Tentang Penulis'), blok: [].concat(...daftar.map((o) => [{ t: 'h3', runs: [{ x: PB.namaLengkap(o) }] }, ...String(o.bio).split(/\n\s*\n/).map((x) => ({ t: 'p', runs: [{ x: x.trim() }] }))])) });
+    }
+    B.jumlah_kata = [].concat(...B.bab.map((b) => b.blok)).filter((x) => x.runs).reduce((n, x) => n + PB.jumlahKata(teks(x.runs)), 0);
+    return B;
+  };
+  T.struktur = (B) => ({ depan: B.depan, bab: B.bab.map((b) => Object.assign({}, b)), belakang: B.belakang });
+
+  // ---------------- pdfmake & font ----------------
+  const muatSkrip = (src) => new Promise((res, rej) => { if (document.querySelector(`script[src="${src}"]`) && (src.includes('pdfmake') ? root.pdfMake : true)) return res(); const sc = document.createElement('script'); sc.src = src; sc.onload = res; sc.onerror = () => rej(new Error('Gagal memuat ' + src)); document.head.appendChild(sc); });
+  const keBase64 = (buf) => { const b = new Uint8Array(buf); let s = ''; for (let i = 0; i < b.length; i += 0x8000) s += String.fromCharCode.apply(null, b.subarray(i, i + 0x8000)); return btoa(s); };
+  const FONT = {
+    'ss4-400.woff': 'fonts/source-serif-4-latin-400-normal.woff', 'ss4-400i.woff': 'fonts/source-serif-4-latin-400-italic.woff', 'ss4-700.woff': 'fonts/source-serif-4-latin-700-normal.woff', 'ss4-700i.woff': 'fonts/source-serif-4-latin-700-italic.woff',
+    'ssa-400.woff': 'fonts/source-sans-3-latin-400-normal.woff', 'ssa-400i.woff': 'fonts/source-sans-3-latin-400-italic.woff', 'ssa-700.woff': 'fonts/source-sans-3-latin-700-normal.woff', 'ssa-700i.woff': 'fonts/source-sans-3-latin-700-italic.woff',
+    'lora-400.woff': 'fonts/lora-latin-400-normal.woff', 'lora-400i.woff': 'fonts/lora-latin-400-italic.woff', 'lora-700.woff': 'fonts/lora-latin-700-normal.woff', 'lora-700i.woff': 'fonts/lora-latin-700-italic.woff', 'dmserif.woff': 'fonts/dm-serif-display-latin-400-normal.woff'
+  };
+  T.muatPdfMake = async () => {
+    if (!root.pdfMake) await muatSkrip('js/vendor/pdfmake.min.js');
+    const pm = root.pdfMake; pm.vfs = pm.vfs || {};
+    await Promise.all(Object.entries(FONT).map(async ([nama, url]) => { if (pm.vfs[nama]) return; const r = await fetch(url); if (!r.ok) throw new Error('Font tidak ditemukan: ' + url); pm.vfs[nama] = keBase64(await r.arrayBuffer()); }));
+    pm.fonts = {
+      SourceSerif: { normal: 'ss4-400.woff', italics: 'ss4-400i.woff', bold: 'ss4-700.woff', bolditalics: 'ss4-700i.woff' },
+      SourceSans: { normal: 'ssa-400.woff', italics: 'ssa-400i.woff', bold: 'ssa-700.woff', bolditalics: 'ssa-700i.woff' },
+      Lora: { normal: 'lora-400.woff', italics: 'lora-400i.woff', bold: 'lora-700.woff', bolditalics: 'lora-700i.woff' },
+      DMSerif: { normal: 'dmserif.woff', italics: 'dmserif.woff', bold: 'dmserif.woff', bolditalics: 'dmserif.woff' }
+    };
+    return pm;
+  };
+  T.keBlob = (pm, dd) => new Promise((res, rej) => { try { pm.createPdf(dd).getBlob((b) => res(b)); } catch (e) { rej(e); } });
+
+  // Gambar: format non-PNG/JPG diubah lewat kanvas; gambar sangat besar diperkecil
+  const CACHE = new Map();
+  T.gambarSiap = async (src, maksPx, kualitas) => {
+    if (!src) return null; const kunci = src.slice(0, 64) + src.length + ':' + (maksPx || 0) + ':' + (kualitas || 0);
+    if (CACHE.has(kunci)) return CACHE.get(kunci);
+    const pr = new Promise((res) => {
+      const img = new Image(); img.onload = () => {
+        const png = /^data:image\/png/.test(src); const jpg = /^data:image\/jpe?g/.test(src); const maks = maksPx || 2200;
+        const skala = Math.min(1, maks / Math.max(img.width, img.height));
+        if ((png || jpg) && skala === 1 && !kualitas) return res({ data: src, w: img.width, h: img.height });
+        const c = document.createElement('canvas'); c.width = Math.max(1, Math.round(img.width * skala)); c.height = Math.max(1, Math.round(img.height * skala));
+        const ctx = c.getContext('2d'); if (!png) { ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height); } ctx.drawImage(img, 0, 0, c.width, c.height);
+        res({ data: png && !kualitas ? c.toDataURL('image/png') : c.toDataURL('image/jpeg', kualitas || 0.88), w: c.width, h: c.height });
+      };
+      img.onerror = () => res(null); img.src = src;
+    });
+    CACHE.set(kunci, pr); if (CACHE.size > 80) CACHE.delete(CACHE.keys().next().value);
+    return pr;
+  };
+
+  // Kata berhubung dijaga utuh agar perataan kiri-kanan rapi
+  const segmen = (t) => String(t).split(/(\S*\p{L}-\p{L}\S*\s?)/u).filter(Boolean).map((x) => (/\p{L}-\p{L}/u.test(x) ? { text: x, noWrap: true } : { text: x }));
+  T.runsPdf = (runs, ctx) => {
+    const out = [];
+    (runs || []).forEach((r) => {
+      if (r.fn) { if (ctx) { ctx.catatan.push(r.fn); out.push({ text: String(ctx.catatan.length), sup: true, fontSize: 7 }); } return; }
+      const gaya = {}; if (r.b) gaya.bold = true; if (r.i) gaya.italics = true; if (r.sup) gaya.sup = true; if (r.sub) gaya.sub = true; if (r.u) gaya.decoration = 'underline';
+      const x = String(r.x).replace(/\t/g, '    ');
+      if (gaya.sup || gaya.sub) out.push(Object.assign({ text: x }, gaya)); else segmen(x).forEach((s) => out.push(Object.assign(s, gaya)));
+    });
+    return out.length ? out : [{ text: '' }];
+  };
+
+  // ---------------- gaya per lini ----------------
+  const GAYA = (lini) => {
+    const ak = lini.id !== 'novel'; const fi = lini.font_isi === 'Lora' ? 'Lora' : 'SourceSerif'; const fj = lini.font_judul === 'DMSerif' ? 'DMSerif' : 'SourceSans';
+    return {
+      fi, fj, ak,
+      isi: { font: fi, fontSize: lini.ukuran_isi || 10.5, lineHeight: lini.spasi || 1.35, alignment: 'justify' },
+      labelBab: { font: ak ? 'SourceSans' : 'Lora', fontSize: 8.5, characterSpacing: 2.2, color: '#6b6b6b', alignment: 'center' },
+      judulBab: { font: fj, fontSize: ak ? 17 : 19, bold: ak, alignment: 'center', lineHeight: 1.15 },
+      judulDepan: { font: fj, fontSize: ak ? 15 : 17, bold: ak, alignment: 'center' },
+      h2: { font: ak ? 'SourceSans' : fi, fontSize: ak ? 11.5 : 11, bold: true, lineHeight: 1.2 },
+      h3: { font: ak ? 'SourceSans' : fi, fontSize: 10.5, bold: true, italics: true, lineHeight: 1.2 },
+      h4: { font: fi, fontSize: 10.5, bold: true, italics: true },
+      caption: { font: ak ? 'SourceSans' : fi, fontSize: 8.6, alignment: 'center', lineHeight: 1.2, color: '#222' },
+      kutipan: { font: fi, fontSize: (lini.ukuran_isi || 10.5) - 0.8, italics: true, lineHeight: 1.3, alignment: 'justify' },
+      pustaka: { font: fi, fontSize: (lini.ukuran_isi || 10.5) - 1, lineHeight: 1.25, alignment: 'left' },
+      tabel: { font: ak ? 'SourceSans' : fi, fontSize: 8.6, lineHeight: 1.15 },
+      kecil: { font: ak ? 'SourceSans' : fi, fontSize: 7.6, lineHeight: 1.3, color: '#333' },
+      abstrak: { font: fi, fontSize: 9, lineHeight: 1.28, alignment: 'justify' }
+    };
+  };
+
+  // ---------------- blok → pdfmake ----------------
+  T.blokPdf = async (blok, ctxBab, G, lebarIsi, opsi) => {
+    const out = []; let awal = true; let daftar = null;
+    const tutupDaftar = () => { if (daftar) { out.push(daftar.node); daftar = null; } };
+    for (let i = 0; i < blok.length; i++) {
+      const b = blok[i];
+      if (b.t !== 'li') tutupDaftar();
+      if (b.t === 'h2' || b.t === 'h3' || b.t === 'h4') {
+        const id = `h_${ctxBab.idBab}_${i}`; const node = { text: T.runsPdf(b.runs.map((r) => Object.assign({}, r, { b: 0 }))), style: b.t, margin: b.t === 'h2' ? [0, 12, 0, 5] : [0, 9, 0, 4], headlineLevel: 1 };
+        if (b.t === 'h2' && G.ak) { node.id = id; ctxBab.sub.push({ id, teks: teks(b.runs).trim() }); }
+        out.push(node); awal = true; continue;
+      }
+      if (b.t === 'p' || b.t === 'abstrak' || b.t === 'katakunci') { out.push({ text: T.runsPdf(b.runs, ctxBab), style: 'isi', leadingIndent: awal || b.tengah ? 0 : 14, alignment: b.tengah ? 'center' : undefined, margin: [0, 0, 0, G.ak ? 3.5 : 1.5] }); awal = false; continue; }
+      if (b.t === 'li') {
+        const tipe = b.ordered ? 'ol' : 'ul';
+        if (!daftar || daftar.tipe !== tipe) { tutupDaftar(); daftar = { tipe, node: { [tipe]: [], style: 'isi', margin: [6, 0, 0, 4] } }; }
+        daftar.node[tipe].push({ text: T.runsPdf(b.runs, ctxBab), margin: [(b.level || 0) * 14, 0, 0, 1.5] }); awal = false; continue;
+      }
+      if (b.t === 'kutipan') { out.push({ text: T.runsPdf(b.runs, ctxBab), style: 'kutipan', margin: [22, 3, 22, 6] }); awal = true; continue; }
+      if (b.t === 'pustaka') { out.push({ text: T.runsPdf(b.runs, ctxBab), style: 'pustaka', margin: [14, 0, 0, 4], leadingIndent: -14 }); continue; }
+      if (b.t === 'pemisah') { out.push(T.ornamen(lebarIsi, G)); awal = true; continue; }
+      if (b.t === 'penulis_bab' || b.t === 'afiliasi') { out.push({ text: teks(b.runs), alignment: 'center', italics: b.t === 'afiliasi', fontSize: 9 }); continue; }
+      if (b.t === 'caption') {
+        const t = teks(b.runs).trim(); const m = t.match(/^((?:Tabel|Gambar|Grafik|Bagan)\s+[\dIVX.]+[.:]?)\s*(.*)$/i);
+        const id = `c_${ctxBab.idBab}_${i}`; const jenis = m && /tabel/i.test(m[1]) ? 'tabel' : 'gambar';
+        if (G.ak) ctxBab.ket.push({ id, jenis, teks: t });
+        out.push({ id, text: m ? [{ text: m[1] + ' ', bold: true }, { text: m[2] }] : t, style: 'caption', margin: jenis === 'tabel' ? [10, 6, 10, 3] : [10, 2, 10, 8] });
+        awal = true; continue;
+      }
+      if (b.t === 'gambar') {
+        const g = ctxBab.gambar && ctxBab.gambar[b.rid]; const siap = g ? await T.gambarSiap(g.data, opsi.maks_px_gambar, opsi.kualitas_gambar) : null;
+        if (!siap) { out.push({ text: '[Gambar tidak dapat ditampilkan: ganti dengan PNG/JPG]', italics: true, color: '#b33', alignment: 'center', margin: [0, 4, 0, 4] }); continue; }
+        let w = b.cx ? b.cx / 914400 * 72 : siap.w * 0.75; let h = b.cy ? b.cy / 914400 * 72 : siap.h * 0.75;
+        const skala = Math.min(1, lebarIsi / w, (opsi.tinggi_maks_gambar || 380) / h); w *= skala; h *= skala;
+        out.push({ image: siap.data, width: w, height: h, alignment: 'center', margin: [0, 6, 0, 2] }); awal = true; continue;
+      }
+      if (b.t === 'rumus') { out.push({ text: b.teks || '(rumus)', italics: true, alignment: 'center', margin: [0, 4, 0, 6], font: 'SourceSerif' }); continue; }
+      if (b.t === 'tabel') { out.push(T.tabelPdf(b, ctxBab, lebarIsi)); awal = true; continue; }
+    }
+    tutupDaftar();
+    return out;
+  };
+  T.tabelPdf = (b, ctxBab) => {
+    const kolom = Math.max(1, ...b.baris.map((r) => r.reduce((n, c) => n + (c.colspan || 1), 0)));
+    const body = b.baris.map((r, ri) => {
+      const baris = [];
+      r.forEach((c) => {
+        const isi = c.lanjut ? '' : c.paragraf.map((ps) => T.runsPdf(ps, ctxBab)).reduce((a, x, k) => a.concat(k ? [{ text: '\n' }] : [], x), []);
+        const sel = { text: isi, bold: ri === 0 && b.kepala ? true : undefined, fillColor: ri === 0 && b.kepala ? '#eef1f5' : undefined };
+        if ((c.colspan || 1) > 1) { sel.colSpan = c.colspan; baris.push(sel); for (let k = 1; k < c.colspan; k++) baris.push({}); } else baris.push(sel);
+      });
+      while (baris.length < kolom) baris.push({ text: '' });
+      return baris.slice(0, kolom);
+    });
+    const panjang = Array.from({ length: kolom }, (_, k) => Math.max(1, ...body.map((r) => (r[k] && r[k].text ? JSON.stringify(r[k].text).length : 1))));
+    const widths = panjang.every((x) => x < 40) ? Array(kolom).fill('*') : panjang.map((x) => (x > 60 ? '*' : 'auto'));
+    return { table: { headerRows: b.kepala && body.length > 1 ? 1 : 0, widths, body, dontBreakRows: true }, style: 'tabel', margin: [0, 2, 0, 8], layout: { hLineWidth: (i, node) => (i === 0 || i === node.table.body.length || i === (node.table.headerRows || 0) ? 0.8 : 0.3), vLineWidth: () => 0.3, hLineColor: () => '#555', vLineColor: () => '#bbb', paddingLeft: () => 4, paddingRight: () => 4, paddingTop: () => 2.5, paddingBottom: () => 2.5 } };
+  };
+  T.ornamen = (lebar) => { const c = lebar / 2; return { canvas: [{ type: 'line', x1: c - 34, y1: 5, x2: c - 7, y2: 5, lineWidth: 0.5, lineColor: '#888' }, { type: 'polyline', closePath: true, points: [{ x: c, y: 1 }, { x: c + 4, y: 5 }, { x: c, y: 9 }, { x: c - 4, y: 5 }], color: '#888' }, { type: 'line', x1: c + 7, y1: 5, x2: c + 34, y2: 5, lineWidth: 0.5, lineColor: '#888' }], margin: [0, 8, 0, 8] }; };
+  const garisBawah = (lebar, warna) => ({ canvas: [{ type: 'line', x1: lebar / 2 - 22, y1: 0, x2: lebar / 2 + 22, y2: 0, lineWidth: 1.2, lineColor: warna || '#888' }], margin: [0, 6, 0, 18] });
+
+  // ---------------- definisi PDF ----------------
+  T.definisi = async (B, set, opsi, posisi) => {
+    opsi = Object.assign({ sampul: true, belakang: true, dummy: false, cuplikan: false }, opsi || {});
+    const p = B.p; const lini = B.lini; const profil = B.profil; const G = GAYA(lini);
+    const W = lini.ukuran.lebar_mm * MM, H = lini.ukuran.tinggi_mm * MM; const mg = lini.margin_mm.map((x) => x * MM);
+    const lebarIsi = W - mg[0] - mg[2];
+    const isi = []; const idHalaman = []; // id node yang dicatat posisinya
+    const tandai = (id) => { idHalaman.push(id); return id; };
+    const tahun = (p.metadata.tanggal_terbit || PB.hariIni()).slice(0, 4);
+    const daftarIsi = []; const daftarKet = [];
+    const halBaru = () => ({ text: '', pageBreak: 'before' });
+    // 1. sampul
+    if (opsi.sampul && opsi.sampulDepan) isi.push({ image: opsi.sampulDepan, width: W, height: H, absolutePosition: { x: 0, y: 0 }, id: tandai('sampul') });
+    // 2. halaman judul
+    const byline = B.book_chapter ? (B.editor.length ? 'Editor:\n' + B.editor.map(PB.namaLengkap).join('\n') : '') : B.penulis.map(PB.namaLengkap).join('\n');
+    const logo = profil.logo ? await T.gambarSiap(profil.logo, 600) : null;
+    isi.push({ id: tandai('judul'), stack: [
+      { text: B.judul, font: G.fj, bold: G.ak, fontSize: G.ak ? 21 : 24, alignment: 'center', lineHeight: 1.12, margin: [0, H * 0.16, 0, 8] },
+      B.subjudul ? { text: B.subjudul, font: G.fi, italics: true, fontSize: 11.5, alignment: 'center', margin: [0, 0, 0, 0] } : { text: '' },
+      { text: byline, font: G.ak ? 'SourceSans' : G.fi, fontSize: 10.5, alignment: 'center', lineHeight: 1.3, margin: [0, 34, 0, 0] },
+      logo ? { image: logo.data, fit: [90, 46], alignment: 'center', margin: [0, H * 0.2, 0, 6] } : { text: '', margin: [0, H * 0.24, 0, 0] },
+      { text: profil.merek || '', font: G.ak ? 'SourceSans' : G.fi, fontSize: 10, bold: true, alignment: 'center' },
+      { text: `${profil.kota || ''} ${tahun}`.trim(), font: G.ak ? 'SourceSans' : G.fi, fontSize: 9, alignment: 'center', color: '#444' }
+    ], pageBreak: opsi.sampul && opsi.sampulDepan ? 'before' : undefined });
+    // 3. halaman hak cipta
+    const md = p.metadata; const isbnTeks = p.isbn && p.isbn.pakai ? (opsi.dummy ? 'ISBN: (dalam proses pengajuan)' : (p.isbn.nomor ? `ISBN: ${p.isbn.nomor} (PDF)` : '')) : '';
+    const totalHal = posisi && posisi._total ? `${PB.romawi(posisi._romawi)} + ${posisi._arab} hlm.; ${lini.ukuran.lebar_mm / 10} × ${lini.ukuran.tinggi_mm / 10} cm` : `${lini.ukuran.lebar_mm / 10} × ${lini.ukuran.tinggi_mm / 10} cm`;
+    const baris = [];
+    baris.push({ text: B.judul + (B.subjudul ? ': ' + B.subjudul : ''), bold: true });
+    if (B.book_chapter) { if (B.editor.length) baris.push('Editor: ' + B.editor.map(PB.namaLengkap).join(', ')); } else baris.push('Penulis: ' + B.penulis.map(PB.namaLengkap).join(', '));
+    if (md.penyunting) baris.push('Penyunting: ' + md.penyunting); if (md.penata_letak) baris.push('Penata letak: ' + md.penata_letak); if (md.desain_sampul) baris.push('Desain sampul: ' + md.desain_sampul);
+    baris.push(' '); baris.push(`${md.edisi || 'Edisi pertama'}, ${md.tanggal_terbit ? PB.BULAN[+md.tanggal_terbit.slice(5, 7) - 1] + ' ' + tahun : tahun}`); baris.push(totalHal); if (isbnTeks) baris.push({ text: isbnTeks, bold: true });
+    const kdt = []; if (p.isbn && p.isbn.pakai && !opsi.dummy) { if (p.isbn.kdt_gambar) { const k = await T.gambarSiap(p.isbn.kdt_gambar, 1400); if (k) kdt.push({ image: k.data, fit: [lebarIsi, 140], margin: [0, 6, 0, 6] }); } else if (p.isbn.kdt) kdt.push({ table: { widths: ['*'], body: [[{ text: [{ text: 'Katalog Dalam Terbitan (KDT)\n', bold: true }, p.isbn.kdt], fontSize: 7, lineHeight: 1.2 }]] }, layout: { hLineWidth: () => 0.4, vLineWidth: () => 0.4 }, margin: [0, 6, 0, 6] }); }
+    const penerbitBaris = [{ text: 'Diterbitkan oleh:', italics: true }, { text: profil.merek || '', bold: true }, profil.nama_pt || '', [profil.alamat, profil.kota, profil.provinsi, profil.kode_pos].filter(Boolean).join(', '), [profil.email, profil.website].filter(Boolean).join(' · ')];
+    if (profil.ikapi) penerbitBaris.push('Anggota IKAPI ' + profil.ikapi);
+    const hak = ['© ' + tahun + ' ' + (B.book_chapter ? 'Para penulis' : B.penulis.map((x) => x.nama).join(', ')) + '. Hak cipta dilindungi Undang-Undang Nomor 28 Tahun 2014 tentang Hak Cipta.', 'Dilarang memperbanyak, menyebarluaskan, atau mengalihwujudkan sebagian atau seluruh isi buku ini dalam bentuk apa pun tanpa izin tertulis dari penulis dan penerbit.'];
+    if (md.pernyataan_ai) hak.push(md.pernyataan_ai);
+    if (!G.ak) hak.push('Buku ini adalah karya fiksi. Nama, tokoh, tempat, dan peristiwa merupakan hasil imajinasi; kemiripan dengan kejadian atau orang nyata adalah kebetulan belaka.');
+    isi.push({ id: tandai('hakcipta'), pageBreak: 'before', stack: [{ text: '', margin: [0, H * 0.12, 0, 0] }, ...baris.map((x) => (typeof x === 'string' ? { text: x } : x)), ...kdt, { text: ' ' }, ...penerbitBaris.map((x) => (typeof x === 'string' ? { text: x } : x)), { text: ' ' }, ...hak.map((x) => ({ text: x, margin: [0, 0, 0, 3] }))], style: 'kecil' });
+    // 4. bagian depan (persembahan, pengantar)
+    const ctxKosong = (idBab, g, c) => ({ idBab, catatan: [], sub: [], ket: [], gambar: g, catatanKaki: c });
+    for (let i = 0; i < B.depan.length; i++) {
+      const d = B.depan[i]; const id = tandai('depan_' + i);
+      if (d.jenis === 'persembahan') { isi.push(halBaru()); isi.push({ id, stack: (await T.blokPdf(d.blok, ctxKosong(id, d.gambar), G, lebarIsi, opsi)).map((x) => Object.assign(x, { alignment: 'center', italics: true, leadingIndent: 0 })), margin: [20, H * 0.25, 20, 0] }); continue; }
+      isi.push(halBaru()); isi.push({ id, text: d.judul, style: 'judulDepan', margin: [0, 24, 0, 4] }); isi.push(garisBawah(lebarIsi));
+      daftarIsi.push({ id, teks: d.judul, romawi: true, level: 0 });
+      const ctx = ctxKosong(id, d.gambar, d.catatan); isi.push(...await T.blokPdf(d.blok, ctx, G, lebarIsi, opsi));
+    }
+    // 5. daftar isi (dan daftar tabel/gambar) diisi nomor dari lintasan 1
+    const nomorHal = (id) => { if (!posisi || !posisi[id]) return '000'; const pg = posisi[id]; return pg >= posisi._awalArab ? String(pg - posisi._awalArab + 1) : PB.romawi(pg - posisi._awalRomawi + 1); };
+    const tempatDaftar = isi.length; // disisipkan setelah semua entri diketahui
+    // 6. bab
+    const ctxBabs = [];
+    const babs = opsi.cuplikan ? B.bab.slice(0, opsi.cuplikan_bab || 1) : B.bab;
+    for (let i = 0; i < babs.length; i++) {
+      const b = babs[i]; const idBab = tandai('bab_' + i); const ctx = ctxKosong(idBab, b.gambar, b.catatan); ctxBabs.push(ctx);
+      isi.push(halBaru());
+      const label = G.ak ? `BAB ${i + 1}` : `BAB ${i + 1}`;
+      isi.push({ id: idBab, text: label, style: 'labelBab', margin: [0, G.ak ? 28 : 40, 0, 6] });
+      isi.push({ text: b.judul, style: 'judulBab', margin: [0, 0, 0, 2] });
+      isi.push(G.ak ? garisBawah(lebarIsi, lini.sampul && lini.sampul.warna2) : T.ornamen(lebarIsi, G));
+      if (B.book_chapter) {
+        if (b.penulis && b.penulis.length) isi.push({ text: b.penulis.join(', '), alignment: 'center', bold: true, fontSize: 9.5, font: 'SourceSans', margin: [0, 0, 0, 2] });
+        if (b.afiliasi && b.afiliasi.length) isi.push({ text: b.afiliasi.join('\n'), alignment: 'center', italics: true, fontSize: 8.2, font: 'SourceSans', color: '#444', margin: [0, 0, 0, 10] });
+        if (b.abstrak && b.abstrak.length) isi.push({ table: { widths: ['*'], body: [[{ stack: [{ text: 'Abstrak', bold: true, font: 'SourceSans', fontSize: 8.6, margin: [0, 0, 0, 2] }, ...b.abstrak.map((a) => ({ text: T.runsPdf(a.runs), style: 'abstrak', margin: [0, 0, 0, 2] })), b.kata_kunci ? { text: [{ text: 'Kata kunci: ', bold: true }, { text: b.kata_kunci, italics: true }], fontSize: 8.4 } : { text: '' }], margin: [6, 5, 6, 5] }]] }, layout: { hLineWidth: (k) => (k === 0 || k === 1 ? 0.5 : 0), vLineWidth: () => 0, hLineColor: () => '#888' }, margin: [0, 0, 0, 12] });
+      }
+      daftarIsi.push({ id: idBab, teks: (G.ak ? `Bab ${i + 1} ` : '') + b.judul, level: 0, penulis: B.book_chapter && b.penulis ? b.penulis.join(', ') : '' });
+      isi.push(...await T.blokPdf(b.blok, ctx, G, lebarIsi, opsi));
+      if (G.ak && !B.book_chapter) ctx.sub.forEach((s) => daftarIsi.push({ id: s.id, teks: s.teks, level: 1 }));
+      ctx.ket.forEach((k) => daftarKet.push(k));
+      if (ctx.catatan.length && b.catatan) { isi.push({ text: 'Catatan', style: 'h3', margin: [0, 14, 0, 4] }); ctx.catatan.forEach((fid, k) => isi.push({ text: [{ text: `${k + 1}. ` }, ...T.runsPdf(b.catatan[fid] || [])], style: 'kecil', margin: [0, 0, 0, 2] })); }
+    }
+    const idAkhirBab = tandai('akhir_bab'); isi.push({ id: idAkhirBab, text: '', fontSize: 1 });
+    // 7. bagian belakang
+    if (!opsi.cuplikan) {
+      for (let i = 0; i < B.belakang.length; i++) {
+        const d = B.belakang[i]; const id = tandai('bel_' + i);
+        isi.push(halBaru()); isi.push({ id, text: d.judul, style: 'judulDepan', margin: [0, 24, 0, 4] }); isi.push(garisBawah(lebarIsi));
+        daftarIsi.push({ id, teks: d.judul, level: 0, belakang: true });
+        isi.push(...await T.blokPdf(d.blok.map((x) => (d.jenis === 'pustaka' && x.t === 'p' ? Object.assign({}, x, { t: 'pustaka' }) : x)), ctxKosong(id, d.gambar, d.catatan), G, lebarIsi, opsi));
+      }
+    } else {
+      const id = tandai('cuplikan'); isi.push(halBaru());
+      isi.push({ id, stack: [{ text: 'Cuplikan', style: 'judulDepan', margin: [0, H * 0.2, 0, 10] }, { text: `Ini adalah cuplikan dari buku "${B.judul}". Edisi lengkap tersedia di Google Play Buku${md.url_gplay ? ':' : '.'}`, alignment: 'center', style: 'isi' }, md.url_gplay ? { text: md.url_gplay, alignment: 'center', color: '#1f3a5f', link: md.url_gplay, margin: [0, 6, 0, 0], fontSize: 9 } : { text: '' }, { text: profil.merek + (profil.website ? ' · ' + profil.website : ''), alignment: 'center', margin: [0, 20, 0, 0], style: 'kecil' }] });
+    }
+    // 8. sampul belakang
+    const adaBelakang = opsi.belakang && opsi.sampulBelakang && !opsi.cuplikan;
+    if (adaBelakang) { const id = tandai('sampul_belakang'); isi.push({ id, image: opsi.sampulBelakang, width: W, height: H, absolutePosition: { x: 0, y: 0 }, pageBreak: 'before' }); }
+    // sisipkan daftar isi
+    const blokDaftar = [];
+    if (daftarIsi.length) {
+      const idDI = tandai('daftar_isi'); blokDaftar.push(halBaru()); blokDaftar.push({ id: idDI, text: 'Daftar Isi', style: 'judulDepan', margin: [0, 24, 0, 4] }); blokDaftar.push(garisBawah(lebarIsi));
+      blokDaftar.push({ table: { widths: ['*', 'auto'], body: daftarIsi.map((e) => [{ stack: [{ text: e.teks, fontSize: e.level ? 9 : 9.8, bold: !e.level && G.ak, margin: [e.level ? 14 : 0, e.level ? 0 : 3, 0, 0] }, e.penulis ? { text: e.penulis, italics: true, fontSize: 8, color: '#555', margin: [0, 1, 0, 0] } : { text: '' }] }, { text: nomorHal(e.id), fontSize: e.level ? 9 : 9.8, alignment: 'right', margin: [0, e.level ? 0 : 3, 0, 0] }]) }, layout: 'noBorders', font: G.ak ? 'SourceSerif' : G.fi });
+      if (lini.daftar_tabel_gambar && !opsi.cuplikan) ['tabel', 'gambar'].forEach((j) => {
+        const ent = daftarKet.filter((k) => k.jenis === j); if (!ent.length) return;
+        const idD = tandai('daftar_' + j); blokDaftar.push(halBaru()); blokDaftar.push({ id: idD, text: j === 'tabel' ? 'Daftar Tabel' : 'Daftar Gambar', style: 'judulDepan', margin: [0, 24, 0, 4] }); blokDaftar.push(garisBawah(lebarIsi));
+        blokDaftar.push({ table: { widths: ['*', 'auto'], body: ent.map((e) => [{ text: e.teks, fontSize: 9, margin: [0, 2, 0, 0] }, { text: nomorHal(e.id), fontSize: 9, alignment: 'right', margin: [0, 2, 0, 0] }]) }, layout: 'noBorders' });
+        daftarIsi.splice(0, 0); // entri daftar tabel/gambar tidak masuk daftar isi
+      });
+    }
+    isi.splice(tempatDaftar, 0, ...blokDaftar);
+    // nomor halaman & judul berjalan
+    const polos = new Set(); const babPerHal = {};
+    if (posisi) {
+      ['sampul', 'judul', 'hakcipta', 'sampul_belakang'].forEach((k) => posisi[k] && polos.add(posisi[k]));
+      Object.keys(posisi).filter((k) => /^(bab_|depan_|bel_|daftar_)/.test(k)).forEach((k) => polos.add(posisi[k]));
+      const awal = Object.keys(posisi).filter((k) => /^bab_/.test(k)).map((k) => ({ hal: posisi[k], i: +k.slice(4) })).sort((a, b) => a.hal - b.hal);
+      for (let h = 1; h <= posisi._total; h++) { const s = awal.filter((x) => x.hal <= h).pop(); if (s && (!posisi.akhir_bab || h <= posisi.akhir_bab)) babPerHal[h] = babs[s.i] ? babs[s.i].judul : ''; }
+    }
+    const nomorTampil = (c) => { if (!posisi) return String(c); if (c >= posisi._awalArab) return String(c - posisi._awalArab + 1); if (c >= posisi._awalRomawi) return PB.romawi(c - posisi._awalRomawi + 1); return ''; };
+    const tanpaNomor = (c) => !posisi || c < (posisi._awalRomawi || 1) || (posisi.sampul_belakang && c === posisi.sampul_belakang);
+    const dd = {
+      pageSize: { width: W, height: H }, pageMargins: [mg[0], mg[1] + 6, mg[2], mg[3] + 4],
+      info: { title: B.judul, author: B.book_chapter ? B.editor.map((x) => x.nama).join(', ') : B.penulis.map((x) => x.nama).join(', '), subject: md.sinopsis ? md.sinopsis.slice(0, 300) : '', keywords: (md.kata_kunci || []).join(', '), creator: profil.merek || 'Publisher Studio MRK', producer: 'Publisher Studio MRK' },
+      defaultStyle: { font: G.fi, fontSize: lini.ukuran_isi || 10.5, lineHeight: lini.spasi || 1.35, color: '#1a1a1a' },
+      styles: { isi: G.isi, labelBab: G.labelBab, judulBab: G.judulBab, judulDepan: G.judulDepan, h2: G.h2, h3: G.h3, h4: G.h4, caption: G.caption, kutipan: G.kutipan, pustaka: G.pustaka, tabel: G.tabel, kecil: G.kecil, abstrak: G.abstrak },
+      header: (c) => {
+        if (tanpaNomor(c) || polos.has(c) || !babPerHal[c]) return null;
+        const kiri = c % 2 === 0; return { text: kiri ? B.judul : babPerHal[c], alignment: kiri ? 'left' : 'right', fontSize: 7.4, italics: !G.ak, font: G.ak ? 'SourceSans' : G.fi, color: '#7a7a7a', margin: [mg[0], mg[1] * 0.55, mg[2], 0] };
+      },
+      footer: (c) => (tanpaNomor(c) || (posisi && [posisi.sampul, posisi.judul, posisi.hakcipta].includes(c)) ? null : { text: nomorTampil(c), alignment: 'center', fontSize: 8.5, font: G.ak ? 'SourceSans' : G.fi, color: '#555', margin: [0, mg[3] * 0.35, 0, 0] }),
+      pageBreakBefore: (node) => { if (T._catat && node.id && node.startPosition && T._catat[node.id] === undefined) T._catat[node.id] = node.startPosition.pageNumber; if (T._catat && node.startPosition) T._catat._total = Math.max(T._catat._total || 0, node.startPosition.pageNumber); return false; },
+      content: isi
+    };
+    if (opsi.dummy) dd.watermark = { text: 'NASKAH PENGAJUAN ISBN', color: '#9aa7b8', opacity: 0.18, bold: true, fontSize: 30 };
+    if (opsi.sampul && opsi.sampulDepan) dd.background = (c) => (c === 1 ? { canvas: [{ type: 'rect', x: 0, y: 0, w: W, h: H, color: '#ffffff' }] } : null);
+    return dd;
+  };
+
+  // Lintasan 1 (catat posisi) lalu lintasan 2 (final). Mengembalikan blob dan statistik halaman.
+  T.pdf = async (B, set, opsi) => {
+    const pm = await T.muatPdfMake();
+    T._catat = {}; await T.keBlob(pm, await T.definisi(B, set, opsi, null)); const pos = T._catat; T._catat = null;
+    const babKeys = Object.keys(pos).filter((k) => /^bab_/.test(k));
+    const awalArab = babKeys.length ? Math.min(...babKeys.map((k) => pos[k])) : (pos.akhir_bab || 1);
+    const kandidatRomawi = ['daftar_isi', ...Object.keys(pos).filter((k) => /^(depan_|daftar_)/.test(k))].map((k) => pos[k]).filter(Boolean);
+    pos._awalArab = awalArab; pos._awalRomawi = kandidatRomawi.length ? Math.min(...kandidatRomawi) : awalArab;
+    const akhir = pos.sampul_belakang ? pos.sampul_belakang - 1 : pos._total;
+    pos._romawi = Math.max(0, awalArab - 1); pos._arab = Math.max(0, akhir - awalArab + 1);
+    T._catat = {}; const blob = await T.keBlob(pm, await T.definisi(B, set, opsi, pos)); const pos2 = T._catat; T._catat = null;
+    // statistik halaman berdasarkan lintasan 2
+    const bk = Object.keys(pos2).filter((k) => /^bab_/.test(k)).sort((a, b) => pos2[a] - pos2[b]);
+    const awal2 = bk.length ? pos2[bk[0]] : 1; const belakang = Object.keys(pos2).filter((k) => /^bel_|^cuplikan$/.test(k)).map((k) => pos2[k]);
+    const akhirInti = (belakang.length ? Math.min(...belakang) : (pos2.sampul_belakang || pos2._total + 1)) - 1;
+    const rentangBab = bk.map((k, i) => ({ i: +k.slice(4), dari: pos2[k] - awal2 + 1, sampai: (i + 1 < bk.length ? pos2[bk[i + 1]] - 1 : akhirInti) - awal2 + 1 }));
+    return { blob, statistik: { halaman_total: pos2._total, halaman_romawi: Math.max(0, awal2 - 1), halaman_arab: Math.max(0, (pos2.sampul_belakang ? pos2.sampul_belakang - 1 : pos2._total) - awal2 + 1), halaman_inti: Math.max(0, akhirInti - awal2 + 1), rentang_bab: rentangBab, ukuran_kb: Math.round(blob.size / 1024) } };
+  };
+
+  // ---------------- EPUB 3 ----------------
+  const CSS_EPUB = (ak) => `body{font-family:${ak ? '"Source Serif 4",Georgia,serif' : 'Georgia,serif'};line-height:1.6;margin:0 5%;}
+h1{font-size:1.45em;text-align:center;margin:2em 0 .2em;font-weight:${ak ? 'bold' : 'normal'};}
+.label{text-align:center;font-size:.75em;letter-spacing:.2em;color:#666;margin-top:2.5em;text-indent:0;}
+h2{font-size:1.1em;margin:1.4em 0 .4em;} h3{font-size:1em;font-style:italic;margin:1.2em 0 .3em;} h4{font-size:1em;margin:1em 0 .3em;}
+p{margin:0;text-indent:1.4em;text-align:justify;} p.awal,p.tengah,p.ket,p.pustaka,li p{text-indent:0;} p.tengah{text-align:center;}
+p.ket{text-align:center;font-size:.85em;margin:.4em 0 1em;} p.pustaka{padding-left:1.5em;text-indent:-1.5em;margin-bottom:.4em;text-align:left;}
+blockquote{margin:.6em 1.5em;font-style:italic;} figure{margin:1em 0;text-align:center;} figure img{max-width:100%;height:auto;}
+table{border-collapse:collapse;width:100%;font-size:.8em;margin:.5em 0 1em;} td,th{border:1px solid #999;padding:.2em .4em;vertical-align:top;} th{background:#eef1f5;}
+.pemisah{text-align:center;margin:1.2em 0;text-indent:0;letter-spacing:.4em;} .penulis{text-align:center;font-weight:bold;text-indent:0;} .afiliasi{text-align:center;font-style:italic;font-size:.85em;text-indent:0;}
+.abstrak{border-top:1px solid #999;border-bottom:1px solid #999;padding:.5em 0;margin:1em 0;font-size:.9em;} .hakcipta p{text-indent:0;font-size:.8em;margin-bottom:.5em;text-align:left;}
+.judulbuku{text-align:center;margin-top:25%;} .judulbuku h1{font-size:1.9em;} .judulbuku p{text-align:center;text-indent:0;}
+.sampul{margin:0;padding:0;text-align:center;} .sampul img{max-width:100%;max-height:100%;} sup{font-size:.7em;}`;
+  const xhtml = (judul, body, lang) => `<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE html>\n<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops" xml:lang="${lang}" lang="${lang}"><head><meta charset="UTF-8"/><title>${escX(judul)}</title><link rel="stylesheet" type="text/css" href="style.css"/></head><body>${body}</body></html>`;
+  const runsHtml = (runs, catat) => (runs || []).map((r) => { if (r.fn) { catat.push(r.fn); return `<sup>${catat.length}</sup>`; } let s = escX(r.x).replace(/\n/g, '<br/>'); if (r.b) s = `<b>${s}</b>`; if (r.i) s = `<i>${s}</i>`; if (r.sup) s = `<sup>${s}</sup>`; if (r.sub) s = `<sub>${s}</sub>`; return s; }).join('');
+  T.epub = async (B, set, opsi) => {
+    opsi = opsi || {}; const p = B.p; const zip = new root.JSZip(); const lang = p.bahasa || 'id'; const uid = 'urn:uuid:' + p.id;
+    zip.file('mimetype', 'application/epub+zip', { compression: 'STORE' });
+    zip.file('META-INF/container.xml', '<?xml version="1.0" encoding="UTF-8"?><container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="OEBPS/content.opf" media-type="application/oebps-package+xml"/></rootfiles></container>');
+    const O = zip.folder('OEBPS'); O.file('style.css', CSS_EPUB(B.akademik));
+    const item = []; const spine = []; const nav = []; const media = []; let nGambar = 0;
+    const simpanGambar = async (src) => { const g = await T.gambarSiap(src, 1600); if (!g) return null; nGambar++; const ext = /^data:image\/png/.test(g.data) ? 'png' : 'jpg'; const nama = `images/g${nGambar}.${ext}`; O.file(nama, g.data.split(',')[1], { base64: true }); media.push(`<item id="g${nGambar}" href="${nama}" media-type="${ext === 'png' ? 'image/png' : 'image/jpeg'}"/>`); return nama; };
+    const tambah = (id, href, judul, body, masukNav) => { O.file(href, xhtml(judul, body, lang)); item.push(`<item id="${id}" href="${href}" media-type="application/xhtml+xml"/>`); spine.push(`<itemref idref="${id}"/>`); if (masukNav) nav.push({ href, judul }); };
+    const blokHtml = async (blok, gambar, catat) => {
+      let html = ''; let awal = true; let daftar = null;
+      const tutup = () => { if (daftar) { html += `</${daftar}>`; daftar = null; } };
+      for (const b of blok) {
+        if (b.t !== 'li') tutup();
+        if (['h2', 'h3', 'h4'].includes(b.t)) { html += `<${b.t}>${runsHtml(b.runs, catat)}</${b.t}>`; awal = true; }
+        else if (b.t === 'p' || b.t === 'abstrak' || b.t === 'katakunci') { html += `<p${awal || b.tengah ? ` class="${b.tengah ? 'tengah' : 'awal'}"` : ''}>${runsHtml(b.runs, catat)}</p>`; awal = false; }
+        else if (b.t === 'li') { const tipe = b.ordered ? 'ol' : 'ul'; if (daftar !== tipe) { tutup(); html += `<${tipe}>`; daftar = tipe; } html += `<li><p>${runsHtml(b.runs, catat)}</p></li>`; }
+        else if (b.t === 'kutipan') { html += `<blockquote><p class="awal">${runsHtml(b.runs, catat)}</p></blockquote>`; awal = true; }
+        else if (b.t === 'pustaka') html += `<p class="pustaka">${runsHtml(b.runs, catat)}</p>`;
+        else if (b.t === 'caption') html += `<p class="ket">${runsHtml(b.runs, catat)}</p>`;
+        else if (b.t === 'pemisah') { html += '<p class="pemisah">* * *</p>'; awal = true; }
+        else if (b.t === 'gambar') { const g = gambar && gambar[b.rid]; const nama = g ? await simpanGambar(g.data) : null; if (nama) html += `<figure><img src="${nama}" alt="Gambar"/></figure>`; awal = true; }
+        else if (b.t === 'rumus') html += `<p class="tengah"><i>${escX(b.teks)}</i></p>`;
+        else if (b.t === 'tabel') { html += '<table>' + b.baris.map((r, ri) => '<tr>' + r.map((c) => { const tag = ri === 0 && b.kepala ? 'th' : 'td'; return `<${tag}${c.colspan > 1 ? ` colspan="${c.colspan}"` : ''}>${c.lanjut ? '' : c.paragraf.map((ps) => runsHtml(ps, catat)).join('<br/>')}</${tag}>`; }).join('') + '</tr>').join('') + '</table>'; awal = true; }
+      }
+      tutup(); return html;
+    };
+    if (opsi.sampulDepan) { const g = await T.gambarSiap(opsi.sampulDepan, 2560, 0.9); O.file('images/cover.jpg', g.data.split(',')[1], { base64: true }); tambah('sampul', 'cover.xhtml', 'Sampul', '<div class="sampul"><img src="images/cover.jpg" alt="Sampul"/></div>', false); }
+    const byline = B.book_chapter ? (B.editor.length ? 'Editor: ' + B.editor.map(PB.namaLengkap).join(', ') : '') : B.penulis.map(PB.namaLengkap).join(', ');
+    tambah('judulbuku', 'judul.xhtml', B.judul, `<div class="judulbuku"><h1>${escX(B.judul)}</h1>${B.subjudul ? `<p><i>${escX(B.subjudul)}</i></p>` : ''}<p>${escX(byline)}</p><p>${escX(B.profil.merek || '')}</p></div>`, false);
+    const md = p.metadata; const th = (md.tanggal_terbit || PB.hariIni()).slice(0, 4);
+    const hak = [`${B.judul}${B.subjudul ? ': ' + B.subjudul : ''}`, byline, `${md.edisi || 'Edisi pertama'}, ${th}`, p.isbn && p.isbn.pakai && p.isbn.nomor ? `ISBN: ${p.isbn.nomor} (EPUB)` : '', p.isbn && p.isbn.kdt ? 'Katalog Dalam Terbitan (KDT): ' + p.isbn.kdt : '', `Diterbitkan oleh ${B.profil.merek || ''}, ${B.profil.nama_pt || ''}. ${[B.profil.alamat, B.profil.kota].filter(Boolean).join(', ')}. ${[B.profil.email, B.profil.website].filter(Boolean).join(' · ')}`, `© ${th}. Hak cipta dilindungi Undang-Undang Nomor 28 Tahun 2014 tentang Hak Cipta. Dilarang memperbanyak sebagian atau seluruh isi buku ini tanpa izin tertulis dari penulis dan penerbit.`, md.pernyataan_ai || '', B.akademik ? '' : 'Buku ini adalah karya fiksi. Kemiripan dengan kejadian atau orang nyata adalah kebetulan belaka.'].filter(Boolean);
+    tambah('hakcipta', 'hakcipta.xhtml', 'Hak Cipta', `<div class="hakcipta">${hak.map((x) => `<p>${escX(x)}</p>`).join('')}</div>`, false);
+    for (let i = 0; i < B.depan.length; i++) { const d = B.depan[i]; const c = []; tambah('depan' + i, `depan${i}.xhtml`, d.judul, `<section>${d.jenis === 'persembahan' ? '' : `<h1>${escX(d.judul)}</h1>`}${await blokHtml(d.blok, d.gambar, c)}</section>`, d.jenis !== 'persembahan'); }
+    for (let i = 0; i < B.bab.length; i++) {
+      const b = B.bab[i]; const c = [];
+      let kepala = `<p class="label">BAB ${i + 1}</p><h1>${escX(b.judul)}</h1>`;
+      if (B.book_chapter) { if (b.penulis && b.penulis.length) kepala += `<p class="penulis">${escX(b.penulis.join(', '))}</p>`; if (b.afiliasi && b.afiliasi.length) kepala += `<p class="afiliasi">${escX(b.afiliasi.join('; '))}</p>`; if (b.abstrak && b.abstrak.length) kepala += `<div class="abstrak"><p class="awal"><b>Abstrak.</b> ${b.abstrak.map((a) => runsHtml(a.runs, c)).join(' ')}</p>${b.kata_kunci ? `<p class="awal"><b>Kata kunci:</b> <i>${escX(b.kata_kunci)}</i></p>` : ''}</div>`; }
+      let isi = await blokHtml(b.blok, b.gambar, c);
+      if (c.length && b.catatan) isi += '<h3>Catatan</h3>' + c.map((fid, k) => `<p class="awal"><sup>${k + 1}</sup> ${runsHtml(b.catatan[fid] || [], [])}</p>`).join('');
+      tambah('bab' + (i + 1), `bab${i + 1}.xhtml`, b.judul, `<section epub:type="chapter">${kepala}${isi}</section>`, true);
+    }
+    for (let i = 0; i < B.belakang.length; i++) { const d = B.belakang[i]; const c = []; tambah('bel' + i, `belakang${i}.xhtml`, d.judul, `<section><h1>${escX(d.judul)}</h1>${await blokHtml(d.blok.map((x) => (d.jenis === 'pustaka' && x.t === 'p' ? Object.assign({}, x, { t: 'pustaka' }) : x)), d.gambar, c)}</section>`, true); }
+    if (opsi.sampulBelakang) { const g = await T.gambarSiap(opsi.sampulBelakang, 2560, 0.9); O.file('images/belakang.jpg', g.data.split(',')[1], { base64: true }); media.push('<item id="img-belakang" href="images/belakang.jpg" media-type="image/jpeg"/>'); tambah('belakang', 'sampul-belakang.xhtml', 'Sampul belakang', '<div class="sampul"><img src="images/belakang.jpg" alt="Sampul belakang"/></div>', false); }
+    O.file('nav.xhtml', xhtml('Daftar Isi', `<nav epub:type="toc" id="toc"><h1>Daftar Isi</h1><ol>${nav.map((n) => `<li><a href="${n.href}">${escX(n.judul)}</a></li>`).join('')}</ol></nav>`, lang));
+    O.file('toc.ncx', `<?xml version="1.0" encoding="UTF-8"?><ncx xmlns="http://www.daisy.org/z3986/2005/ncx/" version="2005-1"><head><meta name="dtb:uid" content="${uid}"/></head><docTitle><text>${escX(B.judul)}</text></docTitle><navMap>${nav.map((n, i) => `<navPoint id="n${i + 1}" playOrder="${i + 1}"><navLabel><text>${escX(n.judul)}</text></navLabel><content src="${n.href}"/></navPoint>`).join('')}</navMap></ncx>`);
+    const kini = new Date().toISOString().replace(/\.\d+Z$/, 'Z');
+    const penulisMeta = (B.book_chapter ? B.editor : B.penulis).map((x) => `<dc:creator>${escX(PB.namaLengkap(x))}</dc:creator>`).join('');
+    O.file('content.opf', `<?xml version="1.0" encoding="UTF-8"?>
+<package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="bookid" xml:lang="${lang}">
+<metadata xmlns:dc="http://purl.org/dc/elements/1.1/">
+<dc:identifier id="bookid">${p.isbn && p.isbn.nomor ? 'urn:isbn:' + PB.isbnDigit(p.isbn.nomor) : uid}</dc:identifier><dc:title>${escX(B.judul)}</dc:title>${penulisMeta}<dc:language>${lang}</dc:language><dc:publisher>${escX(B.profil.merek || '')}</dc:publisher>
+<dc:description>${escX(md.sinopsis || '')}</dc:description>${(md.kata_kunci || []).map((k) => `<dc:subject>${escX(k)}</dc:subject>`).join('')}
+<meta property="dcterms:modified">${kini}</meta>${opsi.sampulDepan ? '<meta name="cover" content="img-sampul"/>' : ''}
+</metadata>
+<manifest>
+<item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/>
+<item id="ncx" href="toc.ncx" media-type="application/x-dtbncx+xml"/>
+<item id="css" href="style.css" media-type="text/css"/>
+${opsi.sampulDepan ? '<item id="img-sampul" href="images/cover.jpg" media-type="image/jpeg" properties="cover-image"/>' : ''}
+${media.join('\n')}
+${item.join('\n')}
+</manifest>
+<spine toc="ncx">${spine.join('')}</spine>
+</package>`);
+    return zip.generateAsync({ type: 'blob', mimeType: 'application/epub+zip', compression: 'DEFLATE' });
+  };
+
+  root.PBTata = T;
+})(window);

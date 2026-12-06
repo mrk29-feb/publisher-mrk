@@ -1,0 +1,48 @@
+# Publisher Studio MRK (v1.0.0)
+
+Dashboard penerbit buku digital untuk GitHub Pages, **tanpa AI**. Satu tempat untuk seluruh alur satu buku: naskah .docx → cek template → penilaian & telaah → pemeriksaan bahasa → layout PDF/EPUB → sampul & promosi → berkas ISBN → terbit (Google Play, website, Google Scholar) → pascaterbit (serah simpan, HKI, surat keterangan), ditambah modul bisnis dan laporan keuangan.
+
+Lini awal: **Akademik** (buku ajar, buku referensi, monograf, book chapter) dan **Novel**. Struktur lini disiapkan untuk ditambah.
+
+## Isi folder
+
+| Berkas | Fungsi |
+|---|---|
+| `index.html`, `css/app.css` | Halaman dashboard |
+| `js/data.js` | Nilai bawaan: tahapan, lini, jenis buku, harga, pajak, checklist, teks perjanjian, bank prompt sampul, kata tidak baku |
+| `js/core.js` | Utilitas, model proyek, tenggat, penomoran surat, terbilang, validasi ISBN |
+| `js/store.js` | Penyimpanan di browser (IndexedDB) dan cadangan JSON |
+| `js/docx.js` | Membaca .docx (berdasarkan Style Word) dan membuat .docx (template naskah, surat) |
+| `js/periksa.js` | Pemeriksa naskah berbasis aturan: ejaan, kata tidak baku, kata depan, tanda baca, sitasi ↔ pustaka, rujukan tabel/gambar |
+| `js/kamus.js` | Kamus kata dasar bahasa Indonesia (±30.000 kata, dari Sastrawi, MIT); dimuat hanya saat pemeriksaan |
+| `js/tata.js` | Layout buku: PDF (pdfmake, dua lintasan), PDF ber-watermark untuk ISBN, cuplikan, EPUB 3 |
+| `js/sampul.js` | Sampul depan & belakang, barcode ISBN, prompt artwork, kartu promosi, mockup |
+| `js/dokumen.js` | Dokumen administrasi dalam PDF dan .docx |
+| `js/bisnis.js` | Harga, invoice, royalti, laporan keuangan cash basis |
+| `js/ui.js`, `js/hal-*.js` | Antarmuka |
+| `js/kunci.js`, `alat/ganti-sandi.html` | Gerbang kata sandi dan alat ganti sandi |
+| `js/vendor/`, `fonts/` | pdfmake & JSZip (MIT), huruf Source Serif 4, Source Sans 3, Lora, DM Serif Display (SIL OFL) |
+| `tests/` | Uji otomatis (tidak wajib diunggah ke Pages) |
+
+## Kata sandi
+
+Kata sandi awal **sama dengan Novela Studio**. Untuk mengganti: buka `alat/ganti-sandi.html`, salin baris `GARAM` dan `HASH` ke `js/kunci.js`, lalu commit. Gerbang ini menghalangi pengunjung iseng; kode situs tetap publik.
+
+## Data & cadangan
+
+Semua data (proyek, naskah, penulis, keuangan, pengaturan) tersimpan **di browser perangkat yang dipakai**, bukan di GitHub. Unduh cadangan dari menu **Cadangan** secara rutin (dashboard mengingatkan setiap 7 hari) dan pulihkan berkas itu bila berpindah perangkat.
+
+## Batas yang perlu diketahui
+
+- Pemeriksa ejaan berbasis aturan; salah ketik yang membentuk kata benar tidak tertangkap.
+- Rumus Equation Editor ditampilkan sebagai teks sederhana; sebaiknya disisipkan sebagai gambar.
+- Unggah ke Perpusnas, Google Play, dan DJKI tetap dilakukan manual; dashboard menyiapkan berkasnya.
+- Laporan keuangan dan estimasi PPh adalah bahan kerja, bukan SPT. Tarif dan aturan pajak bisa diubah di Pengaturan → Pajak.
+
+## Menjalankan uji (opsional)
+
+```
+node tests/uji_periksa.js
+node tests/uji_bisnis.js
+python3 tests/buat_fixture.py && python3 tests/uji_browser.py   # butuh python-docx, Pillow, Playwright
+```

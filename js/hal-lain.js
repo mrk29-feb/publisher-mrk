@@ -1,0 +1,140 @@
+/* ==========================================================================
+   PUBLISHER STUDIO MRK: BERANDA, PENULIS, PENGATURAN, CADANGAN, PANDUAN
+   ========================================================================== */
+(function (root) {
+  'use strict';
+  const PB = root.PB; const D = root.PB_DATA; const S = root.PBS; const U = root.PBU; const HAL = root.PBHal; const AKSI = root.PBAksi; const UNGGAH = root.PBUnggah;
+  const BS = root.PBBisnis; const SP = root.PBSampul; const esc = U.esc; const rp = PB.rupiah;
+  const HL = {}; root.PBHalLain = HL;
+
+  // jenis buku menentukan lini
+  document.addEventListener('change', (e) => { const el = e.target; if (el.dataset && el.dataset.ikat === 'pp:jenis' && S.pk) { const j = D.JENIS_BUKU[el.value]; if (j) { S.pk.lini = j.lini; if (j.lini === 'novel') S.pk.isbn.pakai = false; else S.pk.isbn.pakai = true; U.simpanProyek(S.pk); } } }, true);
+
+  // ---------------- Beranda ----------------
+  HAL.beranda = async () => {
+    S.pk = null; const aktif = S.proyek.filter((p) => p.status === 'aktif'); const kamus = U.kamus();
+    const perTahap = D.TAHAPAN.map((t) => ({ t, n: aktif.filter((p) => { const a = PB.tahapAktif(p); return a && a.id === t.id; }).length }));
+    const tenggat = [].concat(...S.proyek.filter((p) => p.status !== 'arsip').map((p) => PB.tenggat(p, S.set).map((x) => Object.assign({ p }, x)))).sort((a, b) => a.sisa - b.sisa);
+    const inv = S.keu.filter((x) => x.jenis === 'invoice' && ['belum', 'sebagian'].includes(BS.status(x, S.keu)));
+    const piutang = inv.reduce((s, x) => s + x.total - BS.terbayar(x, S.keu), 0);
+    const L = BS.laporan(S.keu, `${new Date().getFullYear()}-01-01`, PB.hariIni(), S.set, S.proyek);
+    const cad = S.set.cadangan_terakhir; const hariCad = cad ? PB.selisihHari(cad, PB.hariIni()) : null;
+    const royaltiUtang = L.utang_royalti.reduce((s, x) => s + x.neto, 0);
+    return `${S.set.profil.data_contoh ? '<div class="panel peringatan"><b>Profil penerbit masih data contoh.</b> Isi nama PT, merek, alamat, dan logo di <a href="#/pengaturan/profil">Pengaturan → Profil</a> sebelum membuat dokumen resmi. Dashboard tetap bisa dicoba dengan data contoh.</div>' : ''}
+      ${hariCad == null || hariCad >= S.set.tenggat.cadangan_hari ? `<div class="panel peringatan"><b>Cadangan data.</b> ${cad ? `Cadangan terakhir ${hariCad} hari lalu.` : 'Belum pernah mencadangkan.'} Data hanya tersimpan di peramban perangkat ini. <button class="kecil utama" data-aksi="cadangan-unduh">Unduh cadangan sekarang</button></div>` : ''}
+      <h1>${esc(S.set.profil.merek || 'Beranda')}</h1>
+      <div class="grid4"><div class="panel klik kartu" data-aksi="nav" data-ke="#/proyek"><div class="kecil">Proyek aktif</div><div class="angka-besar">${aktif.length}</div><div class="kecil">${S.proyek.filter((p) => p.status === 'terbit').length} sudah terbit</div></div>
+      <div class="panel kartu klik" data-aksi="nav" data-ke="#/bisnis/invoice"><div class="kecil">Piutang</div><div class="angka-besar">${rp(piutang)}</div><div class="kecil">${inv.length} invoice belum lunas</div></div>
+      <div class="panel kartu klik" data-aksi="nav" data-ke="#/laporan"><div class="kecil">Pendapatan ${new Date().getFullYear()}</div><div class="angka-besar">${rp(L.laba_rugi.pendapatan)}</div><div class="kecil">laba ${rp(L.laba_rugi.laba)}</div></div>
+      <div class="panel kartu klik" data-aksi="nav" data-ke="#/bisnis/royalti"><div class="kecil">Royalti terutang</div><div class="angka-besar">${rp(royaltiUtang)}</div><div class="kecil">${L.utang_royalti.length} baris</div></div></div>
+      <div class="grid2"><div class="panel"><h2>Tenggat</h2>${tenggat.length ? `<ul>${tenggat.slice(0, 10).map((x) => `<li class="${x.sisa < 0 ? 'merah' : x.sisa <= 3 ? 'kuning' : ''}"><a href="#/proyek/${x.p.id}/isbn"><b>${esc(x.p.judul)}</b></a>: ${esc(x.teks)} ${x.sisa < 0 ? `(lewat ${-x.sisa} hari)` : `(${x.sisa} hari lagi)`}</li>`).join('')}</ul>` : '<p class="kosong">Tidak ada tenggat terbuka.</p>'}
+        <h3>Batas PKP ${L.tahun}</h3><p class="kecil">${rp(L.omzet_tahun)} dari ${rp(L.batas_pkp)}</p>${U.batang(L.omzet_tahun, L.batas_pkp, L.omzet_tahun / L.batas_pkp > 0.9 ? 'bahaya' : L.omzet_tahun / L.batas_pkp > 0.7 ? 'awas' : '')}</div>
+      <div class="panel"><h2>Proyek aktif per tahap</h2><table class="tabel">${perTahap.filter((x) => x.n).map((x) => `<tr><td>${esc(x.t.nama)}</td><td class="kanan">${x.n}</td></tr>`).join('') || '<tr><td class="kosong">Belum ada proyek aktif.</td></tr>'}</table>
+        <div class="aksi"><button class="utama" data-aksi="proyek-baru">+ Proyek baru</button><button data-aksi="penulis-ubah">+ Penulis baru</button></div></div></div>
+      <div class="panel"><h2>Terakhir diubah</h2>${S.proyek.slice().sort((a, b) => (b.diubah || '').localeCompare(a.diubah || '')).slice(0, 5).map((p) => `<div class="baris" style="align-items:center"><span style="flex:3"><a href="#/proyek/${p.id}/ringkasan"><b>${esc(p.judul || '(tanpa judul)')}</b></a> <span class="kecil">${esc(PB.jenis(p).nama)} · ${esc(PB.bylineSampul(p, kamus))}</span></span><span style="flex:1">${U.batang(PB.kemajuan(p), 100)}</span></div>`).join('') || '<p class="kosong">Belum ada.</p>'}</div>`;
+  };
+
+  // ---------------- Penulis ----------------
+  HAL.penulis = async () => {
+    S.pk = null; const cari = (S.tmp && S.tmp.cari_penulis || '').toLowerCase();
+    const daftar = S.penulis.filter((o) => !cari || PB.namaLengkap(o).toLowerCase().includes(cari) || (o.afiliasi || '').toLowerCase().includes(cari)).sort((a, b) => a.nama.localeCompare(b.nama));
+    const bukuDari = (id) => S.proyek.filter((p) => (p.penulis || []).some((x) => x.penulis_id === id) || (p.bab_penulis || []).some((b) => (b.penulis_ids || []).includes(id)));
+    return `<div class="baris" style="align-items:center"><h1 style="flex:1">Penulis</h1><input data-ikat="tmp:cari_penulis" data-render="1" placeholder="Cari nama atau institusi" value="${esc(S.tmp && S.tmp.cari_penulis || '')}" style="max-width:280px"><button class="utama" data-aksi="penulis-ubah">+ Penulis</button></div>
+      <div class="panel"><table class="tabel"><tr><th>Nama</th><th>Afiliasi</th><th>Kontak</th><th>Buku</th><th></th></tr>${daftar.map((o) => `<tr><td><b>${esc(PB.namaLengkap(o))}</b>${o.bio ? '' : ' <span class="kecil">(tanpa bio)</span>'}</td><td>${esc(o.afiliasi || '')}</td><td class="kecil">${esc([o.email, o.wa].filter(Boolean).join(' · '))}</td><td class="kecil">${bukuDari(o.id).map((p) => `<a href="#/proyek/${p.id}/ringkasan">${esc(p.judul)}</a>`).join(', ')}</td><td><button class="kecil" data-aksi="penulis-ubah" data-id="${o.id}">Ubah</button></td></tr>`).join('') || '<tr><td colspan="5" class="kosong">Belum ada penulis.</td></tr>'}</table></div>`;
+  };
+  AKSI['penulis-ubah'] = (el) => {
+    const o = el.dataset.id ? S.penulis.find((x) => x.id === el.dataset.id) : PB.penulisBaru(); const r = o.rekening || {};
+    U.modal(el.dataset.id ? 'Ubah penulis' : 'Penulis baru', `<form data-kirim="penulis-simpan" data-id="${el.dataset.id || ''}">
+      <div class="grid3"><label>Gelar depan<input name="gelar_depan" value="${esc(o.gelar_depan)}" placeholder="Dr."></label><label>Nama<input name="nama" value="${esc(o.nama)}" required></label><label>Gelar belakang<input name="gelar_belakang" value="${esc(o.gelar_belakang)}" placeholder="S.E., M.M."></label></div>
+      <div class="grid2"><label>Afiliasi/institusi<input name="afiliasi" value="${esc(o.afiliasi)}"></label><label>NIDN/NIP (opsional)<input name="nidn" value="${esc(o.nidn)}"></label><label>Email<input name="email" type="email" value="${esc(o.email)}"></label><label>WhatsApp<input name="wa" value="${esc(o.wa)}"></label></div>
+      <label>Alamat<input name="alamat" value="${esc(o.alamat)}"></label>
+      <div class="grid3"><label>NPWP/NIK (untuk pemotongan pajak royalti)<input name="npwp" value="${esc(o.npwp)}"></label><label>Status pajak<select name="jenis_wp"><option value="op"${o.jenis_wp !== 'badan' ? ' selected' : ''}>Orang pribadi</option><option value="badan"${o.jenis_wp === 'badan' ? ' selected' : ''}>Badan</option></select></label><label>Bank<input name="bank" value="${esc(r.bank)}"></label><label>No. rekening<input name="rek" value="${esc(r.nomor)}"></label><label>Atas nama<input name="an" value="${esc(r.atas_nama)}"></label></div>
+      <label>Biodata singkat (untuk halaman "Tentang Penulis")<textarea name="bio" rows="4">${esc(o.bio)}</textarea></label>
+      <div class="aksi"><button class="utama" type="submit">Simpan</button>${el.dataset.id ? '<button type="button" class="bahaya" data-aksi="penulis-hapus" data-id="' + o.id + '">Hapus</button>' : ''}</div></form>`, { lebar: true });
+  };
+  AKSI['penulis-simpan'] = async (f) => {
+    const d = U.dataForm(f); let o = f.dataset.id ? S.penulis.find((x) => x.id === f.dataset.id) : null; if (!o) { o = PB.penulisBaru(); S.penulis.push(o); }
+    ['gelar_depan', 'nama', 'gelar_belakang', 'afiliasi', 'nidn', 'email', 'wa', 'alamat', 'npwp', 'jenis_wp', 'bio'].forEach((k) => { o[k] = (d[k] || '').trim(); }); o.rekening = { bank: d.bank, nomor: d.rek, atas_nama: d.an };
+    await U.simpan('penulis', o, true); U.tutupModal(); U.toast('Penulis disimpan.', 'ok'); U.renderTetap();
+  };
+  AKSI['penulis-hapus'] = async (el) => { const id = el.dataset.id; if (S.proyek.some((p) => (p.penulis || []).some((x) => x.penulis_id === id) || (p.bab_penulis || []).some((b) => (b.penulis_ids || []).includes(id)))) return U.toast('Penulis masih terhubung ke proyek; lepaskan dulu dari proyek.', 'peringatan'); if (!U.konfirmasi('Hapus penulis ini?')) return; await root.PBStore.hapusItem('penulis', id); S.penulis = S.penulis.filter((x) => x.id !== id); U.tutupModal(); U.renderTetap(); };
+
+  // ---------------- Pengaturan ----------------
+  const TAB_P = [['profil', 'Profil penerbit'], ['lini', 'Lini'], ['harga', 'Harga & royalti'], ['pajak', 'Pajak'], ['teks', 'Teks dokumen'], ['checklist', 'Checklist'], ['kamus', 'Kamus'], ['tenggat', 'Tenggat']];
+  HAL.pengaturan = async (r) => {
+    S.pk = null; const tab = r.id || 'profil'; const pr = S.set.profil; let isi = '';
+    if (tab === 'profil') {
+      const gbr = (k, label, ket) => `<div><b>${label}</b> <span class="kecil">${ket || ''}</span><div class="baris" style="align-items:center">${pr[k] ? `<img src="${pr[k]}" style="max-height:60px;max-width:160px;background:${k === 'logo_putih' ? '#1f3a5f' : '#fff'};border:1px solid #ddd;padding:4px">` : '<span class="kosong">belum ada</span>'}<input type="file" accept="image/png,image/jpeg" data-unggah="profil-gambar" data-k="${k}" style="max-width:230px">${pr[k] ? `<button class="kecil bahaya" data-aksi="hapus-profil-gambar" data-k="${k}">Hapus</button>` : ''}</div></div>`;
+      isi = `${pr.data_contoh ? '<div class="info kuning">Masih data contoh. Setelah PT dan nama penerbit siap, ganti isinya di sini; semua dokumen otomatis ikut berubah.</div>' : ''}
+        <div class="grid2"><div>${U.f.teks('Nama PT (sesuai AHU)', 'set:profil.nama_pt', pr.nama_pt)}${U.f.teks('Merek penerbit (di sampul & website)', 'set:profil.merek', pr.merek)}${U.f.teks('Singkatan (untuk nomor surat)', 'set:profil.singkatan', pr.singkatan)}
+          <div class="grid2">${U.f.teks('Nama direktur', 'set:profil.direktur', pr.direktur)}${U.f.teks('Jabatan', 'set:profil.jabatan', pr.jabatan)}</div>
+          ${U.f.teks('Alamat', 'set:profil.alamat', pr.alamat)}<div class="grid3">${U.f.teks('Kota', 'set:profil.kota', pr.kota)}${U.f.teks('Provinsi', 'set:profil.provinsi', pr.provinsi)}${U.f.teks('Kode pos', 'set:profil.kode_pos', pr.kode_pos)}</div>
+          <div class="grid3">${U.f.teks('Telepon/WA', 'set:profil.telepon', pr.telepon)}${U.f.teks('Email', 'set:profil.email', pr.email)}${U.f.teks('Website', 'set:profil.website', pr.website)}</div>
+          <div class="grid3">${U.f.teks('NIB', 'set:profil.nib', pr.nib)}${U.f.teks('NPWP badan', 'set:profil.npwp', pr.npwp)}${U.f.teks('No. anggota IKAPI (bila ada)', 'set:profil.ikapi', pr.ikapi)}</div>
+          <div class="grid3">${U.f.teks('Bank', 'set:profil.rekening.bank', (pr.rekening || {}).bank)}${U.f.teks('No. rekening', 'set:profil.rekening.nomor', (pr.rekening || {}).nomor)}${U.f.teks('Atas nama', 'set:profil.rekening.atas_nama', (pr.rekening || {}).atas_nama)}</div>
+          ${U.f.teks('Format nomor surat', 'set:profil.format_nomor', pr.format_nomor, { ket: 'kode: {kode} {nomor} {singkatan} {bulan_romawi} {bulan} {tahun}' })}<p class="kecil">Contoh: ${esc(PB.nomorBerikut({}, 'invoice', pr).nomor)}</p></div>
+        <div>${gbr('logo', 'Logo', 'PNG berlatar transparan atau putih')}${gbr('logo_putih', 'Logo versi putih', 'untuk sampul berlatar gelap (opsional)')}${gbr('ttd', 'Tanda tangan direktur', 'PNG transparan; dipakai bila dipilih')}${gbr('stempel', 'Stempel', 'PNG transparan')}
+          <div class="panel"><h3>Prompt logo</h3><p class="kecil">Bila belum punya logo, buat dengan Gemini memakai prompt ini, lalu rapikan.</p><pre>${esc(SP.promptLogo(pr, {}))}</pre><button class="kecil" data-aksi="salin-prompt-logo">Salin</button></div></div></div>`;
+    } else if (tab === 'lini') {
+      isi = S.set.lini.map((l, i) => `<div class="panel"><h2>${esc(l.nama)}</h2><div class="grid3">${U.f.teks('Nama lini', `set:lini.${i}.nama`, l.nama)}${U.f.teks('Label di sampul', `set:lini.${i}.label_sampul`, l.label_sampul)}${U.f.teks('Nama ukuran', `set:lini.${i}.ukuran.nama`, l.ukuran.nama)}
+        ${U.f.angka('Lebar (mm)', `set:lini.${i}.ukuran.lebar_mm`, l.ukuran.lebar_mm)}${U.f.angka('Tinggi (mm)', `set:lini.${i}.ukuran.tinggi_mm`, l.ukuran.tinggi_mm)}${U.f.pilih('Huruf isi', `set:lini.${i}.font_isi`, l.font_isi, [{ v: 'SourceSerif', t: 'Source Serif 4' }, { v: 'Lora', t: 'Lora' }])}
+        ${U.f.angka('Ukuran huruf isi (pt)', `set:lini.${i}.ukuran_isi`, l.ukuran_isi, { atr: { step: '0.5' } })}${U.f.angka('Spasi baris', `set:lini.${i}.spasi`, l.spasi, { atr: { step: '0.05' } })}${U.f.pilih('Huruf judul bab', `set:lini.${i}.font_judul`, l.font_judul, [{ v: 'SourceSans', t: 'Source Sans 3' }, { v: 'DMSerif', t: 'DM Serif Display' }])}
+        ${U.f.pilih('Gaya sampul bawaan', `set:lini.${i}.sampul.gaya`, l.sampul.gaya, [{ v: 'pita', t: 'Pita' }, { v: 'bingkai', t: 'Bingkai' }, { v: 'tipografi', t: 'Tipografi' }, { v: 'ilustrasi', t: 'Ilustrasi penuh' }])}${U.f.warna('Warna utama', `set:lini.${i}.sampul.warna`, l.sampul.warna)}${U.f.warna('Warna aksen', `set:lini.${i}.sampul.warna2`, l.sampul.warna2)}</div>
+        <div class="baris">${U.f.cek('Daftar tabel & gambar', `set:lini.${i}.daftar_tabel_gambar`, l.daftar_tabel_gambar)}${U.f.cek('Buat EPUB', `set:lini.${i}.epub`, l.epub)}${U.f.cek('ISBN wajib', `set:lini.${i}.isbn_wajib`, l.isbn_wajib)}</div>
+        <p class="kecil">Margin (mm) kiri, atas, kanan, bawah: ${l.margin_mm.join(', ')}</p></div>`).join('') + '<p class="kecil">Lini baru bisa ditambahkan di versi berikutnya tanpa membongkar dashboard (struktur sudah disiapkan).</p>';
+    } else if (tab === 'harga') isi = HL.panelHarga();
+    else if (tab === 'pajak') { const pj = S.set.pajak; isi = `<div class="info">${esc(pj.catatan || D.PAJAK_BAWAAN.catatan)}</div><div class="grid3">${U.f.angka('Tarif PPh badan (%)', 'set:pajak.tarif_pph_badan', pj.tarif_pph_badan)}${U.f.angka('Batas peredaran bruto untuk fasilitas (Rp)', 'set:pajak.batas_31e_omzet', pj.batas_31e_omzet)}${U.f.angka('Bagian peredaran bruto yang mendapat pengurangan (Rp)', 'set:pajak.batas_31e_bagian', pj.batas_31e_bagian)}${U.f.angka('Tarif potong royalti, orang pribadi (%)', 'set:pajak.pph_royalti_op', pj.pph_royalti_op)}${U.f.angka('Tarif potong royalti, badan (%)', 'set:pajak.pph_royalti_badan', pj.pph_royalti_badan)}${U.f.angka('Batas omzet PKP (Rp)', 'set:pajak.batas_pkp', pj.batas_pkp)}</div>${U.f.cek('Pakai fasilitas pengurangan tarif 50% dalam estimasi', 'set:pajak.fasilitas_31e', pj.fasilitas_31e)}${U.f.area('Catatan pajak', 'set:pajak.catatan', pj.catatan, { baris: 2 })}`; }
+    else if (tab === 'teks') {
+      isi = `<p class="kecil">Placeholder dalam kurung kurawal diisi otomatis. Perjanjian: {nomor} {tanggal} {kota} {direktur} {pt} {alamat_penerbit} {penerbit} {penulis} {alamat_penulis} {judul} {jenis} {masa} {royalti} {harga}.</p>
+        ${U.f.angka('Masa lisensi bawaan (tahun)', 'set:masa_lisensi', S.set.masa_lisensi)}
+        ${U.f.area('Perjanjian penerbitan', 'set:perjanjian', S.set.perjanjian || D.PERJANJIAN, { baris: 18, kode: true })}<button class="kecil" data-aksi="reset-teks" data-k="perjanjian">Kembalikan teks bawaan</button>
+        ${Object.entries({ keaslian: 'Pernyataan keaslian ({judul} {ai})', persetujuan: 'Persetujuan akhir ({judul} {penerbit})', keterangan_terbit: 'Pembuka surat keterangan ({penerbit} {status_terbit})', kuasa_hki: 'Isi surat kuasa HKI ({judul})', pernyataan_hki: 'Pernyataan pencipta HKI ({judul})' }).map(([k, l]) => U.f.area(l, `set:teks_pola.${k}`, S.set.teks_pola[k], { baris: 4 })).join('')}`;
+    } else if (tab === 'checklist') isi = ['akademik', 'novel'].map((l) => `<h2>Lini ${l}</h2><label>Satu butir per baris<textarea data-checklist="${l}" rows="8">${esc((S.set.checklist[l] || []).map((c) => c.teks).join('\n'))}</textarea></label>`).join('') + '<p class="kecil">Simpan otomatis saat kolom ditinggalkan.</p>';
+    else if (tab === 'kamus') isi = `<p class="kecil">Kata yang dianggap benar oleh pemeriksa ejaan untuk semua buku (istilah bidang, nama tempat, serapan). Satu kata per baris.</p>${U.f.area('Kamus penerbit', 'set:kamus', S.set.kamus.join('\n'), { baris: 16, tipeData: 'baris' })}`;
+    else if (tab === 'tenggat') isi = `<div class="grid3">${U.f.angka('Batas terbit setelah ISBN keluar (hari kerja)', 'set:tenggat.terbit_setelah_isbn_hari_kerja', S.set.tenggat.terbit_setelah_isbn_hari_kerja)}${U.f.angka('Batas serah simpan setelah terbit (hari)', 'set:tenggat.serah_simpan_hari', S.set.tenggat.serah_simpan_hari, { ket: 'periksa ketentuan yang berlaku' })}${U.f.angka('Pengingat cadangan (hari)', 'set:tenggat.cadangan_hari', S.set.tenggat.cadangan_hari)}</div>`;
+    return `<h1>Pengaturan</h1><div class="tabs">${TAB_P.map(([k, n]) => `<button class="tab${tab === k ? ' aktif' : ''}" data-aksi="nav" data-ke="#/pengaturan/${k}">${n}</button>`).join('')}</div><div class="panel">${isi}</div>`;
+  };
+  // checklist: teks per baris → daftar objek
+  document.addEventListener('change', async (e) => { const el = e.target; if (el.dataset && el.dataset.checklist) { const l = el.dataset.checklist; const lama = S.set.checklist[l]; S.set.checklist[l] = el.value.split('\n').map((x) => x.trim()).filter(Boolean).map((t, i) => { const ada = (Array.isArray(lama) ? lama : []).find((c) => c.teks === t); return ada || { id: 'c' + i + '_' + t.slice(0, 12).replace(/\W/g, ''), teks: t }; }); await U.simpanSet('checklist'); } });
+  UNGGAH['profil-gambar'] = async (f, el) => { const d = await U.bacaBerkasData(f); S.set.profil[el.dataset.k] = await U.gambarKecil(d, 900); S.set.profil.data_contoh = false; await U.simpanSet('profil'); U.renderTetap(); };
+  AKSI['hapus-profil-gambar'] = async (el) => { S.set.profil[el.dataset.k] = ''; await U.simpanSet('profil'); U.renderTetap(); };
+  AKSI['salin-prompt-logo'] = () => U.salinTeks(SP.promptLogo(S.set.profil, {}));
+  AKSI['reset-teks'] = async (el) => { if (!U.konfirmasi('Kembalikan ke teks bawaan?')) return; S.set[el.dataset.k] = null; await U.simpanSet(el.dataset.k); U.renderTetap(); };
+
+  HL.panelHarga = () => {
+    const h = S.set.harga;
+    return `<p class="kecil">Ubah harga kapan saja. Invoice yang sudah dibuat menyimpan harga saat dibuat, jadi tidak ikut berubah.</p>
+      <table class="tabel"><tr><th>Layanan</th><th>Satuan</th><th>Lini</th><th class="kanan">Harga (Rp)</th></tr>${h.items.map((x) => `<tr><td>${esc(x.nama)}</td><td>${esc(x.satuan)}</td><td>${esc(x.lini || 'semua')}</td><td class="kanan"><input type="number" data-harga="${x.id}" value="${x.harga}" style="max-width:140px;text-align:right"></td></tr>`).join('')}</table>
+      <div class="grid3">${U.f.angka('Royalti model berbayar (%)', 'set:royalti.berbayar_persen', S.set.royalti.berbayar_persen)}${U.f.angka('Royalti model kurasi (%)', 'set:royalti.kurasi_persen', S.set.royalti.kurasi_persen)}${U.f.angka('Masa lisensi perjanjian (tahun)', 'set:masa_lisensi', S.set.masa_lisensi)}</div>
+      <details><summary>Riwayat perubahan harga (${(h.riwayat || []).length})</summary><table class="tabel"><tr><th>Tanggal</th><th>Layanan</th><th class="kanan">Lama</th><th class="kanan">Baru</th></tr>${(h.riwayat || []).map((r) => `<tr><td>${PB.tanggalID(r.tanggal)}</td><td>${esc(r.nama)}</td><td class="kanan">${rp(r.lama)}</td><td class="kanan">${rp(r.baru)}</td></tr>`).join('') || '<tr><td colspan="4" class="kosong">Belum ada.</td></tr>'}</table></details>`;
+  };
+  document.addEventListener('change', async (e) => { const el = e.target; if (el.dataset && el.dataset.harga) { S.set.harga = BS.ubahHarga(S.set.harga, el.dataset.harga, el.value); await U.simpanSet('harga'); U.toast('Harga diperbarui.', 'ok'); U.renderTetap(); } });
+
+  // ---------------- Cadangan ----------------
+  HAL.cadangan = async () => {
+    S.pk = null; const cad = S.set.cadangan_terakhir; const n = (k) => S[k].length;
+    const ukuran = JSON.stringify({ p: S.proyek, k: S.keu, n: S.penulis }).length;
+    return `<h1>Cadangan data</h1><div class="grid2"><div class="panel sorot"><h2>Unduh cadangan</h2><p>Semua data (${n('proyek')} proyek, ${n('penulis')} penulis, ${n('keu')} catatan keuangan, pengaturan, naskah, dan gambar) dalam satu berkas JSON, sekitar ${(ukuran / 1048576).toFixed(1)} MB.</p><p class="kecil">${cad ? 'Terakhir: ' + PB.tanggalID(cad) : 'Belum pernah.'} Data hanya tersimpan di peramban perangkat ini, jadi cadangan rutin adalah satu-satunya pengaman bila perangkat rusak atau data peramban terhapus.</p><button class="utama" data-aksi="cadangan-unduh">⬇ Unduh cadangan</button></div>
+      <div class="panel"><h2>Pulihkan / pindah perangkat</h2><p class="kecil"><b>Gabung</b>: data di berkas menimpa data dengan id yang sama, sisanya tetap. <b>Ganti semua</b>: data di perangkat ini dihapus dulu.</p>
+      <label>Berkas cadangan (.json)<input type="file" accept=".json" data-unggah="cadangan"></label>${U.f.pilih('Cara memulihkan', 'tmp:mode_pulih', (S.tmp && S.tmp.mode_pulih) || 'gabung', [{ v: 'gabung', t: 'Gabung' }, { v: 'ganti', t: 'Ganti semua' }], { render: false })}</div></div>`;
+  };
+  AKSI['cadangan-unduh'] = async () => { const data = await U.sibuk('Menyiapkan cadangan…', () => root.PBStore.ekspor()); if (!data) return; U.unduh(new Blob([JSON.stringify(data)], { type: 'application/json' }), `cadangan-publisher-studio-${PB.hariIni()}.json`); S.set.cadangan_terakhir = PB.hariIni(); await U.simpanSet('cadangan_terakhir'); U.renderTetap(); };
+  UNGGAH.cadangan = async (f) => { const mode = (S.tmp && S.tmp.mode_pulih) || 'gabung'; if (mode === 'ganti' && !U.konfirmasi('Ganti SEMUA data di perangkat ini dengan isi cadangan?')) return; const ok = await U.sibuk('Memulihkan…', async () => { const data = JSON.parse(await U.bacaTeks(f)); await root.PBStore.impor(data, mode); await U.muat(); return true; }); if (ok) { U.toast('Data dipulihkan.', 'ok'); U.ke('#/beranda'); } };
+
+  // ---------------- Panduan ----------------
+  HAL.panduan = async () => `<h1>Panduan singkat</h1><div class="grid2"><div class="panel"><h2>Satu buku dari naskah sampai terbit</h2><ol class="panduan">
+    <li><b>Penulis</b>: tambahkan data penulis (nama, gelar, afiliasi, kontak, biodata).</li>
+    <li><b>Proyek baru</b>: pilih jenis buku. Lini (akademik/novel) mengikuti jenisnya.</li>
+    <li><b>Naskah</b>: kirim template .docx ke penulis, lalu unggah naskahnya. Lihat "Hasil cek template"; bila ada galat, minta penulis memperbaiki Style-nya. Book chapter: satu berkas per bab.</li>
+    <li><b>Editorial</b>: isi lembar penilaian, catat telaah, minta penulis mengunggah naskah revisi (unggah ulang di tab Naskah).</li>
+    <li><b>Pemeriksaan</b>: jalankan pemeriksaan otomatis, perbaiki di Word, unggah ulang, periksa lagi.</li>
+    <li><b>Keuangan</b>: buat invoice dari proyek (book chapter: invoice per bab), catat pembayaran, unduh kuitansi.</li>
+    <li><b>Sampul</b>: buat prompt, buat gambar di Gemini, unggah, atur teks dan warna. Cek tampilan kecil.</li>
+    <li><b>Layout</b>: pratinjau PDF, periksa halaman inti (buku referensi/monograf minimal 125). Kirim PDF ke penulis; catat persetujuannya di tab Editorial.</li>
+    <li><b>ISBN</b> (bila dipakai): unduh paket berkas ISBN, tanda tangani, ajukan di isbn.perpusnas.go.id. Setelah ISBN keluar, isi nomor & KDT, buat ulang PDF final. Terbitkan dalam 10 hari kerja.</li>
+    <li><b>Terbit</b>: unggah PDF/EPUB dan sampul ke Google Play (pakai lembar isian), isi tanggal terbit dan tautannya, unduh paket website, buat kartu promosi.</li>
+    <li><b>Pascaterbit</b>: serah simpan, surat keterangan terbit untuk penulis, HKI bila dipesan.</li></ol></div>
+    <div><div class="panel"><h2>Rutin</h2><ul class="panduan"><li>Setiap uang masuk dari Google: catat di Bisnis → Pendapatan Google Play.</li><li>Setiap periode royalti: Bisnis → Royalti → Hitung, lalu bayar dan unduh laporan per penulis. Setor PPh yang dipotong (Kas lain-lain).</li><li>Biaya (domain, honor reviewer, iklan): Bisnis → Biaya.</li><li><b>Cadangan seminggu sekali</b> (menu Cadangan). Simpan berkasnya di Google Drive.</li></ul></div>
+    <div class="panel"><h2>Template naskah</h2><p class="kecil">Kirim ke penulis sebelum menulis.</p><div class="aksi">${Object.entries(root.PBDocx.TEMPLATE).map(([k, t]) => `<button class="kecil" data-aksi="unduh-template" data-jenis="${k}">⬇ ${esc(t.nama)}</button>`).join('')}</div></div>
+    <div class="panel"><h2>Batas dashboard</h2><ul class="panduan kecil"><li>Pemeriksa ejaan berbasis aturan; salah ketik yang membentuk kata benar tidak tertangkap.</li><li>Rumus Equation Editor tampil sebagai teks sederhana; sisipkan rumus sebagai gambar.</li><li>Unggah ke Perpusnas, Google Play, dan DJKI tetap manual.</li><li>Laporan keuangan dan estimasi pajak adalah bahan kerja, bukan SPT.</li></ul></div></div></div>`;
+})(window);

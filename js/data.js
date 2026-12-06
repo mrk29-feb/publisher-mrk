@@ -1,0 +1,221 @@
+/* ==========================================================================
+   PUBLISHER STUDIO MRK: DATA BAWAAN
+   Semua angka dan teks di sini hanya nilai awal. Harga, lini, pajak, teks
+   perjanjian, dan checklist bisa diubah dari dashboard (menu Pengaturan).
+   ========================================================================== */
+(function (root) {
+  'use strict';
+  const D = {};
+  D.VERSI = '1.0.0';
+
+  // ------------------------------------------------------------------
+  // Alur kerja satu buku. Tidak ada tahap yang mengunci tahap lain:
+  // setiap tahap bisa dikerjakan, dilewati, atau dibuka ulang kapan saja.
+  // ------------------------------------------------------------------
+  D.TAHAPAN = [
+    { id: 'masuk', nama: 'Naskah masuk', ringkas: 'Unggah .docx penulis atau ZIP Novela Studio, isi data buku dan penulis.' },
+    { id: 'template', nama: 'Cek template', ringkas: 'Pastikan naskah memakai Style Word: Judul Bab, Subbab, Keterangan, dsb.' },
+    { id: 'penilaian', nama: 'Penilaian kelayakan', ringkas: 'Lembar penilaian dan keputusan diterima, revisi, atau ditolak.' },
+    { id: 'penyuntingan', nama: 'Penyuntingan isi', ringkas: 'Telaah reviewer/editor, catatan revisi, unggah naskah revisi.' },
+    { id: 'proofreading', nama: 'Bahasa & proofreading', ringkas: 'Pemeriksaan otomatis ejaan, konsistensi, sitasi, rujukan tabel/gambar.' },
+    { id: 'layout', nama: 'Layout', ringkas: 'Pratinjau PDF sesuai lini, hitung halaman inti, EPUB untuk novel.' },
+    { id: 'sampul', nama: 'Sampul', ringkas: 'Prompt artwork, unggah gambar, tipografi lini, sampul belakang.' },
+    { id: 'persetujuan', nama: 'Persetujuan penulis', ringkas: 'Kirim PDF akhir, catat persetujuan, kebijakan dicentang.' },
+    { id: 'isbn', nama: 'Pengajuan ISBN', ringkas: 'Paket berkas ISBN, catat ISBN/KDT yang terbit. Opsional untuk novel.' },
+    { id: 'terbit', nama: 'Terbit', ringkas: 'File final, metadata Google Play, paket website, promosi.' },
+    { id: 'pascaterbit', nama: 'Pascaterbit', ringkas: 'Serah simpan, HKI (opsional), surat keterangan, SINTA.' }
+  ];
+  D.STATUS_TAHAP = { belum: 'Belum', proses: 'Dikerjakan', selesai: 'Selesai', lewati: 'Dilewati' };
+  D.STATUS_PROYEK = { aktif: 'Aktif', ditunda: 'Ditunda', ditolak: 'Ditolak', terbit: 'Terbit', arsip: 'Arsip' };
+
+  // ------------------------------------------------------------------
+  // Lini penerbitan. Ukuran dalam milimeter; margin [kiri, atas, kanan, bawah].
+  // ------------------------------------------------------------------
+  D.LINI_BAWAAN = [
+    {
+      id: 'akademik', nama: 'Akademik', label_sampul: 'Akademika', aktif: true,
+      ukuran: { nama: 'UNESCO 15,5 × 23 cm', lebar_mm: 155, tinggi_mm: 230 },
+      margin_mm: [22, 22, 20, 22],
+      font_isi: 'SourceSerif', ukuran_isi: 10.5, spasi: 1.35, font_judul: 'SourceSans',
+      penomoran_judul: true, daftar_tabel_gambar: true, isbn_wajib: true, epub: false,
+      sampul: { gaya: 'pita', warna: '#1f3a5f', warna2: '#c8a24a', font_judul: 'Source Serif 4', font_teks: 'Source Sans 3' },
+      jenis: ['buku_ajar', 'buku_referensi', 'monograf', 'book_chapter']
+    },
+    {
+      id: 'novel', nama: 'Novel', label_sampul: 'Kisah', aktif: true,
+      ukuran: { nama: 'A5 (14,8 × 21 cm)', lebar_mm: 148, tinggi_mm: 210 },
+      margin_mm: [17, 20, 17, 20],
+      font_isi: 'Lora', ukuran_isi: 10.5, spasi: 1.32, font_judul: 'DMSerif',
+      penomoran_judul: false, daftar_tabel_gambar: false, isbn_wajib: false, epub: true,
+      sampul: { gaya: 'ilustrasi', warna: '#2d3047', warna2: '#c8553d', font_judul: 'DM Serif Display', font_teks: 'Lora' },
+      jenis: ['novel']
+    }
+  ];
+
+  D.JENIS_BUKU = {
+    buku_ajar: { nama: 'Buku Ajar', lini: 'akademik', min_halaman_inti: 0, ak: 'Sesuai juknis yang berlaku', bab_penulis: false },
+    buku_referensi: { nama: 'Buku Referensi', lini: 'akademik', min_halaman_inti: 125, ak: '40 (AK Prestasi, maks. 1 per tahun)', bab_penulis: false },
+    monograf: { nama: 'Monograf', lini: 'akademik', min_halaman_inti: 125, ak: '40 (AK Prestasi, maks. 1 per tahun)', bab_penulis: false },
+    book_chapter: { nama: 'Book Chapter (Bunga Rampai)', lini: 'akademik', min_halaman_inti: 0, ak: '10 nasional (maks. 1 per tahun)', bab_penulis: true, min_bab: 5 },
+    novel: { nama: 'Novel', lini: 'novel', min_halaman_inti: 0, ak: '', bab_penulis: false }
+  };
+
+  // ------------------------------------------------------------------
+  // Daftar harga awal (Rupiah). Bisa diubah; invoice menyimpan harga saat dibuat.
+  // ------------------------------------------------------------------
+  D.HARGA_BAWAAN = [
+    { id: 'paket_akademik', nama: 'Paket buku akademik e-book ber-ISBN (s.d. 200 halaman)', harga: 750000, satuan: 'judul', lini: 'akademik' },
+    { id: 'tambahan_50_hal', nama: 'Tambahan per 50 halaman di atas 200', harga: 100000, satuan: '50 halaman', lini: 'akademik' },
+    { id: 'book_chapter_bab', nama: 'Book chapter, per bab', harga: 300000, satuan: 'bab', lini: 'akademik' },
+    { id: 'novel_berbayar', nama: 'Paket novel e-book (berbayar)', harga: 450000, satuan: 'judul', lini: 'novel' },
+    { id: 'isbn_novel', nama: 'Tambahan ISBN untuk novel', harga: 100000, satuan: 'judul', lini: 'novel' },
+    { id: 'hki', nama: 'Pengurusan pencatatan hak cipta (HKI)', harga: 200000, satuan: 'judul', lini: '' },
+    { id: 'ekspres', nama: 'Proses ekspres', harga: 250000, satuan: 'judul', lini: '' }
+  ];
+  D.ROYALTI_BAWAAN = { berbayar_persen: 35, kurasi_persen: 50 };
+
+  D.KATEGORI_BIAYA = [
+    { id: 'domain', nama: 'Domain & hosting' }, { id: 'reviewer', nama: 'Honor reviewer' }, { id: 'editor', nama: 'Honor editor/penyunting' },
+    { id: 'promosi', nama: 'Iklan & promosi' }, { id: 'pnbp', nama: 'PNBP (HKI, merek, AHU)' }, { id: 'langganan', nama: 'Alat & langganan' },
+    { id: 'atk', nama: 'ATK, materai, cetak' }, { id: 'bank', nama: 'Biaya bank & transfer' }, { id: 'pajak', nama: 'Pajak & retribusi selain PPh' }, { id: 'lain', nama: 'Lain-lain' }
+  ];
+  D.JENIS_KAS_LAIN = [
+    { id: 'modal', nama: 'Setoran modal', arah: 'masuk' }, { id: 'pendapatan_lain', nama: 'Pendapatan lain', arah: 'masuk' },
+    { id: 'prive', nama: 'Pengambilan pemilik (prive/dividen)', arah: 'keluar' }, { id: 'setor_pph', nama: 'Setor PPh yang dipotong dari royalti', arah: 'keluar' }, { id: 'setor_pph_badan', nama: 'Setor PPh badan (angsuran/kurang bayar)', arah: 'keluar' }
+  ];
+
+  // Nilai pajak awal: semuanya bisa diubah di Pengaturan > Pajak.
+  D.PAJAK_BAWAAN = {
+    tarif_pph_badan: 22, fasilitas_31e: true, batas_31e_omzet: 50000000000, batas_31e_bagian: 4800000000,
+    pph_royalti_op: 15, pph_royalti_badan: 15, batas_pkp: 4800000000,
+    catatan: 'Tarif pemotongan royalti dan cara hitung PPh badan perlu ditinjau sesuai aturan terbaru sebelum dipakai untuk pelaporan.'
+  };
+
+  D.TENGGAT = { terbit_setelah_isbn_hari_kerja: 10, serah_simpan_hari: 90, cadangan_hari: 7 };
+
+  // ------------------------------------------------------------------
+  // Checklist kebijakan per lini (wajib dicentang sebelum ISBN; tidak memblokir alur)
+  // ------------------------------------------------------------------
+  D.CHECKLIST = {
+    akademik: [
+      { id: 'keaslian', teks: 'Surat pernyataan keaslian karya ditandatangani penulis (bermaterai).' },
+      { id: 'tulis_sendiri', teks: 'Penulis menyatakan naskah ditulis sendiri, bukan oleh penulis bayangan (ghostwriter).' },
+      { id: 'ai', teks: 'Pernyataan penggunaan AI dari penulis sudah diterima.' },
+      { id: 'kemiripan', teks: 'Hasil cek kemiripan (Turnitin atau sejenisnya) sudah dicatat dan di bawah batas.' },
+      { id: 'konflik', teks: 'Konflik kepentingan sudah dideklarasikan (termasuk bila penulis terkait dengan pemilik penerbit).' },
+      { id: 'izin', teks: 'Gambar, tabel, dan kutipan panjang dari pihak lain sudah berizin atau bersumber jelas.' },
+      { id: 'perjanjian', teks: 'Perjanjian penerbitan sudah ditandatangani kedua pihak.' }
+    ],
+    novel: [
+      { id: 'keaslian', teks: 'Surat pernyataan keaslian karya ditandatangani penulis.' },
+      { id: 'ai', teks: 'Pernyataan penggunaan AI dari penulis sudah diterima dan dicantumkan bila perlu.' },
+      { id: 'konten', teks: 'Naskah sesuai batas konten penerbit (tanpa konten dewasa eksplisit).' },
+      { id: 'izin', teks: 'Tidak ada lirik lagu, kutipan panjang, atau gambar pihak lain tanpa izin.' },
+      { id: 'perjanjian', teks: 'Perjanjian penerbitan sudah ditandatangani kedua pihak.' }
+    ]
+  };
+
+  // ------------------------------------------------------------------
+  // Template perjanjian penerbitan (bisa diubah di Pengaturan > Teks dokumen)
+  // Placeholder: {penerbit} {pt} {direktur} {alamat_penerbit} {penulis} {alamat_penulis}
+  // {judul} {jenis} {masa} {royalti} {tanggal} {kota} {harga} {nomor}
+  // ------------------------------------------------------------------
+  D.PERJANJIAN = `PERJANJIAN PENERBITAN BUKU ELEKTRONIK
+Nomor: {nomor}
+
+Pada hari ini, {tanggal}, di {kota}, yang bertanda tangan di bawah ini:
+
+1. {direktur}, Direktur {pt}, beralamat di {alamat_penerbit}, bertindak untuk dan atas nama penerbit {penerbit} (selanjutnya disebut PENERBIT); dan
+2. {penulis}, beralamat di {alamat_penulis} (selanjutnya disebut PENULIS).
+
+Kedua pihak sepakat mengadakan perjanjian penerbitan atas karya berjudul "{judul}" ({jenis}) dengan ketentuan berikut.
+
+Pasal 1. Hak Cipta
+Hak cipta atas karya tetap dimiliki PENULIS. Perjanjian ini hanya memberikan hak kepada PENERBIT sebagaimana diatur dalam Pasal 2.
+
+Pasal 2. Hak yang Diberikan
+PENULIS memberikan kepada PENERBIT hak eksklusif untuk menerbitkan, menyebarluaskan, dan menjual edisi elektronik karya yang diterbitkan PENERBIT dengan ISBN atas nama PENERBIT (bila ada), selama {masa} tahun sejak tanggal terbit. Masa ini diperpanjang otomatis dengan jangka waktu yang sama kecuali salah satu pihak memberitahukan secara tertulis paling lambat 30 hari sebelum berakhir. PENULIS tetap bebas menerbitkan edisi cetak di pihak lain dan menggunakan isi karya untuk karya baru.
+
+Pasal 3. Biaya Penerbitan
+PENULIS membayar biaya penerbitan sebesar {harga}. Biaya ini mencakup layanan yang tercantum dalam invoice.
+
+Pasal 4. Royalti
+PENERBIT membayar royalti kepada PENULIS sebesar {royalti}% dari pendapatan bersih yang benar-benar diterima PENERBIT dari penjualan edisi elektronik, setelah dikurangi potongan platform. Royalti dihitung dan dilaporkan per periode yang ditetapkan PENERBIT, dan dibayarkan setelah dipotong pajak sesuai ketentuan yang berlaku.
+
+Pasal 5. Jaminan Penulis
+PENULIS menjamin bahwa karya adalah asli, ditulis sendiri, tidak melanggar hak pihak lain, dan penggunaan kecerdasan buatan (AI) dalam penyusunannya telah dinyatakan secara jujur. Segala tuntutan pihak lain atas isi karya menjadi tanggung jawab PENULIS.
+
+Pasal 6. Sampul dan Tata Letak
+Desain sampul dan tata letak menjadi kewenangan PENERBIT.
+
+Pasal 7. Pengakhiran
+PENULIS dapat menarik karyanya setelah masa perjanjian berakhir, atau lebih awal dengan pemberitahuan tertulis 30 hari sebelumnya. Bila PENERBIT tidak membayar royalti yang telah jatuh tempo dalam 60 hari setelah ditegur secara tertulis, PENULIS berhak mengakhiri perjanjian ini.
+
+Pasal 8. Penyelesaian Perselisihan
+Perselisihan diselesaikan secara musyawarah. Bila tidak tercapai mufakat, kedua pihak memilih penyelesaian sesuai hukum yang berlaku di Republik Indonesia.
+
+Perjanjian ini dibuat rangkap dua dan masing-masing pihak memperoleh satu salinan yang berkekuatan hukum sama.`;
+
+  D.TEKS_POLA = {
+    keaslian: `Yang bertanda tangan di bawah ini menyatakan bahwa karya berjudul "{judul}" adalah karya asli saya/kami, ditulis sendiri, belum pernah diterbitkan dalam bentuk buku oleh pihak lain, tidak mengandung plagiat, dan tidak melanggar hak cipta pihak mana pun. Penggunaan kecerdasan buatan (AI) dalam penyusunan karya ini: {ai}. Apabila di kemudian hari terbukti pernyataan ini tidak benar, saya/kami bersedia menanggung segala akibat hukum yang timbul dan membebaskan penerbit dari segala tuntutan.`,
+    persetujuan: `Saya/kami telah memeriksa berkas akhir buku berjudul "{judul}" (isi, tata letak, sampul, dan data di halaman hak cipta) dan menyetujuinya untuk diajukan ISBN dan diterbitkan oleh {penerbit}.`,
+    keterangan_terbit: `Dengan ini {penerbit} menerangkan bahwa naskah berikut telah diterima dan {status_terbit}:`,
+    kuasa_hki: `Pemberi kuasa memberikan kuasa kepada penerima kuasa untuk mengajukan permohonan pencatatan ciptaan atas karya berjudul "{judul}" kepada Direktorat Jenderal Kekayaan Intelektual, termasuk mengisi formulir, mengunggah dokumen, dan menerima surat pencatatan ciptaan.`,
+    pernyataan_hki: `Yang bertanda tangan di bawah ini menyatakan dengan sebenarnya bahwa ciptaan berjudul "{judul}" adalah asli ciptaan saya/kami, bukan merupakan ciptaan yang tidak dilindungi hak cipta, dan tidak sedang dalam sengketa. Apabila di kemudian hari terbukti tidak benar, saya/kami bersedia menerima pembatalan pencatatan dan bertanggung jawab atas segala akibatnya.`
+  };
+
+  // ------------------------------------------------------------------
+  // Bank prompt sampul: motif konseptual per bidang/genre (artwork dibuat di Gemini)
+  // ------------------------------------------------------------------
+  D.BIDANG = [
+    { id: 'ekonomi', nama: 'Ekonomi & manajemen', bisac: 'BUS000000', motif: ['arus garis yang bercabang seperti rantai pasok', 'jaringan simpul yang terhubung', 'peta abstrak dengan rute dagang', 'tangga data naik dalam bentuk geometris lembut', 'roda gigi organisasi yang saling mengunci'], palet: ['#1f3a5f', '#c8a24a', '#e9eef4', '#5b7fa6'] },
+    { id: 'keuangan', nama: 'Akuntansi & keuangan', bisac: 'BUS001000', motif: ['grafik garis abstrak yang menyatu dengan cakrawala kota', 'lapisan kertas yang tersusun rapi seperti neraca', 'aliran koin dan garis yang dibuat sangat minimal', 'pola kisi seperti buku besar'], palet: ['#163a35', '#d4a84b', '#eef3f1', '#4d8b7f'] },
+    { id: 'pendidikan', nama: 'Pendidikan', bisac: 'EDU000000', motif: ['buku terbuka yang memancarkan cahaya dan bentuk geometris', 'tangga dari tumpukan buku', 'pohon dengan daun berupa simbol pengetahuan', 'jendela kelas dengan cahaya pagi'], palet: ['#2c4a7a', '#f2a541', '#f4f1e8', '#7da0c4'] },
+    { id: 'kesehatan', nama: 'Kesehatan', bisac: 'MED000000', motif: ['garis denyut yang menjadi lanskap', 'molekul dan sel dalam gaya ilustrasi ilmiah lembut', 'daun dan tetes air sebagai simbol pemulihan', 'tangan yang menangkup simbol hati secara abstrak'], palet: ['#0f5c63', '#e07a5f', '#f1f7f6', '#81b29a'] },
+    { id: 'informatika', nama: 'Teknik & informatika', bisac: 'COM000000', motif: ['jalur sirkuit yang membentuk kontur peta', 'kisi isometrik dengan balok data', 'jaringan titik bercahaya di latar gelap', 'blok kode abstrak tanpa huruf yang terbaca'], palet: ['#14213d', '#00a6a6', '#e5e9f0', '#fca311'] },
+    { id: 'hukum', nama: 'Hukum', bisac: 'LAW000000', motif: ['timbangan yang dibuat dari garis arsitektural', 'pilar gedung dengan bayangan panjang', 'lembaran dokumen bersegel abstrak'], palet: ['#3d2c2e', '#b08d57', '#f3efe8', '#7a5c58'] },
+    { id: 'sosial', nama: 'Sosial & politik', bisac: 'SOC000000', motif: ['siluet kerumunan yang menjadi pola', 'peta kepulauan dengan garis penghubung', 'tangan-tangan yang membentuk lingkaran', 'jalan kota dari atas dengan pola manusia'], palet: ['#4a3f6b', '#e9b44c', '#f2eef7', '#9b8fc2'] },
+    { id: 'lingkungan', nama: 'Pertanian & lingkungan', bisac: 'TEC003000', motif: ['sawah berundak dari udara dalam warna lembut', 'sungai besar yang membelah hutan', 'daun dengan urat seperti peta', 'lanskap pesisir dan mangrove'], palet: ['#2f5233', '#d9a441', '#eef4ea', '#7fa36b'] },
+    { id: 'agama', nama: 'Agama & filsafat', bisac: 'REL000000', motif: ['cahaya yang masuk dari jendela lengkung', 'pola geometri ornamen yang tenang', 'jalan setapak menuju cakrawala terang'], palet: ['#1d3c34', '#c9a227', '#f6f2e7', '#5e8c7a'] },
+    { id: 'bahasa', nama: 'Bahasa & sastra', bisac: 'LAN000000', motif: ['huruf-huruf abstrak yang menjadi burung', 'pena dan tinta yang menjadi aliran sungai', 'lembaran kertas yang terbang membentuk pola'], palet: ['#5a2a27', '#d4a373', '#faf3e8', '#a26769'] },
+    { id: 'kaltim', nama: 'Kalimantan Timur & kawasan', bisac: 'POL000000', motif: ['Sungai Mahakam dari udara dengan garis penghubung kawasan', 'peta Borneo abstrak dengan rute laut', 'motif tenun yang menjadi pola jaringan'], palet: ['#12355b', '#d1a050', '#eef2f6', '#4f86a6'] },
+    { id: 'umum', nama: 'Umum', bisac: 'NON000000', motif: ['komposisi geometris yang tenang', 'lanskap abstrak dengan cahaya lembut', 'pola garis yang mengalir'], palet: ['#2d3047', '#c8553d', '#f4f1ea', '#93a8ac'] }
+  ];
+  D.GENRE_NOVEL = [
+    { id: 'romansa', nama: 'Romansa', bisac: 'FIC027000' }, { id: 'drama_keluarga', nama: 'Drama keluarga', bisac: 'FIC045000' },
+    { id: 'misteri', nama: 'Misteri ringan', bisac: 'FIC022000' }, { id: 'religi', nama: 'Religi', bisac: 'FIC026000' },
+    { id: 'komedi_romantis', nama: 'Komedi romantis', bisac: 'FIC027000' }, { id: 'fantasi', nama: 'Fantasi ringan', bisac: 'FIC009000' },
+    { id: 'thriller', nama: 'Thriller psikologis ringan', bisac: 'FIC031000' }, { id: 'petualangan', nama: 'Petualangan', bisac: 'FIC002000' },
+    { id: 'sejarah', nama: 'Romansa sejarah', bisac: 'FIC014000' }, { id: 'awal_dewasa', nama: 'Awal dewasa', bisac: 'FIC043000' }, { id: 'umum', nama: 'Fiksi umum', bisac: 'FIC000000' }
+  ];
+  D.GAYA_ARTWORK = ['ilustrasi editorial datar dengan tekstur kertas halus', 'cat air lembut', 'gouache dengan bidang warna tegas', 'kolase kertas', 'ilustrasi garis tipis dengan warna terbatas', 'fotografi konseptual minimal', 'isometrik lembut', 'cukil kayu modern'];
+
+  // ------------------------------------------------------------------
+  // Proofreading: pasangan tidak baku → baku (konsistensi istilah)
+  // ------------------------------------------------------------------
+  D.TIDAK_BAKU = {
+    analisa: 'analisis', menganalisa: 'menganalisis', dianalisa: 'dianalisis', resiko: 'risiko', beresiko: 'berisiko', praktek: 'praktik', prakteknya: 'praktiknya',
+    sistim: 'sistem', nasehat: 'nasihat', kwalitas: 'kualitas', kwantitas: 'kuantitas', ijin: 'izin', ijazah: 'ijazah', aktifitas: 'aktivitas', efektifitas: 'efektivitas',
+    produktifitas: 'produktivitas', kreatifitas: 'kreativitas', sensitifitas: 'sensitivitas', obyek: 'objek', subyek: 'subjek', obyektif: 'objektif', subyektif: 'subjektif',
+    apotik: 'apotek', merubah: 'mengubah', dirubah: 'diubah', perubahaan: 'perubahan', ketrampilan: 'keterampilan', trampil: 'terampil', jadual: 'jadwal', silahkan: 'silakan',
+    kedepan: 'ke depan', diantaranya: 'di antaranya', disamping: 'di samping', dimana: 'di mana', kemana: 'ke mana', darimana: 'dari mana', mengkonsumsi: 'mengonsumsi',
+    mengkoordinasikan: 'mengoordinasikan', mempengaruhi: 'memengaruhi', dipengaruhi: 'dipengaruhi', memperhatikan: 'memperhatikan', menterjemahkan: 'menerjemahkan', tehnik: 'teknik', tehnologi: 'teknologi',
+    tekhnologi: 'teknologi', teoritis: 'teoretis', hipotesa: 'hipotesis', sintesa: 'sintesis', propinsi: 'provinsi', karir: 'karier', kharisma: 'karisma', standarisasi: 'standardisasi',
+    kategorisasi: 'kategorisasi', konsekwensi: 'konsekuensi', frekwensi: 'frekuensi', kwitansi: 'kuitansi', otentik: 'autentik', ekstrim: 'ekstrem', sekedar: 'sekadar', memerintahkan: 'memerintahkan',
+    nampak: 'tampak', nampaknya: 'tampaknya', antri: 'antre', atlit: 'atlet', cabe: 'cabai', detil: 'detail', gubug: 'gubuk', hutang: 'utang', jaman: 'zaman', jenazah: 'jenazah',
+    kadaluwarsa: 'kedaluwarsa', kadaluarsa: 'kedaluwarsa', komplit: 'komplet', lembab: 'lembap', mantera: 'mantra', methode: 'metode', nomer: 'nomor', orisinil: 'orisinal', paska: 'pasca',
+    pondasi: 'fondasi', rubah: 'ubah', sholat: 'salat', sistimatis: 'sistematis', tauladan: 'teladan', terlanjur: 'telanjur', varitas: 'varietas', walikota: 'wali kota', ramadhan: 'Ramadan', pebruari: 'Februari', nopember: 'November'
+  };
+  // "di" dan "ke" sebagai kata depan sebelum kata tempat/arah ditulis terpisah
+  D.KATA_TEMPAT = ['atas', 'bawah', 'dalam', 'luar', 'sini', 'sana', 'situ', 'mana', 'depan', 'belakang', 'samping', 'antara', 'tengah', 'rumah', 'kantor', 'sekolah', 'kampus', 'kota', 'desa', 'pasar', 'jalan', 'kelas', 'masjid', 'luar negeri', 'sekitar', 'seberang', 'dekat', 'pinggir', 'atasnya', 'bawahnya', 'dalamnya', 'luarnya', 'sekitarnya'];
+  // Kata serapan/istilah yang lazim di naskah akademik dan sering tidak ada di kamus kata dasar
+  D.KATA_UMUM_TAMBAHAN = ('data,model,variabel,regresi,signifikan,signifikansi,responden,kuesioner,sampel,populasi,hipotesis,validitas,reliabilitas,indikator,konstruk,koefisien,determinasi,parsial,simultan,' +
+    'analisis,teknologi,digital,digitalisasi,inovasi,strategi,strategis,manajemen,manajerial,organisasi,organisasional,implementasi,evaluasi,efektivitas,efisiensi,kinerja,kompetensi,kapabilitas,' +
+    'internasional,nasional,regional,global,globalisasi,ekspor,impor,investasi,investor,finansial,akuntansi,audit,laporan,neraca,ekuitas,likuiditas,profitabilitas,solvabilitas,rasio,' +
+    'pemasaran,konsumen,produk,merek,loyalitas,persepsi,preferensi,kepuasan,transformasi,platform,aplikasi,sistem,informasi,internet,online,daring,luring,media,sosial,ekonomi,ekonomis,' +
+    'universitas,fakultas,mahasiswa,dosen,akademik,kurikulum,pembelajaran,literatur,referensi,metodologi,kuantitatif,kualitatif,deskriptif,eksploratif,empiris,teoretis,konseptual,framework,' +
+    'tabel,gambar,grafik,diagram,persamaan,lampiran,bab,subbab,halaman,ibid,dkk,dll,dsb,dst,yaitu,yakni,misalnya,contohnya,adalah,merupakan,terhadap,melalui,berdasarkan,sehingga,namun,akan,dapat,telah,sudah,belum,tidak,bukan,' +
+    'rinci,terperinci,merinci,rincian,perinci,covid,pandemi,ekosistem,keberlanjutan,berkelanjutan,umkm,koperasi,syariah,fintech,blockchain,ritel,startup,e-commerce,kompetitif,daya,saing').split(',');
+
+  root.PB_DATA = D;
+})(typeof window !== 'undefined' ? window : globalThis);

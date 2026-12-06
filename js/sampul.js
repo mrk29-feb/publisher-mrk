@@ -1,0 +1,250 @@
+/* ==========================================================================
+   PUBLISHER STUDIO MRK: SAMPUL, BARCODE, PROMPT ARTWORK, KARTU PROMOSI
+   Pola Novela Studio: dashboard menyusun prompt → artwork dibuat di Gemini →
+   gambar diunggah → dashboard menata tipografi, logo, dan bingkai lini.
+   ========================================================================== */
+(function (root) {
+  'use strict';
+  const PB = root.PB; const D = root.PB_DATA;
+  const S = {};
+
+  // ---------------- warna ----------------
+  const keRgb = (hex) => { const n = parseInt(String(hex || '#000').replace('#', '').padEnd(6, '0').slice(0, 6), 16); return [(n >> 16) & 255, (n >> 8) & 255, n & 255]; };
+  const lum = (rgb) => { const f = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }; return 0.2126 * f(rgb[0]) + 0.7152 * f(rgb[1]) + 0.0722 * f(rgb[2]); };
+  S.kontras = (a, b) => { const la = lum(Array.isArray(a) ? a : keRgb(a)), lb = lum(Array.isArray(b) ? b : keRgb(b)); return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05); };
+  S.teksDi = (latar, pilihan) => { const kand = (pilihan || []).concat(['#ffffff', '#111111']); return kand.find((c) => S.kontras(latar, c) >= 4.5) || (lum(Array.isArray(latar) ? latar : keRgb(latar)) > 0.4 ? '#111111' : '#ffffff'); };
+  const rgba = (hex, a) => { const [r, g, b] = keRgb(hex); return `rgba(${r},${g},${b},${a})`; };
+  const rataArea = (ctx, x, y, w, h) => { try { const d = ctx.getImageData(Math.max(0, x | 0), Math.max(0, y | 0), Math.max(1, w | 0), Math.max(1, h | 0)).data; let r = 0, g = 0, b = 0, n = 0; for (let i = 0; i < d.length; i += 32) { r += d[i]; g += d[i + 1]; b += d[i + 2]; n++; } return [r / n, g / n, b / n]; } catch (e) { return null; } };
+
+  // ---------------- teks di kanvas ----------------
+  const bungkus = (ctx, t, lebar) => { const kata = String(t || '').split(/\s+/).filter(Boolean); const baris = []; let kini = ''; kata.forEach((k) => { const coba = kini ? kini + ' ' + k : k; if (ctx.measureText(coba).width > lebar && kini) { baris.push(kini); kini = k; } else kini = coba; }); if (kini) baris.push(kini); return baris; };
+  const pas = (ctx, t, fontFn, lebar, awal, maksBaris, min) => { let u = awal; for (; u >= min; u -= 2) { ctx.font = fontFn(u); const b = bungkus(ctx, t, lebar); if (b.length <= maksBaris && b.every((x) => ctx.measureText(x).width <= lebar)) return { ukuran: u, baris: b }; } ctx.font = fontFn(min); return { ukuran: min, baris: bungkus(ctx, t, lebar).slice(0, maksBaris) }; };
+  const tulis = (ctx, baris, x, y, tinggi, rata) => { ctx.textAlign = rata || 'left'; baris.forEach((b, i) => ctx.fillText(b, x, y + i * tinggi)); return y + baris.length * tinggi; };
+  const muat = (src) => new Promise((res) => { if (!src) return res(null); const i = new Image(); i.onload = () => res(i); i.onerror = () => res(null); i.src = src; });
+  const coverFit = (ctx, img, x, y, w, h, fx, fy) => { const s = Math.max(w / img.width, h / img.height); const iw = img.width * s, ih = img.height * s; ctx.save(); ctx.beginPath(); ctx.rect(x, y, w, h); ctx.clip(); ctx.drawImage(img, x + (w - iw) * (fx == null ? 0.5 : fx), y + (h - ih) * (fy == null ? 0.5 : fy), iw, ih); ctx.restore(); };
+  S.siapkanFont = async () => { if (!document.fonts) return; const f = ['700 40px "Source Serif 4"', 'italic 400 40px "Source Serif 4"', '600 40px "Source Sans 3"', '400 40px "Source Sans 3"', '400 40px "DM Serif Display"', '400 40px "Lora"', 'italic 400 40px "Lora"', '700 40px "Playfair Display"', '700 40px "Montserrat"', '700 40px "Libre Baskerville"']; await Promise.all(f.map((x) => document.fonts.load(x).catch(() => null))); };
+
+  // pola geometris pengganti artwork
+  const pola = (ctx, x, y, w, h, pal, benih) => {
+    let s = benih || 7; const acak = () => { s = (s * 9301 + 49297) % 233280; return s / 233280; };
+    ctx.save(); ctx.beginPath(); ctx.rect(x, y, w, h); ctx.clip(); ctx.fillStyle = pal[0]; ctx.fillRect(x, y, w, h);
+    for (let i = 0; i < 9; i++) { ctx.globalAlpha = 0.12 + acak() * 0.25; ctx.fillStyle = pal[(i % 3) + 1] || pal[1]; ctx.beginPath(); ctx.arc(x + acak() * w, y + acak() * h, (0.12 + acak() * 0.35) * w, 0, Math.PI * 2); ctx.fill(); }
+    ctx.globalAlpha = 0.35; ctx.strokeStyle = pal[2] || '#fff'; ctx.lineWidth = Math.max(1, w * 0.002);
+    for (let i = 0; i < 14; i++) { const yy = y + (i / 14) * h; ctx.beginPath(); ctx.moveTo(x, yy); ctx.bezierCurveTo(x + w * 0.3, yy - h * 0.08, x + w * 0.7, yy + h * 0.08, x + w, yy); ctx.stroke(); }
+    ctx.restore();
+  };
+
+  // ---------------- data sampul per proyek ----------------
+  S.rasio = (lini) => lini.ukuran.tinggi_mm / lini.ukuran.lebar_mm;
+  S.palet = (p, lini) => { const sp = p.sampul || {}; if (sp.palet && sp.palet.length) return sp.palet; const bid = (lini.id === 'novel' ? null : D.BIDANG.find((b) => b.id === p.bidang)); return bid ? bid.palet : [lini.sampul.warna, lini.sampul.warna2, '#f4f1ea', '#93a8ac']; };
+  S.teksSampul = (p, kamus, lini) => {
+    const t = (p.sampul && p.sampul.teks) || {};
+    return { judul: t.judul || p.judul || 'Judul Buku', subjudul: t.subjudul != null ? t.subjudul : (p.subjudul || ''), byline: t.byline || PB.bylineSampul(p, kamus) || '', label: t.label != null ? t.label : (lini.id === 'novel' ? '' : (PB.jenis(p).nama || '').toUpperCase()), lini: t.lini != null ? t.lini : (lini.label_sampul || lini.nama || '').toUpperCase() };
+  };
+
+  // ---------------- SAMPUL DEPAN ----------------
+  S.depan = async (p, ctxData, lebar) => {
+    const { lini, profil, kamus } = ctxData; await S.siapkanFont();
+    const W = lebar || 1600; const H = Math.round(W * S.rasio(lini));
+    const c = document.createElement('canvas'); c.width = W; c.height = H; const ctx = c.getContext('2d');
+    const pal = S.palet(p, lini); const tx = S.teksSampul(p, kamus, lini); const sp = p.sampul || {};
+    const gaya = sp.gaya || lini.sampul.gaya || (lini.id === 'novel' ? 'ilustrasi' : 'pita');
+    const art = await muat(sp.gambar); const logo = await muat(profil.logo_putih || profil.logo); const logoGelap = await muat(profil.logo);
+    const fJudul = sp.font_judul || lini.sampul.font_judul || 'Source Serif 4'; const fTeks = lini.sampul.font_teks || 'Source Sans 3';
+    const fx = sp.fokus_x, fy = sp.fokus_y;
+    // logo di latar gelap tanpa versi putih: diberi lencana putih agar tetap terlihat
+    const pasangLogo = (img, x, y, maksW, maksH) => { if (!img) return; const s = Math.min(maksW / img.width, maksH / img.height); const w = img.width * s, h = img.height * s; if (img === logoGelap && !profil.logo_putih && S.kontras(pal[0], '#ffffff') > 3) { const m = Math.max(w, h) * 0.12; ctx.fillStyle = 'rgba(255,255,255,.94)'; ctx.beginPath(); ctx.roundRect(x - w - m, y - h - m, w + 2 * m, h + 2 * m, m); ctx.fill(); } ctx.drawImage(img, x - w, y - h, w, h); };
+    if (gaya === 'pita') {
+      const bg = pal[0]; ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
+      const pitaH = H * 0.07, artY = pitaH, artH = H * 0.55;
+      if (art) coverFit(ctx, art, 0, artY, W, artH, fx, fy); else pola(ctx, 0, artY, W, artH, pal, (tx.judul.length * 13) % 997);
+      const warnaPita = pal[1]; ctx.fillStyle = bg; ctx.fillRect(0, 0, W, pitaH);
+      const tPita = S.teksDi(bg, [pal[2], '#ffffff']);
+      ctx.fillStyle = tPita; ctx.font = `600 ${Math.round(W * 0.026)}px "${fTeks}"`; ctx.textBaseline = 'middle';
+      ctx.save(); ctx.letterSpacing = '4px'; ctx.textAlign = 'left'; ctx.fillText(tx.lini, W * 0.07, pitaH / 2); ctx.textAlign = 'right'; ctx.fillText(tx.label, W * 0.93, pitaH / 2); ctx.restore();
+      ctx.fillStyle = warnaPita; ctx.fillRect(0, artY + artH, W, H * 0.012);
+      const tWarna = S.teksDi(bg, [pal[2], '#ffffff']); ctx.textBaseline = 'alphabetic';
+      let y = artY + artH + H * 0.075; const lb = W * 0.84;
+      const j = pas(ctx, tx.judul, (u) => `700 ${u}px "${fJudul}"`, lb, Math.round(W * 0.092), 3, Math.round(W * 0.05)); ctx.font = `700 ${j.ukuran}px "${fJudul}"`; ctx.fillStyle = tWarna;
+      y = tulis(ctx, j.baris, W * 0.08, y + j.ukuran * 0.2, j.ukuran * 1.12, 'left');
+      if (tx.subjudul) { const s = pas(ctx, tx.subjudul, (u) => `italic 400 ${u}px "${fTeks}"`, lb, Math.round(W * 0.04), 2, Math.round(W * 0.026)); ctx.font = `italic 400 ${s.ukuran}px "${fTeks}"`; ctx.fillStyle = rgba(tWarna, 0.88); y = tulis(ctx, s.baris, W * 0.08, y + s.ukuran * 0.35, s.ukuran * 1.25, 'left'); }
+      ctx.font = `600 ${Math.round(W * 0.032)}px "${fTeks}"`; ctx.fillStyle = tWarna; const nb = bungkus(ctx, tx.byline, W * 0.6).slice(0, 4);
+      tulis(ctx, nb, W * 0.08, H * 0.93 - (nb.length - 1) * W * 0.04, W * 0.04, 'left');
+      pasangLogo(profil.logo_putih ? logo : logoGelap, W * 0.93, H * 0.955, W * 0.2, H * 0.06);
+      ctx.fillStyle = warnaPita; ctx.fillRect(W * 0.08, artY + artH + H * 0.035, W * 0.12, H * 0.006);
+    } else if (gaya === 'bingkai') {
+      if (art) coverFit(ctx, art, 0, 0, W, H, fx, fy); else pola(ctx, 0, 0, W, H, pal, 31);
+      const g = ctx.createLinearGradient(0, H * 0.42, 0, H); g.addColorStop(0, rgba(pal[0], 0)); g.addColorStop(0.45, rgba(pal[0], 0.86)); g.addColorStop(1, rgba(pal[0], 0.97)); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+      const tWarna = S.teksDi(pal[0], ['#ffffff', pal[2]]); ctx.strokeStyle = rgba(tWarna, 0.8); ctx.lineWidth = W * 0.004; ctx.strokeRect(W * 0.045, W * 0.045, W - W * 0.09, H - W * 0.09);
+      ctx.fillStyle = tWarna; ctx.font = `600 ${Math.round(W * 0.025)}px "${fTeks}"`; ctx.textAlign = 'center'; ctx.save(); ctx.letterSpacing = '4px'; ctx.fillText([tx.lini, tx.label].filter(Boolean).join('  ·  '), W / 2, W * 0.11); ctx.restore();
+      const j = pas(ctx, tx.judul, (u) => `700 ${u}px "${fJudul}"`, W * 0.8, Math.round(W * 0.095), 3, Math.round(W * 0.05)); ctx.font = `700 ${j.ukuran}px "${fJudul}"`;
+      let y = H * 0.66; y = tulis(ctx, j.baris, W / 2, y, j.ukuran * 1.12, 'center');
+      if (tx.subjudul) { const s = pas(ctx, tx.subjudul, (u) => `italic 400 ${u}px "${fTeks}"`, W * 0.78, Math.round(W * 0.04), 2, 26); ctx.font = `italic 400 ${s.ukuran}px "${fTeks}"`; y = tulis(ctx, s.baris, W / 2, y + s.ukuran * 0.3, s.ukuran * 1.25, 'center'); }
+      ctx.fillStyle = pal[1]; ctx.fillRect(W / 2 - W * 0.06, y + W * 0.015, W * 0.12, H * 0.005);
+      ctx.fillStyle = tWarna; ctx.font = `600 ${Math.round(W * 0.031)}px "${fTeks}"`; const nb = bungkus(ctx, tx.byline, W * 0.8).slice(0, 3); tulis(ctx, nb, W / 2, H * 0.88 - (nb.length - 1) * W * 0.038, W * 0.038, 'center');
+      pasangLogo(profil.logo_putih ? logo : logoGelap, W / 2 + W * 0.07, H * 0.94, W * 0.14, H * 0.035);
+    } else if (gaya === 'tipografi') {
+      ctx.fillStyle = pal[0]; ctx.fillRect(0, 0, W, H); pola(ctx, 0, 0, W, H * 0.5, pal, 77);
+      const tWarna = S.teksDi(pal[0], ['#ffffff', pal[2]]); ctx.fillStyle = tWarna; ctx.textAlign = 'left';
+      ctx.font = `600 ${Math.round(W * 0.026)}px "${fTeks}"`; ctx.fillText([tx.lini, tx.label].filter(Boolean).join('  ·  '), W * 0.08, H * 0.57);
+      const j = pas(ctx, tx.judul, (u) => `700 ${u}px "${fJudul}"`, W * 0.84, Math.round(W * 0.1), 4, Math.round(W * 0.05)); ctx.font = `700 ${j.ukuran}px "${fJudul}"`;
+      let y = tulis(ctx, j.baris, W * 0.08, H * 0.57 + j.ukuran * 1.2, j.ukuran * 1.1, 'left');
+      if (tx.subjudul) { ctx.font = `italic 400 ${Math.round(W * 0.038)}px "${fTeks}"`; y = tulis(ctx, bungkus(ctx, tx.subjudul, W * 0.84).slice(0, 2), W * 0.08, y + W * 0.02, W * 0.048, 'left'); }
+      ctx.font = `600 ${Math.round(W * 0.031)}px "${fTeks}"`; const nb = bungkus(ctx, tx.byline, W * 0.6).slice(0, 4); tulis(ctx, nb, W * 0.08, H * 0.93 - (nb.length - 1) * W * 0.038, W * 0.038, 'left');
+      pasangLogo(profil.logo_putih ? logo : logoGelap, W * 0.93, H * 0.955, W * 0.2, H * 0.06);
+    } else { // ilustrasi (novel)
+      if (art) coverFit(ctx, art, 0, 0, W, H, fx, fy); else pola(ctx, 0, 0, W, H, pal, 53);
+      const posAtas = (sp.posisi_judul || 'atas') === 'atas'; const yJ = posAtas ? H * 0.1 : H * 0.64;
+      const area = rataArea(ctx, W * 0.1, yJ, W * 0.8, H * 0.2) || keRgb(pal[0]); const tWarna = sp.warna_judul || S.teksDi(area, ['#ffffff', '#141414', pal[2]]);
+      const terang = lum(keRgb(tWarna)) > 0.5; ctx.shadowColor = terang ? 'rgba(0,0,0,.55)' : 'rgba(255,255,255,.5)'; ctx.shadowBlur = W * 0.018;
+      const j = pas(ctx, tx.judul, (u) => `400 ${u}px "${fJudul}"`, W * 0.84, Math.round(W * 0.115), 3, Math.round(W * 0.06)); ctx.font = `400 ${j.ukuran}px "${fJudul}"`; ctx.fillStyle = tWarna;
+      let y = tulis(ctx, j.baris, W / 2, yJ + j.ukuran, j.ukuran * 1.08, 'center');
+      if (tx.subjudul) { ctx.font = `italic 400 ${Math.round(W * 0.036)}px "${fTeks}"`; tulis(ctx, bungkus(ctx, tx.subjudul, W * 0.8).slice(0, 2), W / 2, y + W * 0.02, W * 0.045, 'center'); }
+      const areaB = rataArea(ctx, W * 0.2, H * 0.88, W * 0.6, H * 0.08) || keRgb(pal[0]); ctx.fillStyle = sp.warna_judul || S.teksDi(areaB, ['#ffffff', '#141414']);
+      ctx.font = `400 ${Math.round(W * 0.036)}px "${fTeks}"`; ctx.save(); ctx.letterSpacing = '3px'; ctx.fillText(tx.byline, W / 2, H * 0.93); ctx.restore(); ctx.shadowBlur = 0;
+    }
+    ctx.textAlign = 'left';
+    return c;
+  };
+
+  // ---------------- BARCODE EAN-13 (ISBN) ----------------
+  const L = ['0001101', '0011001', '0010011', '0111101', '0100011', '0110001', '0101111', '0111011', '0110111', '0001011'];
+  const Gp = ['0100111', '0110011', '0011011', '0100001', '0011101', '0111001', '0000101', '0010001', '0001001', '0010111'];
+  const R = ['1110010', '1100110', '1101100', '1000010', '1011100', '1001110', '1010000', '1000100', '1001000', '1110100'];
+  const PARITAS = ['LLLLLL', 'LLGLGG', 'LLGGLG', 'LLGGGL', 'LGLLGG', 'LGGLLG', 'LGGGLL', 'LGLGLG', 'LGLGGL', 'LGGLGL'];
+  S.polaEan = (isbn) => { const d = PB.isbnDigit(isbn); if (d.length !== 13 || !PB.isbnSah(d)) return null; const pr = PARITAS[+d[0]]; let s = '101'; for (let i = 1; i <= 6; i++) s += (pr[i - 1] === 'L' ? L : Gp)[+d[i]]; s += '01010'; for (let i = 7; i <= 12; i++) s += R[+d[i]]; return s + '101'; };
+  S.barcode = (isbn, skala) => {
+    const pola = S.polaEan(isbn); if (!pola) return null; const m = skala || 4; const d = PB.isbnDigit(isbn);
+    const W = (pola.length + 20) * m, H = 70 * m; const c = document.createElement('canvas'); c.width = W; c.height = H; const ctx = c.getContext('2d');
+    ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, W, H); ctx.fillStyle = '#000';
+    const x0 = 11 * m, atas = 14 * m, tinggi = 42 * m;
+    for (let i = 0; i < pola.length; i++) if (pola[i] === '1') { const panjang = (i < 3 || (i >= 45 && i < 50) || i >= 92) ? 6 * m : 0; ctx.fillRect(x0 + i * m, atas, m, tinggi + panjang); }
+    ctx.font = `${9 * m}px "Source Sans 3", Arial`; ctx.textAlign = 'center';
+    ctx.fillText(`ISBN ${PB.isbnTampil(d)}`, W / 2, 10 * m);
+    ctx.font = `${8 * m}px "Source Sans 3", Arial`; ctx.fillText(d[0], 6 * m, atas + tinggi + 8 * m);
+    ctx.fillText(d.slice(1, 7).split('').join(' '), x0 + 24 * m, atas + tinggi + 8 * m); ctx.fillText(d.slice(7).split('').join(' '), x0 + 70 * m, atas + tinggi + 8 * m);
+    return c;
+  };
+  PB.isbnTampil = (d) => { d = PB.isbnDigit(d); return d.length === 13 ? `${d.slice(0, 3)}-${d.slice(3, 6)}-${d.slice(6, 9)}-${d.slice(9, 12)}-${d.slice(12)}` : d; };
+
+  // ---------------- SAMPUL BELAKANG ----------------
+  S.belakang = async (p, ctxData, lebar) => {
+    const { lini, profil, kamus } = ctxData; await S.siapkanFont();
+    const W = lebar || 1600; const H = Math.round(W * S.rasio(lini));
+    const c = document.createElement('canvas'); c.width = W; c.height = H; const ctx = c.getContext('2d');
+    const pal = S.palet(p, lini); const sp = p.sampul || {}; const bl = sp.belakang || {}; const tx = S.teksSampul(p, kamus, lini);
+    const bg = bl.warna || pal[0]; ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
+    const tWarna = bl.warna_teks || S.teksDi(bg, ['#ffffff', pal[2]]); const fJudul = sp.font_judul || lini.sampul.font_judul || 'Source Serif 4'; const fTeks = lini.sampul.font_teks || 'Source Sans 3';
+    ctx.fillStyle = pal[1]; ctx.fillRect(0, 0, W, H * 0.012);
+    ctx.fillStyle = tWarna; ctx.textAlign = 'left';
+    ctx.font = `700 ${Math.round(W * 0.05)}px "${fJudul}"`; let y = tulis(ctx, bungkus(ctx, tx.judul, W * 0.84).slice(0, 3), W * 0.08, H * 0.1, W * 0.058, 'left');
+    const blurb = bl.teks || p.metadata.sinopsis || '';
+    const isbnAda = p.isbn && p.isbn.pakai && PB.isbnSah(p.isbn.nomor);
+    const batasBawah = H * (isbnAda ? 0.74 : 0.82);
+    let ukuran = Math.round(W * 0.03); let baris = [];
+    for (; ukuran >= 20; ukuran -= 1) { ctx.font = `400 ${ukuran}px "${fTeks}"`; baris = [].concat(...String(blurb).split(/\n\s*\n/).map((par) => bungkus(ctx, par.replace(/\s+/g, ' '), W * 0.84).concat(['']))); if (y + W * 0.04 + baris.length * ukuran * 1.45 < batasBawah) break; }
+    ctx.font = `400 ${ukuran}px "${fTeks}"`; ctx.fillStyle = rgba(tWarna, 0.95); tulis(ctx, baris, W * 0.08, y + W * 0.05, ukuran * 1.45, 'left');
+    // bawah: logo, merek, website, lini; barcode
+    const logo = await muat(S.kontras(bg, '#ffffff') > 3 ? (profil.logo_putih || profil.logo) : profil.logo);
+    if (logo) { const s = Math.min((W * 0.22) / logo.width, (H * 0.06) / logo.height); ctx.drawImage(logo, W * 0.08, H * 0.9 - logo.height * s, logo.width * s, logo.height * s); }
+    ctx.fillStyle = tWarna; ctx.font = `600 ${Math.round(W * 0.026)}px "${fTeks}"`; ctx.fillText(profil.merek || '', W * 0.08, H * 0.935);
+    ctx.font = `400 ${Math.round(W * 0.022)}px "${fTeks}"`; ctx.fillText([profil.website, profil.email].filter(Boolean).join('  ·  '), W * 0.08, H * 0.962);
+    if (tx.lini) { ctx.textAlign = 'right'; ctx.font = `600 ${Math.round(W * 0.022)}px "${fTeks}"`; ctx.fillText([tx.lini, tx.label].filter(Boolean).join(' · '), W * 0.92, H * 0.962); }
+    if (isbnAda) { const bc = S.barcode(p.isbn.nomor, 5); if (bc) { const bw = W * 0.34, bh = bw * bc.height / bc.width; ctx.fillStyle = '#fff'; ctx.fillRect(W * 0.92 - bw - W * 0.015, H * 0.86 - bh - W * 0.015, bw + W * 0.03, bh + W * 0.03); ctx.drawImage(bc, W * 0.92 - bw, H * 0.86 - bh, bw, bh); } }
+    ctx.textAlign = 'left';
+    return c;
+  };
+
+  // ---------------- PROMPT ARTWORK ----------------
+  S.KOMPOSISI = {
+    pita: 'Ilustrasi akan ditempatkan pada bidang mendatar di bagian atas sampul (sekitar 55% tinggi sampul). Buat komposisi melebar dengan subjek utama di tengah; jangan taruh detail penting di 8% tepi.',
+    bingkai: 'Ilustrasi memenuhi seluruh sampul. Bagian bawah 40% akan ditutup gradasi gelap untuk judul, jadi letakkan subjek utama di sepertiga atas dan tengah.',
+    tipografi: 'Pola abstrak untuk setengah bagian atas sampul, tanpa subjek yang dominan.',
+    ilustrasi: 'Ilustrasi memenuhi seluruh sampul potret. Sisakan ruang yang tenang dan polos di 25% bagian atas untuk judul dan di 10% bagian bawah untuk nama penulis.'
+  };
+  S.prompt = (p, ctxData, o) => {
+    const { lini } = ctxData; o = Object.assign({}, (p.sampul && p.sampul.prompt_opsi) || {}, o || {});
+    const novel = lini.id === 'novel'; const gaya = (p.sampul && p.sampul.gaya) || lini.sampul.gaya || (novel ? 'ilustrasi' : 'pita');
+    const bid = D.BIDANG.find((b) => b.id === p.bidang) || D.BIDANG[D.BIDANG.length - 1]; const gen = D.GENRE_NOVEL.find((g) => g.id === p.genre);
+    const pal = S.palet(p, lini); const r = S.rasio(lini);
+    const lebarPx = 1600, tinggiPx = Math.round(1600 * (gaya === 'pita' ? 0.55 * r : r));
+    const ringkas = String(o.inti || p.metadata.sinopsis || '').replace(/\s+/g, ' ').split(/(?<=[.!?])\s/).slice(0, 2).join(' ');
+    const baris = [
+      `Buat satu ilustrasi untuk sampul buku${novel ? ' novel' : ' akademik'} TANPA TEKS APA PUN (tanpa huruf, angka, judul, logo, atau tanda air).`,
+      `Ukuran: ${lebarPx} × ${tinggiPx} piksel (rasio ${(tinggiPx / lebarPx).toFixed(2)} : 1, ${tinggiPx > lebarPx ? 'potret' : 'melebar'}).`,
+      `Judul buku (hanya sebagai konteks, jangan ditulis): "${p.judul || ''}"${p.subjudul ? ` — ${p.subjudul}` : ''}.`,
+      ringkas ? `Inti isi: ${ringkas}` : '',
+      novel ? `Genre: ${gen ? gen.nama : 'fiksi'}. Suasana: ${o.suasana || 'hangat, emosional, sinematik'}. ${o.adegan ? 'Adegan/simbol utama: ' + o.adegan + '.' : 'Gunakan satu simbol kuat dari cerita, bukan potret wajah tokoh secara detail.'}`
+        : `Bidang ilmu: ${bid.nama}. Motif konseptual (metafora visual, bukan ilustrasi literal): ${o.motif || bid.motif[0]}. Kesan: profesional, akademis, tenang, kredibel; bukan gaya iklan atau kartun.`,
+      `Gaya visual: ${o.gaya_art || D.GAYA_ARTWORK[0]}.`,
+      `Palet warna utama: ${pal.join(', ')}${novel ? '' : ' (warna latar sampul ' + pal[0] + ')'}.`,
+      `Komposisi: ${S.KOMPOSISI[gaya] || S.KOMPOSISI.ilustrasi}`,
+      'Larangan: tidak ada teks atau huruf dalam bentuk apa pun, tidak ada logo/merek, tidak ada wajah orang terkenal, tidak ada bingkai atau mockup buku, tidak ada tanda air.',
+      o.tambahan ? `Catatan tambahan: ${o.tambahan}` : ''
+    ].filter(Boolean);
+    return baris.join('\n');
+  };
+  S.promptLogo = (profil, o) => [`Rancang logo untuk penerbit buku bernama "${(o && o.nama) || profil.merek}".`, `Makna yang ingin ditampilkan: ${(o && o.makna) || 'buku, ilmu, dan kearifan lokal Kalimantan Timur'}.`, 'Gaya: sederhana, modern, mudah dikenali dalam ukuran kecil, satu atau dua warna, latar putih polos, tanpa efek 3D atau bayangan.', 'Hasilkan dua versi: (1) simbol saja, (2) simbol dengan nama penerbit di sampingnya.', 'Tanpa mockup, tanpa tanda air.'].join('\n');
+
+  // ---------------- KARTU PROMOSI 1080×1350 ----------------
+  const kartuDasar = (pal) => { const c = document.createElement('canvas'); c.width = 1080; c.height = 1350; const ctx = c.getContext('2d'); const g = ctx.createLinearGradient(0, 0, 1080, 1350); g.addColorStop(0, pal[0]); g.addColorStop(1, rgba(pal[3] || pal[1], 0.95)); ctx.fillStyle = g; ctx.fillRect(0, 0, 1080, 1350); return { c, ctx }; };
+  const sampulBayang = (ctx, img, x, y, w) => { const h = w * img.height / img.width; ctx.save(); ctx.shadowColor = 'rgba(0,0,0,.45)'; ctx.shadowBlur = 40; ctx.shadowOffsetY = 18; ctx.drawImage(img, x, y, w, h); ctx.restore(); return h; };
+  S.kartu = async (p, ctxData, jenis, data) => {
+    const { lini, profil, kamus } = ctxData; await S.siapkanFont();
+    const pal = S.palet(p, lini); const tx = S.teksSampul(p, kamus, lini); const fJ = (p.sampul && p.sampul.font_judul) || lini.sampul.font_judul || 'Source Serif 4'; const fT = lini.sampul.font_teks || 'Source Sans 3';
+    const { c, ctx } = kartuDasar(pal); const tW = S.teksDi(pal[0], ['#ffffff', pal[2]]); ctx.fillStyle = tW; ctx.textAlign = 'center';
+    const sampul = await muat(data && data.sampul);
+    const kaki = () => { ctx.textAlign = 'center'; ctx.fillStyle = rgba(tW, 0.85); ctx.font = `600 26px "${fT}"`; ctx.fillText([profil.merek, profil.website].filter(Boolean).join('  ·  '), 540, 1300); };
+    if (jenis === 'umum') { // segera terbit / sudah terbit / pra-pesan
+      ctx.font = `600 34px "${fT}"`; ctx.save(); ctx.letterSpacing = '8px'; ctx.fillText((data.label || 'SUDAH TERBIT').toUpperCase(), 540, 110); ctx.restore();
+      let y = 160; if (sampul) y += sampulBayang(ctx, sampul, 540 - 230, 160, 460) + 50; else y = 500;
+      const j = pas(ctx, tx.judul, (u) => `700 ${u}px "${fJ}"`, 940, 64, 2, 38); ctx.font = `700 ${j.ukuran}px "${fJ}"`; y = tulis(ctx, j.baris, 540, y + j.ukuran * 0.6, j.ukuran * 1.1, 'center');
+      ctx.font = `400 32px "${fT}"`; tulis(ctx, bungkus(ctx, tx.byline, 940).slice(0, 2), 540, y + 18, 40, 'center');
+      if (data.sub) { ctx.font = `600 30px "${fT}"`; ctx.fillStyle = pal[1] && S.kontras(pal[0], pal[1]) > 2.5 ? pal[1] : tW; ctx.fillText(data.sub, 540, 1240); }
+      kaki(); return c;
+    }
+    if (jenis === 'kutipan') {
+      ctx.font = `400 220px "${fJ}"`; ctx.fillStyle = rgba(tW, 0.25); ctx.fillText('“', 540, 330); ctx.fillStyle = tW;
+      const k = pas(ctx, data.teks || '', (u) => `italic 400 ${u}px "${fJ}"`, 900, 58, 9, 30); ctx.font = `italic 400 ${k.ukuran}px "${fJ}"`;
+      const yAwal = 640 - (k.baris.length * k.ukuran * 1.3) / 2; tulis(ctx, k.baris, 540, yAwal, k.ukuran * 1.3, 'center');
+      if (sampul) { const w = 150; ctx.drawImage(sampul, 90, 1050, w, w * sampul.height / sampul.width); }
+      ctx.textAlign = 'left'; ctx.font = `700 34px "${fJ}"`; tulis(ctx, bungkus(ctx, tx.judul, 700).slice(0, 2), sampul ? 270 : 90, 1110, 40, 'left'); ctx.font = `400 26px "${fT}"`; ctx.fillText(tx.byline.slice(0, 60), sampul ? 270 : 90, 1200);
+      kaki(); return c;
+    }
+    if (jenis === 'poin') {
+      ctx.font = `600 32px "${fT}"`; ctx.save(); ctx.letterSpacing = '6px'; ctx.fillText((data.judul || 'UNTUK SIAPA BUKU INI?').toUpperCase(), 540, 150); ctx.restore();
+      ctx.textAlign = 'left'; let y = 270;
+      (data.poin || []).slice(0, 5).forEach((t, i) => { ctx.fillStyle = pal[1] && S.kontras(pal[0], pal[1]) > 2 ? pal[1] : tW; ctx.font = `700 60px "${fJ}"`; ctx.fillText(String(i + 1), 100, y + 46); ctx.fillStyle = tW; const k = pas(ctx, t, (u) => `400 ${u}px "${fT}"`, 790, 40, 3, 28); ctx.font = `400 ${k.ukuran}px "${fT}"`; y = tulis(ctx, k.baris, 190, y + 30, k.ukuran * 1.3, 'left') + 60; });
+      if (sampul) { const w = 170; ctx.drawImage(sampul, 1080 - 90 - w, 1050, w, w * sampul.height / sampul.width); }
+      ctx.textAlign = 'left'; ctx.font = `700 32px "${fJ}"`; tulis(ctx, bungkus(ctx, tx.judul, 700).slice(0, 2), 100, 1140, 38, 'left');
+      kaki(); return c;
+    }
+    if (jenis === 'cfc') { // call for chapter
+      const d = data || {}; ctx.font = `700 74px "${fT}"`; ctx.fillText('CALL FOR CHAPTER', 540, 150);
+      ctx.fillStyle = pal[1] && S.kontras(pal[0], pal[1]) > 2 ? pal[1] : tW; ctx.fillRect(440, 180, 200, 6); ctx.fillStyle = tW;
+      ctx.font = `600 30px "${fT}"`; ctx.fillText('Buku Bunga Rampai ber-ISBN · Terbit Digital', 540, 240);
+      const j = pas(ctx, d.tema || tx.judul, (u) => `700 ${u}px "${fJ}"`, 940, 62, 3, 36); ctx.font = `700 ${j.ukuran}px "${fJ}"`; let y = tulis(ctx, j.baris, 540, 340, j.ukuran * 1.12, 'center');
+      ctx.textAlign = 'left'; ctx.font = `400 30px "${fT}"`; y += 30;
+      if (d.subtopik && d.subtopik.length) { ctx.font = `600 30px "${fT}"`; ctx.fillText('Subtema:', 110, y); y += 44; ctx.font = `400 29px "${fT}"`; d.subtopik.slice(0, 6).forEach((s) => { y = tulis(ctx, bungkus(ctx, '•  ' + s, 860).slice(0, 2), 110, y, 38, 'left') + 4; }); }
+      y += 20; const info = [['Editor', d.editor], ['Batas naskah', d.tenggat], ['Biaya per bab', d.biaya], ['Kontak', d.kontak]].filter((x) => x[1]);
+      info.forEach(([k, v]) => { ctx.font = `600 29px "${fT}"`; ctx.fillText(k, 110, y); ctx.font = `400 29px "${fT}"`; y = tulis(ctx, bungkus(ctx, String(v), 620).slice(0, 2), 360, y, 38, 'left') + 12; });
+      const logo = await muat(profil.logo_putih || profil.logo); if (logo) { const s = Math.min(220 / logo.width, 90 / logo.height); ctx.drawImage(logo, 540 - logo.width * s / 2, 1170, logo.width * s, logo.height * s); }
+      kaki(); return c;
+    }
+    return c;
+  };
+  S.mockup = async (p, ctxData, sampulSrc) => {
+    const pal = S.palet(p, ctxData.lini); const c = document.createElement('canvas'); c.width = 1600; c.height = 1600; const ctx = c.getContext('2d');
+    const g = ctx.createLinearGradient(0, 0, 1600, 1600); g.addColorStop(0, pal[2] || '#f4f1ea'); g.addColorStop(1, rgba(pal[3] || pal[1], 0.7)); ctx.fillStyle = g; ctx.fillRect(0, 0, 1600, 1600);
+    const ph = 1300, pw = ph * 0.49, x = (1600 - pw) / 2, y = 150, r = 70;
+    ctx.save(); ctx.shadowColor = 'rgba(0,0,0,.35)'; ctx.shadowBlur = 60; ctx.shadowOffsetY = 30; ctx.fillStyle = '#111'; ctx.beginPath(); ctx.roundRect(x, y, pw, ph, r); ctx.fill(); ctx.restore();
+    const img = await muat(sampulSrc); const m = 22; ctx.save(); ctx.beginPath(); ctx.roundRect(x + m, y + m, pw - 2 * m, ph - 2 * m, r - 18); ctx.clip(); ctx.fillStyle = '#fff'; ctx.fillRect(x + m, y + m, pw - 2 * m, ph - 2 * m);
+    if (img) { const w = pw - 2 * m; const h = w * img.height / img.width; ctx.drawImage(img, x + m, y + m + (ph - 2 * m - h) / 2, w, h); }
+    ctx.restore(); ctx.fillStyle = '#111'; ctx.beginPath(); ctx.roundRect(800 - 70, y + 34, 140, 26, 13); ctx.fill();
+    return c;
+  };
+  S.keBlob = (c, tipe, q) => new Promise((res) => c.toBlob(res, tipe || 'image/jpeg', q || 0.92));
+  S.keData = (c, tipe, q) => c.toDataURL(tipe || 'image/jpeg', q || 0.92);
+
+  root.PBSampul = S;
+})(window);

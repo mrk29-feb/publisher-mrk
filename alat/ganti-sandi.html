@@ -1,0 +1,15 @@
+<!DOCTYPE html>
+<html lang="id"><head><meta charset="utf-8"><meta name="robots" content="noindex"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Ganti kata sandi · Publisher Studio MRK</title>
+<style>body{font-family:system-ui,sans-serif;max-width:640px;margin:40px auto;padding:0 16px;line-height:1.5}input,button{font-size:1em;padding:8px}pre{background:#f4f4f4;padding:12px;white-space:pre-wrap;word-break:break-all}</style></head>
+<body><h1>Ganti kata sandi Publisher Studio MRK</h1>
+<p>Halaman ini hanya menghitung hash di browser Anda; kata sandi tidak dikirim ke mana pun.</p>
+<p><input type="password" id="s" placeholder="Kata sandi baru (min. 12 karakter)" size="36"> <button id="b">Buat</button></p>
+<pre id="o">Hasil muncul di sini.</pre>
+<ol><li>Buka berkas <code>js/kunci.js</code> di GitHub (ikon pensil).</li><li>Ganti baris <code>const GARAM = ...</code> dan <code>const HASH = ...</code> dengan dua baris di atas.</li><li>Commit. Setelah situs diperbarui (1-2 menit), perangkat lain perlu memasukkan kata sandi baru.</li></ol>
+<script>
+const hex=(b)=>[...new Uint8Array(b)].map((x)=>x.toString(16).padStart(2,'0')).join('');
+document.getElementById('b').onclick=async()=>{const s=document.getElementById('s').value;if(s.length<12){document.getElementById('o').textContent='Minimal 12 karakter.';return;}
+const garam=crypto.getRandomValues(new Uint8Array(16));const k=await crypto.subtle.importKey('raw',new TextEncoder().encode(s),'PBKDF2',false,['deriveBits']);
+const h=hex(await crypto.subtle.deriveBits({name:'PBKDF2',hash:'SHA-256',salt:garam,iterations:210000},k,256));
+document.getElementById('o').textContent=`  const GARAM = '${hex(garam)}';\n  const HASH = '${h}';`;};
+</script></body></html>
