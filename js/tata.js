@@ -66,7 +66,7 @@
   };
   // Pengukur lebar teks memakai berkas font yang sama dengan PDF (untuk titik penuntun daftar isi)
   const UKUR = { siap: false, ctx: null };
-  const FONT_UKUR = { 'SourceSerif-n': 'ss4-400.woff', 'SourceSerif-b': 'ss4-700.woff', 'Lora-n': 'lora-400.woff', 'Lora-b': 'lora-700.woff', 'SourceSans-n': 'ssa-400.woff', 'SourceSans-b': 'ssa-700.woff' };
+  const FONT_UKUR = { 'SourceSerif-n': 'ss4-400.woff', 'SourceSerif-b': 'ss4-700.woff', 'SourceSerif-i': 'ss4-400i.woff', 'SourceSerif-bi': 'ss4-700i.woff', 'Lora-n': 'lora-400.woff', 'Lora-b': 'lora-700.woff', 'Lora-i': 'lora-400i.woff', 'Lora-bi': 'lora-700i.woff', 'SourceSans-n': 'ssa-400.woff', 'SourceSans-b': 'ssa-700.woff', 'SourceSans-i': 'ssa-400i.woff', 'SourceSans-bi': 'ssa-700i.woff' };
   T.siapkanUkur = async (pm) => {
     if (UKUR.siap) return true; if (typeof FontFace === 'undefined' || !document.fonts) return false;
     try {
@@ -75,23 +75,32 @@
     } catch (e) { console.warn('pengukur font', e); UKUR.siap = false; }
     return UKUR.siap;
   };
-  T.ukur = (teks, font, ukuran, tebal) => { if (!UKUR.siap) return null; const f = ['SourceSerif', 'Lora', 'SourceSans'].includes(font) ? font : 'SourceSerif'; UKUR.ctx.font = `${ukuran * 10}px "PBM-${f}-${tebal ? 'b' : 'n'}"`; return UKUR.ctx.measureText(String(teks)).width / 10; };
+  T.ukur = (teks, font, ukuran, tebal, miring) => { if (!UKUR.siap) return null; const f = ['SourceSerif', 'Lora', 'SourceSans'].includes(font) ? font : 'SourceSerif'; UKUR.ctx.font = `${ukuran * 10}px "PBM-${f}-${tebal && miring ? 'bi' : miring ? 'i' : tebal ? 'b' : 'n'}"`; return UKUR.ctx.measureText(String(teks)).width / 10; };
   // Satu entri daftar: kolom label (indentasi gantung), judul dibungkus + titik penuntun, nomor halaman di baris terakhir
   T.entriDaftar = (o) => {
-    const { label, judul, hal, font, ukuran, tebal, lebar, indent, lebarLabel, sub, margin } = o; const lebarHal = 20; const lebarJudul = lebar - indent - lebarLabel - lebarHal - 2;
+    const { label, judul, hal, font, ukuran, tebal, lebar, indent, lebarLabel, sub, margin } = o; const lebarHal = 18; const lebarJudul = lebar - indent - lebarLabel - lebarHal - 2;
     const uk = (t) => T.ukur(t, font, ukuran, tebal);
     if (uk('a') == null) return { stack: [{ columns: [{ width: indent + lebarLabel, text: label || '', bold: tebal, fontSize: ukuran }, { width: '*', text: judul, bold: tebal, fontSize: ukuran }, { width: lebarHal, text: hal, alignment: 'right', fontSize: ukuran, bold: tebal }], columnGap: 0, font }], unbreakable: true, margin };
     const aman = 1.03; const baris = []; let kini = '';
     String(judul).replace(/\s+/g, ' ').trim().split(' ').forEach((w) => { const calon = kini ? kini + ' ' + w : w; if (!kini || uk(calon) * aman <= lebarJudul) kini = calon; else { baris.push(kini); kini = w; } }); if (kini) baris.push(kini);
-    const lebarAkhir = uk(baris[baris.length - 1] + ' ') * aman; const titik = T.ukur('.', font, ukuran, false) + 1.6;
-    let n = Math.floor((lebarJudul - lebarAkhir - 4) / titik); let teksBaris = baris.join('\n');
-    if (n < 3) { teksBaris += '\n'; n = Math.floor((lebarJudul - 4) / titik); baris.push(''); }
+    const titik = T.ukur('.', font, ukuran, false) + 1.6; const MIN = 4;
+    const sisaTitik = () => Math.floor((lebarJudul - uk(baris[baris.length - 1] + ' ') * aman - 4) / titik);
+    let n = sisaTitik();
+    // baris terakhir terlalu penuh: kata terakhir ikut turun bersama titik penuntun (tidak ada baris berisi titik saja)
+    if (n < MIN) {
+      const akhir = baris[baris.length - 1]; const k = akhir.lastIndexOf(' ');
+      if (k > 0) { baris[baris.length - 1] = akhir.slice(0, k); baris.push(akhir.slice(k + 1)); }
+      else if (baris.length > 1) { const sb = baris[baris.length - 2]; const j = sb.lastIndexOf(' '); if (j > 0) { baris[baris.length - 2] = sb.slice(0, j); baris[baris.length - 1] = sb.slice(j + 1) + ' ' + akhir; } }
+      n = sisaTitik();
+    }
+    let teksBaris = baris.join('\n');
+    if (n < MIN) { teksBaris += '\n'; n = Math.floor((lebarJudul - 4) / titik); baris.push(''); }
     const penulis = sub ? [{ text: '\n' + sub, italics: true, bold: false, fontSize: ukuran - 1.4, color: '#555' }] : [];
     return { stack: [{ columns: [
       { width: indent + lebarLabel, text: label || '', bold: tebal, fontSize: ukuran, margin: [indent, 0, 0, 0] },
       { width: lebarJudul, text: [{ text: teksBaris + ' ', bold: tebal }, { text: '.'.repeat(Math.max(0, n)), characterSpacing: 1.6, color: '#8a8a8a', bold: false }, ...penulis], fontSize: ukuran },
       { width: lebarHal + 2, text: '\n'.repeat(baris.length - 1) + hal, alignment: 'right', fontSize: ukuran, bold: tebal }
-    ], columnGap: 0, font }], unbreakable: true, margin };
+    ], columnGap: 0, font, lineHeight: 1.15 }], unbreakable: true, margin };
   };
   T.keBlob = (pm, dd) => new Promise((res, rej) => { try { pm.createPdf(dd).getBlob((b) => res(b)); } catch (e) { rej(e); } });
 
@@ -128,6 +137,72 @@
     return out.length ? out : [{ text: '' }];
   };
 
+  // Daftar pustaka rata kanan-kiri dengan perataan sendiri: baris dipecah memakai pengukur font yang sama,
+  // lalu hanya spasi antarkata yang dilebarkan. Pergantian gaya (judul jurnal miring, lalu koma) dan potongan
+  // URL/DOI tidak diberi celah, dan URL panjang dipecah di "/" "." "-" alih-alih meregangkan baris sebelumnya.
+  const RE_URL = /^(https?:\/\/|www\.|doi:|10\.\d{4,}\/)/i;
+  T.runsPustaka = (runs, ctx, font, ukuran, lebar1, lebar2) => {
+    const dasar = T.runsPdf(runs, ctx);
+    if (T.ukur('a', font, ukuran) == null) return dasar;
+    const uk = (t, g) => T.ukur(t, font, g.fontSize || ukuran, !!g.bold, !!g.italics);
+    const gayaDari = (x) => { const g = {}; ['bold', 'italics', 'sup', 'sub', 'decoration', 'fontSize'].forEach((k) => { if (x[k] !== undefined) g[k] = x[k]; }); return g; };
+    if (dasar.some((x) => x.sup || x.sub)) return dasar; // catatan kaki dalam pustaka: biarkan pdfmake
+    // kata = rangkaian potongan bergaya tanpa spasi di antaranya
+    const kata = []; let kini = null;
+    dasar.forEach((x) => {
+      const g = gayaDari(x);
+      String(x.text).split(/(\s+)/).forEach((t, k) => {
+        if (!t) return;
+        if (/^\s+$/.test(t)) { kini = null; return; }
+        if (!kini) { kini = []; kata.push(kini); }
+        kini.push({ teks: t, g });
+      });
+    });
+    const sw = uk(' ', {}); const L1 = lebar1 - 0.8, L2 = lebar2 - 0.8;
+    const lebarKata = (w) => w.reduce((a, q) => a + uk(q.teks, q.g), 0);
+    const bisaPecah = (w) => { const t = w.map((q) => q.teks).join(''); return t.length > 20 && (RE_URL.test(t) || (/\//.test(t) && /[./].*[./]/.test(t))); };
+    // pecah kata URL menjadi atom di titik pecah, gaya per atom dipertahankan
+    const atomKata = (w) => { const out = []; w.forEach((q) => q.teks.split(/(?<=\/)|(?=[.\-_?&=#](?=\S))/).filter(Boolean).forEach((t) => out.push({ teks: t, g: q.g }))); return out; };
+    const baris = []; let isi = [], x = 0, L = L1;
+    const tutup = () => { baris.push({ isi, lebar: x, L: L + 0.8 }); isi = []; x = 0; L = L2; };
+    kata.forEach((w) => {
+      const lw = lebarKata(w); const jarak = isi.length ? sw : 0;
+      if (x + jarak + lw <= L) { isi.push(w); x += jarak + lw; return; }
+      if (!bisaPecah(w)) { if (isi.length) tutup(); isi.push(w); x = lw; return; }
+      let atom = atomKata(w); let awal = true;
+      while (atom.length) {
+        const jr = isi.length && awal ? sw : 0; let ambil = [], lb = 0;
+        while (ambil.length < atom.length && x + jr + lb + uk(atom[ambil.length].teks, atom[ambil.length].g) <= L) { lb += uk(atom[ambil.length].teks, atom[ambil.length].g); ambil.push(atom[ambil.length]); }
+        if (ambil.length && ambil.length < atom.length) {
+          // utamakan pecah sesudah "/" bila yang dikorbankan pendek
+          let k = ambil.length, buang = 0; while (k > 1 && !/\/$/.test(ambil[k - 1].teks)) { buang += uk(ambil[k - 1].teks, ambil[k - 1].g); k--; }
+          if (k < ambil.length && /\/$/.test(ambil[k - 1].teks) && buang <= 30) { ambil = ambil.slice(0, k); lb -= buang; }
+          // sisa URL terlalu pendek (mis. "-en") jangan sendirian di baris berikutnya
+          if (atom.slice(ambil.length).map((q) => q.teks).join('').length < 5 && ambil.length > 1) { const q = ambil[ambil.length - 1]; lb -= uk(q.teks, q.g); ambil = ambil.slice(0, -1); }
+        }
+        const cukup = ambil.map((q) => q.teks).join('').length >= 6 || ambil.length === atom.length;
+        if (!ambil.length || !cukup) { if (isi.length) { tutup(); awal = true; continue; } ambil = [atom[0]]; lb = uk(atom[0].teks, atom[0].g); }
+        isi.push(Object.assign(ambil, { sambung: !awal })); x += jr + lb; atom = atom.slice(ambil.length); awal = false;
+        if (atom.length) tutup();
+      }
+    });
+    if (isi.length) tutup();
+    // susun inline: spasi antarkata dilebarkan (dua spasi + characterSpacing) kecuali di baris terakhir
+    const out = [];
+    baris.forEach((b, bi) => {
+      const akhir = bi === baris.length - 1; const celah = b.isi.length - 1;
+      const ekstra = !akhir && celah > 0 ? Math.max(0, (b.L - 0.8 - b.lebar) / celah) : 0;
+      if (!akhir && celah > 0 && ekstra > sw * 4) { /* baris sangat renggang (kata sangat panjang): tetap rata kiri */ }
+      b.isi.forEach((w, wi) => {
+        if (wi > 0) out.push(ekstra && ekstra <= sw * 4 ? { text: '  ', characterSpacing: ekstra - sw, bold: false, italics: false } : { text: ' ', bold: false, italics: false });
+        w.forEach((q) => out.push(Object.assign({ text: q.teks, noWrap: true }, q.g)));
+      });
+      if (!akhir) out.push({ text: '\n' });
+    });
+    out.manual = true;
+    return out;
+  };
+
   // ---------------- gaya per lini ----------------
   const GAYA = (lini) => {
     const ak = lini.id !== 'novel'; const fi = lini.font_isi === 'Lora' ? 'Lora' : 'SourceSerif'; const fj = lini.font_judul === 'DMSerif' ? 'DMSerif' : 'SourceSans';
@@ -161,14 +236,17 @@
       if (jenis === 'tabel') n.headlineLevel = 2; return n;
     };
     const tutupDaftar = () => { if (daftar) { out.push(daftar.node); daftar = null; } };
+    let dalamPustaka = false; // paragraf sesudah subjudul "Daftar Pustaka" di dalam bab (book chapter) diperlakukan sebagai entri pustaka
     for (let i = 0; i < blok.length; i++) {
       const b = blok[i];
       if (b.t !== 'li') tutupDaftar();
       if (b.t === 'h2' || b.t === 'h3' || b.t === 'h4') {
         const id = `h_${ctxBab.idBab}_${i}`; const node = { id: `j_${ctxBab.idBab}_${i}`, text: T.runsPdf(b.runs.map((r) => Object.assign({}, r, { b: 0 }))), style: b.t, margin: b.t === 'h2' ? [0, 12, 0, 5] : [0, 9, 0, 4], headlineLevel: 1 };
         if (b.t === 'h2' && G.ak) { node.id = id; ctxBab.sub.push({ id, teks: teks(b.runs).trim() }); }
+        if (b.t === 'h2') dalamPustaka = /^(daftar pustaka|referensi|bibliografi|references|kepustakaan)$/i.test(teks(b.runs).replace(/^[A-Z\d]+[.)]\s+/, '').trim());
         out.push(node); awal = true; continue;
       }
+      if (b.t === 'pustaka' || (dalamPustaka && b.t === 'p')) { const rp = T.runsPustaka(b.runs, ctxBab, G.pustaka.font, G.pustaka.fontSize, lebarIsi, lebarIsi - 14); out.push({ text: rp, style: 'pustaka', alignment: rp.manual ? 'left' : 'justify', margin: [14, 0, 0, 4], leadingIndent: -14 }); continue; }
       if (b.t === 'p' || b.t === 'abstrak' || b.t === 'katakunci') { out.push({ text: T.runsPdf(b.runs, ctxBab), style: 'isi', leadingIndent: awal || b.tengah ? 0 : 14, alignment: b.tengah ? 'center' : undefined, margin: [0, 0, 0, G.ak ? 3.5 : 1.5] }); awal = false; continue; }
       if (b.t === 'li') {
         const tipe = b.ordered ? 'ol' : 'ul';
@@ -176,7 +254,6 @@
         daftar.node[tipe].push({ text: T.runsPdf(b.runs, ctxBab), margin: [(b.level || 0) * 14, 0, 0, 1.5] }); awal = false; continue;
       }
       if (b.t === 'kutipan') { out.push({ text: T.runsPdf(b.runs, ctxBab), style: 'kutipan', margin: [22, 3, 22, 6] }); awal = true; continue; }
-      if (b.t === 'pustaka') { const tp = teks(b.runs); const panjang = tp.split(/\s+/).some((w) => w.length > 34); out.push({ text: T.runsPdf(b.runs, ctxBab), style: 'pustaka', alignment: panjang ? 'left' : 'justify', margin: [14, 0, 0, 4], leadingIndent: -14 }); continue; }
       if (b.t === 'pemisah') { out.push(T.ornamen(lebarIsi, G)); awal = true; continue; }
       if (b.t === 'penulis_bab' || b.t === 'afiliasi') { out.push({ text: teks(b.runs), alignment: 'center', italics: b.t === 'afiliasi', fontSize: 9 }); continue; }
       if (b.t === 'caption') { out.push(nodeKet(b, i)); awal = true; continue; }
@@ -307,14 +384,14 @@
     const blokDaftar = [];
     if (daftarIsi.length) {
       const idDI = tandai('daftar_isi'); blokDaftar.push(halBaru()); blokDaftar.push({ id: idDI, text: 'Daftar Isi', style: 'judulDepan', margin: [0, 24, 0, 4] }); blokDaftar.push(garisBawah(lebarIsi));
-      const fDI = G.ak ? 'SourceSerif' : G.fi; const lebarBab = daftarIsi.some((e) => e.label && !e.level) ? (T.ukur('Bab 99', fDI, 9.8, true) || 30) + 6 : 0;
-      const lebarSub = daftarIsi.some((e) => e.level && e.label) ? Math.max(...daftarIsi.filter((e) => e.level && e.label).map((e) => (T.ukur(e.label, fDI, 9, false) || 12))) + 5 : 0;
-      daftarIsi.forEach((e) => blokDaftar.push(T.entriDaftar({ label: e.label, judul: e.teks, hal: nomorHal(e.id), font: fDI, ukuran: e.level ? 9 : 9.8, tebal: !e.level && G.ak, lebar: lebarIsi, indent: e.level ? lebarBab : 0, lebarLabel: e.level ? (e.label ? lebarSub : 0) : (e.label ? lebarBab : 0), sub: e.penulis, margin: [0, e.level ? 1.5 : 5, 0, 0] })));
+      const fDI = G.ak ? 'SourceSerif' : G.fi; const lebarBab = daftarIsi.some((e) => e.label && !e.level) ? (T.ukur('Bab 99', fDI, 9, true) || 30) + 6 : 0;
+      const lebarSub = daftarIsi.some((e) => e.level && e.label) ? Math.max(...daftarIsi.filter((e) => e.level && e.label).map((e) => (T.ukur(e.label, fDI, 8.5, false) || 12))) + 5 : 0;
+      daftarIsi.forEach((e) => blokDaftar.push(T.entriDaftar({ label: e.label, judul: e.teks, hal: nomorHal(e.id), font: fDI, ukuran: e.level ? 8.5 : 9, tebal: !e.level && G.ak, lebar: lebarIsi, indent: e.level ? lebarBab : 0, lebarLabel: e.level ? (e.label ? lebarSub : 0) : (e.label ? lebarBab : 0), sub: e.penulis, margin: [0, e.level ? 1.5 : 6, 0, 0] })));
       if (lini.daftar_tabel_gambar && !opsi.cuplikan) ['tabel', 'gambar'].forEach((j) => {
         const ent = daftarKet.filter((k) => k.jenis === j); if (!ent.length) return;
         const idD = tandai('daftar_' + j); blokDaftar.push(halBaru()); blokDaftar.push({ id: idD, text: j === 'tabel' ? 'Daftar Tabel' : 'Daftar Gambar', style: 'judulDepan', margin: [0, 24, 0, 4] }); blokDaftar.push(garisBawah(lebarIsi));
-        const lebarK = Math.max(...ent.map((e) => (T.ukur(e.label || '', fDI, 9, true) || 40))) + 6;
-        ent.forEach((e) => blokDaftar.push(T.entriDaftar({ label: e.label, judul: e.label ? e.judul : e.teks, hal: nomorHal(e.id), font: fDI, ukuran: 9, tebal: false, lebar: lebarIsi, indent: 0, lebarLabel: e.label ? lebarK : 0, margin: [0, 3, 0, 0] })));
+        const lebarK = Math.max(...ent.map((e) => (T.ukur(e.label || '', fDI, 8.5, true) || 40))) + 6;
+        ent.forEach((e) => blokDaftar.push(T.entriDaftar({ label: e.label, judul: e.label ? e.judul : e.teks, hal: nomorHal(e.id), font: fDI, ukuran: 8.5, tebal: false, lebar: lebarIsi, indent: 0, lebarLabel: e.label ? lebarK : 0, margin: [0, 2.5, 0, 0] })));
       });
     }
     isi.splice(tempatDaftar, 0, ...blokDaftar);

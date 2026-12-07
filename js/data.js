@@ -6,7 +6,7 @@
 (function (root) {
   'use strict';
   const D = {};
-  D.VERSI = '1.2.0';
+  D.VERSI = '1.2.1';
 
   // ------------------------------------------------------------------
   // Alur kerja satu buku. Tidak ada tahap yang mengunci tahap lain:
@@ -229,6 +229,19 @@ Perjanjian ini dibuat rangkap dua dan masing-masing pihak memperoleh satu salina
     { id: 'bahasa', nama: 'Bahasa & sastra', bisac: 'LAN000000', motif: ['huruf-huruf abstrak yang menjadi burung', 'pena dan tinta yang menjadi aliran sungai', 'lembaran kertas yang terbang membentuk pola'], palet: ['#5a2a27', '#d4a373', '#faf3e8', '#a26769'] },
     { id: 'kaltim', nama: 'Kalimantan Timur & kawasan', bisac: 'POL000000', motif: ['Sungai Mahakam dari udara dengan garis penghubung kawasan', 'peta Borneo abstrak dengan rute laut', 'motif tenun yang menjadi pola jaringan'], palet: ['#12355b', '#d1a050', '#eef2f6', '#4f86a6'] },
     { id: 'umum', nama: 'Umum', bisac: 'NON000000', motif: ['komposisi geometris yang tenang', 'lanskap abstrak dengan cahaya lembut', 'pola garis yang mengalir'], palet: ['#2d3047', '#c8553d', '#f4f1ea', '#93a8ac'] }
+  ];
+  // Pustaka palet sampul (latar, aksen, terang, pendamping) untuk tombol "Palet lain" dan saran artwork
+  D.PALET_SAMPUL = [
+    { nama: 'Navy dan emas', palet: ['#1f3a5f', '#c8a24a', '#e9eef4', '#5b7fa6'] },
+    { nama: 'Hijau tua dan tembaga', palet: ['#1e4034', '#c7834a', '#eef2ec', '#6f9a86'] },
+    { nama: 'Marun dan krem', palet: ['#5c1f2b', '#e0b872', '#f7efe4', '#a65a64'] },
+    { nama: 'Arang dan jingga', palet: ['#2b2d33', '#e07a3c', '#f2efea', '#8a8f99'] },
+    { nama: 'Teal dan pasir', palet: ['#14535c', '#e3c08d', '#eef5f4', '#5fa0a5'] },
+    { nama: 'Ungu tua dan emas muda', palet: ['#3b2f5c', '#e2b85c', '#f3f0f7', '#8a7fb0'] },
+    { nama: 'Cokelat dan zaitun', palet: ['#4a3426', '#c2ab5a', '#f5efe6', '#8c6e55'] },
+    { nama: 'Biru petrol dan koral', palet: ['#1c3d5a', '#e8735a', '#eef3f7', '#6d93b3'] },
+    { nama: 'Hijau zamrud dan emas', palet: ['#0f4c3a', '#c9a227', '#f6f1e3', '#4f8f74'] },
+    { nama: 'Krem dan bata', palet: ['#efe6d4', '#9c3d2e', '#2a2626', '#c9b28f'] }
   ];
   D.GENRE_NOVEL = [
     { id: 'romansa', nama: 'Romansa', bisac: 'FIC027000' }, { id: 'drama_keluarga', nama: 'Drama keluarga', bisac: 'FIC045000' },

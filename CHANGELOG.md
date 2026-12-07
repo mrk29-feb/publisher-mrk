@@ -1,10 +1,16 @@
 # Changelog — Publisher Studio MRK
 
+## v1.2.1 (2026-12-07)
+- **Daftar isi lebih rapat dan proporsional**: judul bab 9 pt, subbab 8,5 pt, spasi 1,15. Bila baris terakhir judul terlalu penuh, kata terakhir ikut turun bersama titik penuntun (tidak ada lagi baris berisi titik saja).
+- **Daftar pustaka benar-benar rata kanan-kiri**: baris disusun sendiri dengan pengukur font; hanya spasi antarkata yang dilebarkan; URL/DOI dipecah di "/" (lalu "." atau "-") tanpa celah; paragraf di bawah subjudul "Daftar Pustaka" dalam bab ikut diperlakukan sebagai entri pustaka.
+- **Palet sampul**: tombol "Palet lain" (pustaka 10 palet); tiga konsep "Saran dari naskah" kini selalu memakai palet yang berbeda satu sama lain.
+- **Sampul depan menampilkan logo sekaligus nama penerbit** (nama saja bila logo belum diunggah), termasuk gaya ilustrasi novel. Gaya bingkai dan tipografi menata ulang blok judul agar tidak menabrak nama penulis.
+
 ## v1.2.0 (2026-12-07)
 - **Template naskah v2**: bab (15 untuk akademik, 20 untuk novel), subbab A/B/C, sub-subbab 1/2/3, dan keterangan tabel/gambar bernomor otomatis lewat Style Word; daftar isi, daftar tabel, daftar gambar sebagai field (F9); header judul buku & judul bab, footer nomor halaman; ukuran halaman = ukuran buku. Pembaca naskah mengenali nomor otomatis Word dan mengabaikan daftar buatan Word.
 - **Daftar isi PDF**: titik penuntun, indentasi gantung untuk "Bab n" dan "A.", nomor halaman sejajar baris terakhir, entri tidak terbelah halaman. Daftar tabel/gambar dengan format yang sama.
 - **Judul subbab dan keterangan tabel tidak tertinggal di dasar halaman**; gambar tidak terpisah dari keterangannya; laporan penyesuaian di tab Layout.
-- **Daftar pustaka rata kanan-kiri** (entri dengan URL panjang tetap rata kiri).
+- **Daftar pustaka rata kanan-kiri** (entri dengan URL panjang tetap rata kiri; diperbaiki di v1.2.1).
 - **Sampul**: nama penulis tidak terpotong di tengah (satu nama per baris bila ada gelar atau ≥3 nama); label lini "Akademika" dihapus.
 - **Saran dari naskah (tanpa AI)** untuk sinopsis, konsep artwork + palet, kutipan dan poin promosi; **prompt Gemini** berisi konteks naskah untuk ketiganya.
 - **Dokumen lebih ringkas**: penilaian, telaah, ringkasan pemeriksaan, dan persetujuan akhir digabung menjadi Lembar Kendali Editorial; surat ISBN hanya bila memakai ISBN; dokumen HKI hanya bila HKI dipilih.

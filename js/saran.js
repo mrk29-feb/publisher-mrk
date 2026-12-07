@@ -96,26 +96,41 @@
     [/misteri|rahasia|takut/, ['#14181f', '#c94f3d', '#e9e4dc', '#4b5563'], 'gelap pekat dan merah', 'misterius, tegang'],
     [/komedi|lucu/, ['#2b4c7e', '#ffc857', '#fff8ec', '#e76f51'], 'biru cerah dan kuning', 'ceria, ringan']
   ];
+  // tiga palet yang benar-benar berbeda (warna latar berjauhan), diawali palet yang paling cocok dengan isi naskah
+  const rgb = (h) => { const n = parseInt(String(h).replace('#', ''), 16); return [(n >> 16) & 255, (n >> 8) & 255, n & 255]; };
+  const jarak = (a, b) => { const x = rgb(a), y = rgb(b); return Math.hypot(x[0] - y[0], x[1] - y[1], x[2] - y[2]); };
+  const acak = (t) => { let h = 0; for (const c of String(t)) h = (h * 31 + c.charCodeAt(0)) >>> 0; return h; };
+  const pilihPalet = (kandidat, n, kunci) => {
+    const pustaka = D.PALET_SAMPUL || []; const geser = acak(kunci) % Math.max(1, pustaka.length);
+    const semua = kandidat.concat(pustaka.slice(geser).concat(pustaka.slice(0, geser)).map((q) => ({ palet: q.palet, warna: q.nama.toLowerCase() })));
+    const hasil = [];
+    semua.forEach((k) => { if (hasil.length < n && k && k.palet && hasil.every((h) => jarak(h.palet[0], k.palet[0]) > 70)) hasil.push(k); });
+    while (hasil.length < n) hasil.push(semua[hasil.length]);
+    return hasil;
+  };
   R.artwork = (K, lini) => {
     const p = K.p; const t = [p.judul, p.subjudul, K.kata_kunci.join(' '), K.bab.map((b) => b.judul).join(' '), K.pengantar.slice(0, 3000)].join(' ').toLowerCase();
     if (K.novel) {
       const hitung = BENDA.map((b) => [b, (K.semua.toLowerCase().match(new RegExp('\\b' + b + '\\b', 'g')) || []).length]).filter(([, n]) => n >= 2).sort((a, b) => b[1] - a[1]).map(([b]) => b);
       const gen = (D.GENRE_NOVEL.find((g) => g.id === p.genre) || {}).nama || ''; const m = MOOD_NOVEL.find(([re]) => re.test((gen + ' ' + R.tema(K).join(' ')).toLowerCase())) || MOOD_NOVEL[0];
       const b1 = hitung[0] || 'jendela', b2 = hitung[1] || 'senja', b3 = hitung[2] || 'jalan';
+      const pal = pilihPalet([m].concat(MOOD_NOVEL.filter((x) => x !== m)).map((x) => ({ palet: x[1], warna: x[2] })), 3, p.judul);
       return [
-        { nama: 'Simbol tunggal', adegan: `${b1} sebagai simbol utama, diterangi cahaya lembut, banyak ruang kosong di sekitarnya`, suasana: m[3], palet: m[1], warna: m[2] },
-        { nama: 'Adegan sunyi', adegan: `sosok kecil dilihat dari belakang (tanpa wajah) di dekat ${b1}, dengan latar ${b2}`, suasana: m[3], palet: m[1], warna: m[2] },
-        { nama: 'Benda yang bercerita', adegan: `${b1} dan ${b2} tergeletak berdampingan, ${b3} samar di latar belakang, gaya still life sinematik`, suasana: m[3], palet: MOOD_NOVEL[(MOOD_NOVEL.indexOf(m) + 1) % MOOD_NOVEL.length][1], warna: MOOD_NOVEL[(MOOD_NOVEL.indexOf(m) + 1) % MOOD_NOVEL.length][2] }
-      ].map((k) => Object.assign(k, { dasar: hitung.length ? `benda yang sering muncul di naskah: ${hitung.slice(0, 5).join(', ')}` : 'naskah belum memuat benda yang sering muncul; memakai simbol umum' }));
+        { nama: 'Simbol tunggal', adegan: `${b1} sebagai simbol utama, diterangi cahaya lembut, banyak ruang kosong di sekitarnya`, suasana: m[3] },
+        { nama: 'Adegan sunyi', adegan: `sosok kecil dilihat dari belakang (tanpa wajah) di dekat ${b1}, dengan latar ${b2}`, suasana: m[3] },
+        { nama: 'Benda yang bercerita', adegan: `${b1} dan ${b2} tergeletak berdampingan, ${b3} samar di latar belakang, gaya still life sinematik`, suasana: m[3] }
+      ].map((k, i) => Object.assign(k, pal[i], { dasar: hitung.length ? `benda yang sering muncul di naskah: ${hitung.slice(0, 5).join(', ')}` : 'naskah belum memuat benda yang sering muncul; memakai simbol umum' }));
     }
     const cocok = MOTIF.filter(([re]) => re.test(t)); const m1 = cocok[0] || MOTIF[MOTIF.length - 1]; const m2 = cocok[1] || m1;
-    const mood = MOOD.find(([re]) => re.test(t)); const bid = D.BIDANG.find((b) => b.id === p.bidang);
-    const palBid = bid ? bid.palet : lini.sampul ? [lini.sampul.warna, lini.sampul.warna2, '#f4f1ea', '#93a8ac'] : ['#1f3a5f', '#c8a24a', '#f4f1ea', '#93a8ac'];
+    const bid = D.BIDANG.find((b) => b.id === p.bidang);
+    const kandidat = MOOD.filter(([re]) => re.test(t)).map((x) => ({ palet: x[1], warna: x[2] }));
+    if (bid) kandidat.push({ palet: bid.palet, warna: 'palet bidang ilmu' });
+    const pal = pilihPalet(kandidat, 3, p.judul);
     return [
-      { nama: 'Metafora gabungan', motif: `${m1[1]}, berpadu dengan ${m2 === m1 ? m1[2] : m2[1]}, di atas buku terbuka`, gaya: D.GAYA_ARTWORK[0], palet: mood ? mood[1] : palBid, warna: mood ? mood[2] : 'palet bidang ilmu' },
-      { nama: 'Simbol tunggal minimalis', motif: `${m1[2]} sebagai satu simbol besar di tengah, latar gradasi lembut, banyak ruang kosong`, gaya: D.GAYA_ARTWORK[5] || D.GAYA_ARTWORK[0], palet: palBid, warna: 'palet bidang ilmu' },
-      { nama: 'Lanskap konseptual', motif: `lanskap abstrak tempat ${m2[1]} tumbuh dari garis-garis tipis, kesan luas dan tenang`, gaya: D.GAYA_ARTWORK[4] || D.GAYA_ARTWORK[0], palet: (MOOD.find(([re]) => re !== (mood && mood[0]) && re.test(t)) || MOOD[0])[1], warna: (MOOD.find(([re]) => re !== (mood && mood[0]) && re.test(t)) || MOOD[0])[2] }
-    ].map((k) => Object.assign(k, { dasar: cocok.length ? `kata yang dikenali: ${K.kata_kunci.slice(0, 5).join(', ')}` : 'tidak ada kata yang cocok dengan peta motif; memakai motif umum bisnis' }));
+      { nama: 'Metafora gabungan', motif: `${m1[1]}, berpadu dengan ${m2 === m1 ? m1[2] : m2[1]}, di atas buku terbuka`, gaya: D.GAYA_ARTWORK[0] },
+      { nama: 'Simbol tunggal minimalis', motif: `${m1[2]} sebagai satu simbol besar di tengah, latar gradasi lembut, banyak ruang kosong`, gaya: D.GAYA_ARTWORK[5] || D.GAYA_ARTWORK[0] },
+      { nama: 'Lanskap konseptual', motif: `lanskap abstrak tempat ${m2[1]} tumbuh dari garis-garis tipis, kesan luas dan tenang`, gaya: D.GAYA_ARTWORK[4] || D.GAYA_ARTWORK[0] }
+    ].map((k, i) => Object.assign(k, pal[i], { dasar: cocok.length ? `kata yang dikenali: ${K.kata_kunci.slice(0, 5).join(', ')}` : 'tidak ada kata yang cocok dengan peta motif; memakai motif umum bisnis' }));
   };
 
   // ---------------- kandidat promosi ----------------

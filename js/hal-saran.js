@@ -28,7 +28,7 @@
   AKSI['saran-artwork-pakai'] = async (el) => {
     const p = S.pk; const x = S.tmp.konsep[+el.dataset.i]; const po = p.sampul.prompt_opsi || (p.sampul.prompt_opsi = {});
     if (x.adegan) { po.adegan = x.adegan; po.suasana = x.suasana; } else { po.motif_kustom = x.motif; if (x.gaya) po.gaya_art = x.gaya; }
-    p.sampul.palet = x.palet.slice(); await U.simpanProyek(p, true); U.tutupModal(); U.toast('Konsep dan palet dipasang. Klik "Buat prompt".', 'ok'); U.renderTetap();
+    p.sampul.palet = x.palet.slice(); p.sampul.palet_nama = x.warna; p.sampul.palet_ke = 0; await U.simpanProyek(p, true); U.tutupModal(); U.toast('Konsep dan palet dipasang. Klik "Buat prompt".', 'ok'); U.renderTetap();
   };
 
   // ---------- promosi ----------

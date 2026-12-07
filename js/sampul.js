@@ -36,6 +36,13 @@
 
   // ---------------- data sampul per proyek ----------------
   S.rasio = (lini) => lini.ukuran.tinggi_mm / lini.ukuran.lebar_mm;
+  // daftar palet yang bisa dipilih bergiliran: palet bidang/lini dulu, lalu pustaka palet (tanpa duplikat)
+  S.daftarPalet = (p, lini) => {
+    const bid = lini.id === 'novel' ? null : D.BIDANG.find((b) => b.id === p.bidang);
+    const dasar = bid ? { nama: 'Palet bidang ' + bid.nama, palet: bid.palet } : { nama: 'Palet lini ' + lini.nama, palet: [lini.sampul.warna, lini.sampul.warna2, '#f4f1ea', '#93a8ac'] };
+    const jauh = (a, b) => { const x = keRgb(a), y = keRgb(b); return Math.hypot(x[0] - y[0], x[1] - y[1], x[2] - y[2]) > 40; };
+    return [dasar].concat(D.PALET_SAMPUL.filter((q) => jauh(q.palet[0], dasar.palet[0])));
+  };
   S.palet = (p, lini) => { const sp = p.sampul || {}; if (sp.palet && sp.palet.length) return sp.palet; const bid = (lini.id === 'novel' ? null : D.BIDANG.find((b) => b.id === p.bidang)); return bid ? bid.palet : [lini.sampul.warna, lini.sampul.warna2, '#f4f1ea', '#93a8ac']; };
   S.teksSampul = (p, kamus, lini) => {
     const t = (p.sampul && p.sampul.teks) || {};
@@ -74,6 +81,16 @@
     const fx = sp.fokus_x, fy = sp.fokus_y;
     // logo di latar gelap tanpa versi putih: diberi lencana putih agar tetap terlihat
     const pasangLogo = (img, x, y, maksW, maksH) => { if (!img) return; const s = Math.min(maksW / img.width, maksH / img.height); const w = img.width * s, h = img.height * s; if (img === logoGelap && !profil.logo_putih && S.kontras(pal[0], '#ffffff') > 3) { const m = Math.max(w, h) * 0.12; ctx.fillStyle = 'rgba(255,255,255,.94)'; ctx.beginPath(); ctx.roundRect(x - w - m, y - h - m, w + 2 * m, h + 2 * m, m); ctx.fill(); } ctx.drawImage(img, x - w, y - h, w, h); };
+    // tanda penerbit di sampul depan: logo (bila ada) di atas nama penerbit; rata kanan atau tengah
+    const merek = profil.merek || ''; const logoPakai = profil.logo_putih ? logo : logoGelap; const adaTanda = !!(merek || logoPakai);
+    const tandaPenerbit = (x, yBawah, rata, maksW, tinggiLogo, warna, ukuranNama) => {
+      if (!adaTanda) return; ctx.save(); ctx.shadowBlur = 0; ctx.textBaseline = 'alphabetic';
+      const nm = merek ? pas(ctx, merek, (u) => `700 ${u}px "${fTeks}"`, maksW, ukuranNama || Math.round(W * 0.024), 2, Math.round(W * 0.015)) : null;
+      const lh = nm ? nm.ukuran * 1.15 : 0; const tinggiNama = nm ? nm.baris.length * lh : 0;
+      if (logoPakai) { const sk = Math.min(maksW / logoPakai.width, tinggiLogo / logoPakai.height); const w = logoPakai.width * sk; const hL = logoPakai.height * sk; const badge = !profil.logo_putih && S.kontras(pal[0], '#ffffff') > 3 ? Math.max(w, hL) * 0.12 : 0; pasangLogo(logoPakai, rata === 'kanan' ? x - badge : x + w / 2, nm ? yBawah - (nm.baris.length - 1) * lh - nm.ukuran * 0.95 - badge - H * 0.008 : yBawah, maksW, tinggiLogo); }
+      if (nm) { ctx.font = `700 ${nm.ukuran}px "${fTeks}"`; ctx.fillStyle = warna; ctx.letterSpacing = '1px'; tulis(ctx, nm.baris, x, yBawah - (nm.baris.length - 1) * lh, lh, rata === 'kanan' ? 'right' : 'center'); }
+      ctx.restore();
+    };
     if (gaya === 'pita') {
       const bg = pal[0]; ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
       const pitaH = H * 0.07, artY = pitaH, artH = H * 0.55;
@@ -88,30 +105,41 @@
       const j = pas(ctx, tx.judul, (u) => `700 ${u}px "${fJudul}"`, lb, Math.round(W * 0.092), 3, Math.round(W * 0.05)); ctx.font = `700 ${j.ukuran}px "${fJudul}"`; ctx.fillStyle = tWarna;
       y = tulis(ctx, j.baris, W * 0.08, y + j.ukuran * 0.2, j.ukuran * 1.12, 'left');
       if (tx.subjudul) { const s = pas(ctx, tx.subjudul, (u) => `italic 400 ${u}px "${fTeks}"`, lb, Math.round(W * 0.04), 2, Math.round(W * 0.026)); ctx.font = `italic 400 ${s.ukuran}px "${fTeks}"`; ctx.fillStyle = rgba(tWarna, 0.88); y = tulis(ctx, s.baris, W * 0.08, y + s.ukuran * 0.35, s.ukuran * 1.25, 'left'); }
-      ctx.fillStyle = tWarna; const nb = S.barisNama(ctx, tx, (logo || logoGelap) ? W * 0.62 : W * 0.84, (u) => `600 ${u}px "${fTeks}"`, Math.round(W * 0.032), 3); ctx.font = `600 ${nb.ukuran}px "${fTeks}"`;
+      ctx.fillStyle = tWarna; const nb = S.barisNama(ctx, tx, adaTanda ? W * 0.58 : W * 0.84, (u) => `600 ${u}px "${fTeks}"`, Math.round(W * 0.032), 3); ctx.font = `600 ${nb.ukuran}px "${fTeks}"`;
       tulis(ctx, nb.baris, W * 0.08, H * 0.93 - (nb.baris.length - 1) * nb.ukuran * 1.25, nb.ukuran * 1.25, 'left');
-      pasangLogo(profil.logo_putih ? logo : logoGelap, W * 0.93, H * 0.955, W * 0.2, H * 0.06);
+      tandaPenerbit(W * 0.93, H * 0.945, 'kanan', W * 0.24, H * 0.032, rgba(tWarna, 0.92));
       ctx.fillStyle = warnaPita; ctx.fillRect(W * 0.08, artY + artH + H * 0.035, W * 0.12, H * 0.006);
     } else if (gaya === 'bingkai') {
       if (art) coverFit(ctx, art, 0, 0, W, H, fx, fy); else pola(ctx, 0, 0, W, H, pal, 31);
       const g = ctx.createLinearGradient(0, H * 0.42, 0, H); g.addColorStop(0, rgba(pal[0], 0)); g.addColorStop(0.45, rgba(pal[0], 0.86)); g.addColorStop(1, rgba(pal[0], 0.97)); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
       const tWarna = S.teksDi(pal[0], ['#ffffff', pal[2]]); ctx.strokeStyle = rgba(tWarna, 0.8); ctx.lineWidth = W * 0.004; ctx.strokeRect(W * 0.045, W * 0.045, W - W * 0.09, H - W * 0.09);
       ctx.fillStyle = tWarna; ctx.font = `600 ${Math.round(W * 0.025)}px "${fTeks}"`; ctx.textAlign = 'center'; ctx.save(); ctx.letterSpacing = '4px'; ctx.fillText([tx.lini, tx.label].filter(Boolean).join('  ·  '), W / 2, W * 0.11); ctx.restore();
-      const j = pas(ctx, tx.judul, (u) => `700 ${u}px "${fJudul}"`, W * 0.8, Math.round(W * 0.095), 3, Math.round(W * 0.05)); ctx.font = `700 ${j.ukuran}px "${fJudul}"`;
-      let y = H * 0.66; y = tulis(ctx, j.baris, W / 2, y, j.ukuran * 1.12, 'center');
-      if (tx.subjudul) { const s = pas(ctx, tx.subjudul, (u) => `italic 400 ${u}px "${fTeks}"`, W * 0.78, Math.round(W * 0.04), 2, 26); ctx.font = `italic 400 ${s.ukuran}px "${fTeks}"`; y = tulis(ctx, s.baris, W / 2, y + s.ukuran * 0.3, s.ukuran * 1.25, 'center'); }
-      ctx.fillStyle = pal[1]; ctx.fillRect(W / 2 - W * 0.06, y + W * 0.015, W * 0.12, H * 0.005);
-      ctx.fillStyle = tWarna; const nb = S.barisNama(ctx, tx, W * 0.8, (u) => `600 ${u}px "${fTeks}"`, Math.round(W * 0.031), 3); ctx.font = `600 ${nb.ukuran}px "${fTeks}"`; tulis(ctx, nb.baris, W / 2, H * 0.89 - (nb.baris.length - 1) * nb.ukuran * 1.22, nb.ukuran * 1.22, 'center');
-      pasangLogo(profil.logo_putih ? logo : logoGelap, W / 2 + W * 0.07, H * 0.94, W * 0.14, H * 0.035);
+      // nama penulis dulu, lalu blok judul ditempatkan di atasnya agar tidak bertumpuk
+      const nb = S.barisNama(ctx, tx, W * 0.8, (u) => `600 ${u}px "${fTeks}"`, Math.round(W * 0.031), 3); const lhN = nb.ukuran * 1.22;
+      const yNama = H * (adaTanda ? (logoPakai ? 0.85 : 0.87) : 0.9) - (nb.baris.length - 1) * lhN; const atasNama = yNama - nb.ukuran;
+      const j = pas(ctx, tx.judul, (u) => `700 ${u}px "${fJudul}"`, W * 0.8, Math.round(W * 0.095), 3, Math.round(W * 0.05)); const lhJ = j.ukuran * 1.12;
+      const sj = tx.subjudul ? pas(ctx, tx.subjudul, (u) => `italic 400 ${u}px "${fTeks}"`, W * 0.78, Math.round(W * 0.04), 2, 26) : null; const lhS = sj ? sj.ukuran * 1.25 : 0;
+      const ekorBlok = j.baris.length * lhJ - j.ukuran * 0.2 + (sj ? sj.ukuran * 0.3 + sj.baris.length * lhS : 0) + W * 0.015 + H * 0.005;
+      let y = Math.max(H * 0.3, Math.min(H * 0.66, atasNama - H * 0.045 - ekorBlok));
+      ctx.fillStyle = tWarna; ctx.font = `700 ${j.ukuran}px "${fJudul}"`; y = tulis(ctx, j.baris, W / 2, y, lhJ, 'center');
+      if (sj) { ctx.font = `italic 400 ${sj.ukuran}px "${fTeks}"`; y = tulis(ctx, sj.baris, W / 2, y + sj.ukuran * 0.3, lhS, 'center'); }
+      ctx.fillStyle = pal[1]; ctx.fillRect(W / 2 - W * 0.06, y + W * 0.005, W * 0.12, H * 0.005);
+      ctx.fillStyle = tWarna; ctx.font = `600 ${nb.ukuran}px "${fTeks}"`; tulis(ctx, nb.baris, W / 2, yNama, lhN, 'center');
+      tandaPenerbit(W / 2, H * 0.935, 'tengah', W * 0.5, H * 0.032, rgba(tWarna, 0.9), Math.round(W * 0.021));
     } else if (gaya === 'tipografi') {
       ctx.fillStyle = pal[0]; ctx.fillRect(0, 0, W, H); pola(ctx, 0, 0, W, H * 0.5, pal, 77);
       const tWarna = S.teksDi(pal[0], ['#ffffff', pal[2]]); ctx.fillStyle = tWarna; ctx.textAlign = 'left';
       ctx.font = `600 ${Math.round(W * 0.026)}px "${fTeks}"`; ctx.fillText([tx.lini, tx.label].filter(Boolean).join('  ·  '), W * 0.08, H * 0.57);
-      const j = pas(ctx, tx.judul, (u) => `700 ${u}px "${fJudul}"`, W * 0.84, Math.round(W * 0.1), 4, Math.round(W * 0.05)); ctx.font = `700 ${j.ukuran}px "${fJudul}"`;
+      const nb = S.barisNama(ctx, tx, adaTanda ? W * 0.58 : W * 0.84, (u) => `600 ${u}px "${fTeks}"`, Math.round(W * 0.031), 3); const lhN = nb.ukuran * 1.22;
+      const yNama = H * 0.93 - (nb.baris.length - 1) * lhN; const batas = yNama - nb.ukuran - H * 0.03;
+      // judul diperkecil bila blok judul + subjudul akan menabrak nama penulis
+      ctx.font = `italic 400 ${Math.round(W * 0.038)}px "${fTeks}"`; const bs = tx.subjudul ? bungkus(ctx, tx.subjudul, W * 0.84).slice(0, 2) : [];
+      let j; for (let u = Math.round(W * 0.1); ; u -= 4) { j = pas(ctx, tx.judul, (v) => `700 ${v}px "${fJudul}"`, W * 0.84, u, 4, Math.min(u, Math.round(W * 0.05))); const bawah = H * 0.57 + j.ukuran * 1.2 + (j.baris.length - 1) * j.ukuran * 1.1 + (bs.length ? W * 0.02 + bs.length * W * 0.048 : 0); if (bawah <= batas || u <= W * 0.05) break; }
+      ctx.font = `700 ${j.ukuran}px "${fJudul}"`; ctx.fillStyle = tWarna;
       let y = tulis(ctx, j.baris, W * 0.08, H * 0.57 + j.ukuran * 1.2, j.ukuran * 1.1, 'left');
-      if (tx.subjudul) { ctx.font = `italic 400 ${Math.round(W * 0.038)}px "${fTeks}"`; y = tulis(ctx, bungkus(ctx, tx.subjudul, W * 0.84).slice(0, 2), W * 0.08, y + W * 0.02, W * 0.048, 'left'); }
-      const nb = S.barisNama(ctx, tx, (logo || logoGelap) ? W * 0.62 : W * 0.84, (u) => `600 ${u}px "${fTeks}"`, Math.round(W * 0.031), 3); ctx.font = `600 ${nb.ukuran}px "${fTeks}"`; tulis(ctx, nb.baris, W * 0.08, H * 0.93 - (nb.baris.length - 1) * nb.ukuran * 1.22, nb.ukuran * 1.22, 'left');
-      pasangLogo(profil.logo_putih ? logo : logoGelap, W * 0.93, H * 0.955, W * 0.2, H * 0.06);
+      if (bs.length) { ctx.font = `italic 400 ${Math.round(W * 0.038)}px "${fTeks}"`; y = tulis(ctx, bs, W * 0.08, y + W * 0.02, W * 0.048, 'left'); }
+      ctx.font = `600 ${nb.ukuran}px "${fTeks}"`; tulis(ctx, nb.baris, W * 0.08, yNama, lhN, 'left');
+      tandaPenerbit(W * 0.93, H * 0.945, 'kanan', W * 0.24, H * 0.032, rgba(tWarna, 0.92));
     } else { // ilustrasi (novel)
       if (art) coverFit(ctx, art, 0, 0, W, H, fx, fy); else pola(ctx, 0, 0, W, H, pal, 53);
       const posAtas = (sp.posisi_judul || 'atas') === 'atas'; const yJ = posAtas ? H * 0.1 : H * 0.64;
@@ -121,7 +149,8 @@
       let y = tulis(ctx, j.baris, W / 2, yJ + j.ukuran, j.ukuran * 1.08, 'center');
       if (tx.subjudul) { ctx.font = `italic 400 ${Math.round(W * 0.036)}px "${fTeks}"`; tulis(ctx, bungkus(ctx, tx.subjudul, W * 0.8).slice(0, 2), W / 2, y + W * 0.02, W * 0.045, 'center'); }
       const areaB = rataArea(ctx, W * 0.2, H * 0.88, W * 0.6, H * 0.08) || keRgb(pal[0]); ctx.fillStyle = sp.warna_judul || S.teksDi(areaB, ['#ffffff', '#141414']);
-      const nb = S.barisNama(ctx, tx, W * 0.84, (u) => `400 ${u}px "${fTeks}"`, Math.round(W * 0.036), 2); ctx.font = `400 ${nb.ukuran}px "${fTeks}"`; ctx.save(); ctx.letterSpacing = nb.baris.length > 1 ? '1px' : '3px'; tulis(ctx, nb.baris, W / 2, H * 0.93 - (nb.baris.length - 1) * nb.ukuran * 1.2, nb.ukuran * 1.2, 'center'); ctx.restore(); ctx.shadowBlur = 0;
+      const nb = S.barisNama(ctx, tx, W * 0.84, (u) => `400 ${u}px "${fTeks}"`, Math.round(W * 0.036), 2); ctx.font = `400 ${nb.ukuran}px "${fTeks}"`; ctx.save(); ctx.letterSpacing = nb.baris.length > 1 ? '1px' : '3px'; tulis(ctx, nb.baris, W / 2, H * (adaTanda ? 0.9 : 0.93) - (nb.baris.length - 1) * nb.ukuran * 1.2, nb.ukuran * 1.2, 'center'); ctx.restore(); const warnaTanda = ctx.fillStyle; ctx.shadowBlur = 0;
+      tandaPenerbit(W / 2, H * 0.968, 'tengah', W * 0.45, H * 0.026, rgba(warnaTanda, 0.88), Math.round(W * 0.019));
     }
     ctx.textAlign = 'left';
     return c;
