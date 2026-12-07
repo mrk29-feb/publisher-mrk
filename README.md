@@ -1,4 +1,4 @@
-# Publisher Studio MRK (v1.0.0)
+# Publisher Studio MRK (v1.1.0)
 
 Dashboard penerbit buku digital untuk GitHub Pages, **tanpa AI**. Satu tempat untuk seluruh alur satu buku: naskah .docx → cek template → penilaian & telaah → pemeriksaan bahasa → layout PDF/EPUB → sampul & promosi → berkas ISBN → terbit (Google Play, website, Google Scholar) → pascaterbit (serah simpan, HKI, surat keterangan), ditambah modul bisnis dan laporan keuangan.
 
@@ -23,6 +23,9 @@ Lini awal: **Akademik** (buku ajar, buku referensi, monograf, book chapter) dan 
 | `js/kunci.js`, `alat/ganti-sandi.html` | Gerbang kata sandi dan alat ganti sandi |
 | `js/vendor/`, `fonts/` | pdfmake & JSZip (MIT), huruf Source Serif 4, Source Sans 3, Lora, DM Serif Display (SIL OFL) |
 | `tests/` | Uji otomatis (tidak wajib diunggah ke Pages) |
+
+## Website penerbit
+Menu **Website → Ekspor** membangun seluruh website statis (ZIP). Unggah isinya ke repository GitHub milik akun penerbit, aktifkan GitHub Pages, lalu pasang domain sendiri (petunjuk lengkap ada di `BACA-DULU.txt` di dalam ZIP). Website hanya memuat konten publik dan tidak memajang harga jasa penerbitan.
 
 ## Kata sandi
 

@@ -301,11 +301,18 @@
         if (tanpaNomor(c) || polos.has(c) || !babPerHal[c]) return null;
         const kiri = c % 2 === 0; return { text: kiri ? B.judul : babPerHal[c], alignment: kiri ? 'left' : 'right', fontSize: 7.4, italics: !G.ak, font: G.ak ? 'SourceSans' : G.fi, color: '#7a7a7a', margin: [mg[0], mg[1] * 0.55, mg[2], 0] };
       },
-      footer: (c) => (tanpaNomor(c) || (posisi && [posisi.sampul, posisi.judul, posisi.hakcipta].includes(c)) ? null : { text: nomorTampil(c), alignment: 'center', fontSize: 8.5, font: G.ak ? 'SourceSans' : G.fi, color: '#555', margin: [0, mg[3] * 0.35, 0, 0] }),
+      footer: (c) => {
+        const nomor = tanpaNomor(c) || (posisi && [posisi.sampul, posisi.judul, posisi.hakcipta].includes(c)) ? null : { text: nomorTampil(c), alignment: 'center', fontSize: 8.5, font: G.ak ? 'SourceSans' : G.fi, color: '#555', margin: [0, mg[3] * 0.35, 0, 0] };
+        // PDF bertanda pembeli: nama & nomor pesanan di setiap halaman kecuali sampul
+        if (!opsi.tanda_pembeli || (posisi && (c === posisi.sampul || c === posisi.sampul_belakang))) return nomor;
+        const tanda = { text: opsi.tanda_pembeli, alignment: 'center', fontSize: 6.4, font: 'SourceSans', color: '#8a8a8a', margin: [mg[0], nomor ? 1 : mg[3] * 0.5, mg[2], 0] };
+        return { stack: nomor ? [nomor, tanda] : [tanda] };
+      },
       pageBreakBefore: (node) => { if (T._catat && node.id && node.startPosition && T._catat[node.id] === undefined) T._catat[node.id] = node.startPosition.pageNumber; if (T._catat && node.startPosition) T._catat._total = Math.max(T._catat._total || 0, node.startPosition.pageNumber); return false; },
       content: isi
     };
     if (opsi.dummy) dd.watermark = { text: 'NASKAH PENGAJUAN ISBN', color: '#9aa7b8', opacity: 0.18, bold: true, fontSize: 30 };
+    else if (opsi.tanda_air) dd.watermark = { text: opsi.tanda_air, color: '#9aa7b8', opacity: 0.07, bold: true, fontSize: 22 };
     if (opsi.sampul && opsi.sampulDepan) dd.background = (c) => (c === 1 ? { canvas: [{ type: 'rect', x: 0, y: 0, w: W, h: H, color: '#ffffff' }] } : null);
     return dd;
   };

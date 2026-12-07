@@ -1,5 +1,16 @@
 # Changelog — Publisher Studio MRK
 
+## v1.1.0 (2026-12-07)
+- **Website statis** (menu Website): beranda, katalog dengan filter, halaman buku (warna mengikuti sampul, tag Google Scholar, Open Graph, cara mengutip APA, cuplikan PDF), Untuk Penulis (dua pintu: pembaca dan penulis), call for chapter, tentang, kebijakan editorial, kabar, kontak, sitemap, CNAME. Pratinjau di dashboard, ekspor ZIP untuk GitHub Pages. Hanya konten publik yang ikut; harga jasa tidak dipajang.
+- Label **Segera terbit**; buku otomatis ditandai tampil di website saat paket ISBN diunduh.
+- **Call for chapter**: subtema dengan kuota, model terbuka/tertutup, jadwal, status abstrak, pesan WA ke penulis, impor pendaftar dari Google Form (CSV), hitung slot otomatis, tenggat abstrak di Beranda.
+- **Impor kiriman naskah** dari Google Form (CSV) menjadi penulis dan proyek baru, tanpa duplikasi.
+- **Promosi multi-ukuran** (feed 4:5, story/status 9:16, grup WA 1:1) dengan kode QR dan caption terpisah IG/WA: paket per buku (segera terbit, sudah terbit, isi, carousel 5 slide, mockup), seri call for chapter (pembukaan, subtema terbuka, sisa slot, tenggat H-n, kontributor, terbit), undangan penulis akademik dan novel.
+- **Penjualan langsung (WhatsApp)**: catatan penjualan, PDF bertanda nama pembeli, bukti pembelian, pesan untuk pembeli; masuk laporan, omzet PKP, dan dasar royalti.
+- **PDF Rincian Layanan** untuk calon penulis (dikirim pribadi).
+- Profil: WhatsApp bisnis, domain, Instagram, tautan formulir, sertifikat pendirian, dewan redaksi. Tema warna website.
+- Kata yang terkesan menjual ISBN dihapus dari poster call for chapter dan nama layanan.
+
 ## v1.0.0 (2026-12-06)
 Rilis pertama.
 - **Proyek buku** dengan 11 tahapan yang tidak saling mengunci, lini Akademik dan Novel, jenis buku ajar, referensi, monograf, book chapter, dan novel.

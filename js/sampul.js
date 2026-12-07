@@ -222,11 +222,11 @@
     if (jenis === 'cfc') { // call for chapter
       const d = data || {}; ctx.font = `700 74px "${fT}"`; ctx.fillText('CALL FOR CHAPTER', 540, 150);
       ctx.fillStyle = pal[1] && S.kontras(pal[0], pal[1]) > 2 ? pal[1] : tW; ctx.fillRect(440, 180, 200, 6); ctx.fillStyle = tW;
-      ctx.font = `600 30px "${fT}"`; ctx.fillText('Buku Bunga Rampai ber-ISBN · Terbit Digital', 540, 240);
+      ctx.font = `600 30px "${fT}"`; ctx.fillText('Buku Bunga Rampai · Terbit Digital', 540, 240);
       const j = pas(ctx, d.tema || tx.judul, (u) => `700 ${u}px "${fJ}"`, 940, 62, 3, 36); ctx.font = `700 ${j.ukuran}px "${fJ}"`; let y = tulis(ctx, j.baris, 540, 340, j.ukuran * 1.12, 'center');
       ctx.textAlign = 'left'; ctx.font = `400 30px "${fT}"`; y += 30;
       if (d.subtopik && d.subtopik.length) { ctx.font = `600 30px "${fT}"`; ctx.fillText('Subtema:', 110, y); y += 44; ctx.font = `400 29px "${fT}"`; d.subtopik.slice(0, 6).forEach((s) => { y = tulis(ctx, bungkus(ctx, '•  ' + s, 860).slice(0, 2), 110, y, 38, 'left') + 4; }); }
-      y += 20; const info = [['Editor', d.editor], ['Batas naskah', d.tenggat], ['Biaya per bab', d.biaya], ['Kontak', d.kontak]].filter((x) => x[1]);
+      y += 20; const info = [['Editor', d.editor], ['Batas naskah', d.tenggat], ['Kontak', d.kontak]].filter((x) => x[1]);
       info.forEach(([k, v]) => { ctx.font = `600 29px "${fT}"`; ctx.fillText(k, 110, y); ctx.font = `400 29px "${fT}"`; y = tulis(ctx, bungkus(ctx, String(v), 620).slice(0, 2), 360, y, 38, 'left') + 12; });
       const logo = await muat(profil.logo_putih || profil.logo); if (logo) { const s = Math.min(220 / logo.width, 90 / logo.height); ctx.drawImage(logo, 540 - logo.width * s / 2, 1170, logo.width * s, logo.height * s); }
       kaki(); return c;
@@ -243,6 +243,18 @@
     ctx.restore(); ctx.fillStyle = '#111'; ctx.beginPath(); ctx.roundRect(800 - 70, y + 34, 140, 26, 13); ctx.fill();
     return c;
   };
+  // Warna dominan sampul (untuk latar halaman buku di website dan materi promosi)
+  S.warnaDominan = async (src) => {
+    const img = await muat(src); if (!img) return null; const c = document.createElement('canvas'); c.width = 24; c.height = 36; const ctx = c.getContext('2d'); ctx.drawImage(img, 0, 0, 24, 36);
+    let d; try { d = ctx.getImageData(0, 0, 24, 36).data; } catch (e) { return null; }
+    const bin = {}; for (let i = 0; i < d.length; i += 4) { const r = d[i], g = d[i + 1], b = d[i + 2]; const mx = Math.max(r, g, b), mn = Math.min(r, g, b); const l = (mx + mn) / 510; const sat = mx ? (mx - mn) / mx : 0; const w = 0.25 + sat * (1 - Math.abs(l - 0.45) * 1.4); const k = `${r >> 5}_${g >> 5}_${b >> 5}`; const o = bin[k] || (bin[k] = { r: 0, g: 0, b: 0, n: 0, w: 0 }); o.r += r; o.g += g; o.b += b; o.n++; o.w += Math.max(0.05, w); }
+    const top = Object.values(bin).sort((a, b) => b.w - a.w)[0]; if (!top) return null;
+    const hx = (v) => Math.round(v).toString(16).padStart(2, '0'); return '#' + hx(top.r / top.n) + hx(top.g / top.n) + hx(top.b / top.n);
+  };
+  // Gelapkan warna sampai teks putih terbaca nyaman (kontras ≥ 7)
+  S.gelapkan = (hex, kontrasMin) => { let [r, g, b] = keRgb(hex); for (let i = 0; i < 30 && S.kontras([r, g, b], '#ffffff') < (kontrasMin || 7); i++) { r *= 0.9; g *= 0.9; b *= 0.9; } const hx = (v) => Math.round(v).toString(16).padStart(2, '0'); return '#' + hx(r) + hx(g) + hx(b); };
+  S.campur = (a, b, t) => { const x = keRgb(a), y = keRgb(b); const hx = (v) => Math.round(v).toString(16).padStart(2, '0'); return '#' + [0, 1, 2].map((i) => hx(x[i] + (y[i] - x[i]) * t)).join(''); };
+  S._alat = { bungkus, pas, tulis, muat, rgba, coverFit, keRgb, lum };
   S.keBlob = (c, tipe, q) => new Promise((res) => c.toBlob(res, tipe || 'image/jpeg', q || 0.92));
   S.keData = (c, tipe, q) => c.toDataURL(tipe || 'image/jpeg', q || 0.92);
 

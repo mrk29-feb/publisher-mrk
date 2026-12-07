@@ -6,7 +6,7 @@
 (function (root) {
   'use strict';
   const D = {};
-  D.VERSI = '1.0.0';
+  D.VERSI = '1.1.0';
 
   // ------------------------------------------------------------------
   // Alur kerja satu buku. Tidak ada tahap yang mengunci tahap lain:
@@ -64,14 +64,16 @@
   // Daftar harga awal (Rupiah). Bisa diubah; invoice menyimpan harga saat dibuat.
   // ------------------------------------------------------------------
   D.HARGA_BAWAAN = [
-    { id: 'paket_akademik', nama: 'Paket buku akademik e-book ber-ISBN (s.d. 200 halaman)', harga: 750000, satuan: 'judul', lini: 'akademik' },
+    { id: 'paket_akademik', nama: 'Paket penerbitan buku akademik e-book (s.d. 200 halaman)', harga: 750000, satuan: 'judul', lini: 'akademik' },
     { id: 'tambahan_50_hal', nama: 'Tambahan per 50 halaman di atas 200', harga: 100000, satuan: '50 halaman', lini: 'akademik' },
     { id: 'book_chapter_bab', nama: 'Book chapter, per bab', harga: 300000, satuan: 'bab', lini: 'akademik' },
     { id: 'novel_berbayar', nama: 'Paket novel e-book (berbayar)', harga: 450000, satuan: 'judul', lini: 'novel' },
-    { id: 'isbn_novel', nama: 'Tambahan ISBN untuk novel', harga: 100000, satuan: 'judul', lini: 'novel' },
+    { id: 'isbn_novel', nama: 'Administrasi penerbitan novel (jalur Perpusnas)', harga: 100000, satuan: 'judul', lini: 'novel' },
     { id: 'hki', nama: 'Pengurusan pencatatan hak cipta (HKI)', harga: 200000, satuan: 'judul', lini: '' },
     { id: 'ekspres', nama: 'Proses ekspres', harga: 250000, satuan: 'judul', lini: '' }
   ];
+  // Nama lama yang otomatis diganti saat dashboard dibuka (kata yang terkesan menjual ISBN)
+  D.NAMA_HARGA_LAMA = { paket_akademik: 'Paket buku akademik e-book ber-ISBN (s.d. 200 halaman)', isbn_novel: 'Tambahan ISBN untuk novel' };
   D.ROYALTI_BAWAAN = { berbayar_persen: 35, kurasi_persen: 50 };
 
   D.KATEGORI_BIAYA = [
@@ -90,6 +92,51 @@
     pph_royalti_op: 15, pph_royalti_badan: 15, batas_pkp: 4800000000,
     catatan: 'Tarif pemotongan royalti dan cara hitung PPh badan perlu ditinjau sesuai aturan terbaru sebelum dipakai untuk pelaporan.'
   };
+
+  // ------------------------------------------------------------------
+  // WEBSITE PENERBIT (statis). Semua teks bisa diubah di menu Website → Konten.
+  // Aturan: website tidak mempromosikan jasa penerbitan yang menawarkan ISBN
+  // (Peraturan Perpusnas 11/2025 Pasal 5), jadi harga jasa tidak dipajang.
+  // ------------------------------------------------------------------
+  D.WEB_BAWAAN = {
+    tagline: 'Buku digital yang bermutu, dari kampus dan dari hati.',
+    misi: 'Kami menerbitkan buku akademik dan novel dalam format digital, melalui proses editorial yang cermat, agar karya penulis mudah ditemukan dan dibaca.',
+    tentang: 'Kami adalah penerbit buku digital yang berfokus pada dua lini: buku akademik (buku ajar, buku referensi, monograf, dan book chapter) serta novel. Setiap naskah melewati penilaian kelayakan, penyuntingan, dan pemeriksaan akhir sebelum terbit. Buku kami tersedia di Google Play Buku dan dapat ditemukan melalui mesin pencari.',
+    lini_akademik: 'Buku ajar, buku referensi, monograf, dan bunga rampai dari para dosen dan peneliti. Disusun rapi, mudah dikutip, dan terindeks mesin pencari ilmiah.',
+    lini_novel: 'Cerita yang hangat, dekat, dan membekas. Novel pilihan yang ditulis dengan hati dan disunting dengan teliti.',
+    langkah: ['Kirim naskah atau abstrak melalui formulir.', 'Tim redaksi menilai dan menelaah naskah.', 'Naskah disunting, ditata letak, dan terbit digital.'],
+    skema: 'Kami membuka dua skema penerbitan. **Skema kurasi**: naskah terpilih diterbitkan tanpa biaya produksi, dengan bagi hasil royalti. **Skema kemitraan**: penulis berbagi biaya produksi dan memperoleh royalti dari setiap penjualan. Rincian skema kami kirimkan setelah naskah atau pertanyaan Anda kami terima.',
+    standar: ['Naskah ditulis dengan template .docx penerbit (unduh di halaman ini).', 'Naskah asli, belum pernah diterbitkan dalam bentuk buku, dan bebas plagiarisme.', 'Gambar, tabel, dan kutipan dari pihak lain bersumber jelas atau sudah berizin.', 'Penggunaan kecerdasan buatan (AI) dalam penyusunan naskah dinyatakan secara jujur.', 'Buku akademik menyertakan daftar pustaka dengan gaya sitasi yang konsisten.'],
+    kebijakan: `**Penilaian dan telaah.** Setiap naskah dinilai kelayakannya oleh redaksi. Naskah akademik ditelaah oleh penelaah yang memahami bidangnya. Keputusan dapat berupa diterima, diterima dengan revisi, atau ditolak.
+
+**Keaslian dan plagiarisme.** Penulis menandatangani pernyataan keaslian karya. Naskah akademik diperiksa kemiripannya sebelum terbit. Naskah yang terbukti melanggar akan dihentikan prosesnya atau ditarik dari peredaran.
+
+**Penggunaan AI.** Penggunaan kecerdasan buatan wajib dinyatakan oleh penulis. Kami tidak menerima naskah yang sebagian besar ditulis oleh AI atau oleh penulis bayangan.
+
+**Hak cipta.** Hak cipta tetap milik penulis. Penerbit memperoleh hak menerbitkan dan menjual edisi elektronik sesuai perjanjian.
+
+**Konflik kepentingan.** Bila penulis memiliki hubungan dengan pengelola penerbit, hal itu dinyatakan dan naskah tetap melalui proses penilaian yang sama.
+
+**Koreksi dan penarikan.** Kesalahan yang ditemukan setelah terbit diperbaiki melalui edisi revisi. Buku dapat ditarik bila terbukti melanggar etika publikasi.`,
+    faq: [
+      ['Apakah buku diterbitkan dalam bentuk cetak?', 'Saat ini kami fokus pada buku digital (e-book) yang tersedia di Google Play Buku.'],
+      ['Berapa lama proses penerbitan?', 'Tergantung kesiapan naskah dan hasil telaah. Naskah yang rapi sesuai template umumnya lebih cepat.'],
+      ['Apakah hak cipta tetap milik penulis?', 'Ya. Penerbit hanya memperoleh hak menerbitkan edisi elektronik sesuai perjanjian.'],
+      ['Bagaimana dengan biaya penerbitan?', 'Ada skema kurasi dan skema kemitraan. Rincian kami kirimkan setelah naskah atau pertanyaan Anda kami terima.'],
+      ['Bisakah buku saya dikutip dan ditemukan di Google Scholar?', 'Setiap buku memiliki halaman sendiri di website kami dengan data bibliografis lengkap, sehingga mudah ditemukan mesin pencari.']
+    ],
+    manfaat_akademik: ['Proses editorial dan telaah yang jelas', 'Halaman buku yang mudah dikutip dan ditemukan mesin pencari', 'Terbit digital di Google Play Buku'],
+    manfaat_novel: ['Penyuntingan yang teliti dan hangat', 'Sampul yang dirancang khusus', 'Terbit digital di Google Play Buku'],
+    ambang_statistik: 10,
+    instagram: ''
+  };
+  // Tema warna website (bisa diubah; ikuti logo bila sudah ada)
+  D.TEMA_WEB = {
+    klasik: { nama: 'Navy & emas', utama: '#1f3a5f', aksen: '#c8a24a', akademik: '#1f5f6b', novel: '#9b4a3a', latar: '#faf6ee', tinta: '#1d2230' },
+    hutan: { nama: 'Hijau hutan & tembaga', utama: '#21433a', aksen: '#c27c3e', akademik: '#2d5f73', novel: '#8a3f52', latar: '#f8f5ee', tinta: '#1c2420' },
+    senja: { nama: 'Plum & jingga senja', utama: '#3b2a4f', aksen: '#e08a3c', akademik: '#28536b', novel: '#a2453d', latar: '#fbf6f0', tinta: '#221d2b' }
+  };
+  D.PROMO_UKURAN = { feed: { nama: 'Feed IG 4:5', w: 1080, h: 1350 }, story: { nama: 'Story IG / status WA 9:16', w: 1080, h: 1920 }, wa: { nama: 'Grup WA 1:1', w: 1080, h: 1080 } };
 
   D.TENGGAT = { terbit_setelah_isbn_hari_kerja: 10, serah_simpan_hari: 90, cadangan_hari: 7 };
 

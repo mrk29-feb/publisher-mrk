@@ -73,3 +73,5 @@ hr{border:none;border-top:1px solid var(--garis);margin:14px 0}code{background:#
 #gerbang button.utama{background:#1f3a5f;color:#fff;border:none;padding:10px;border-radius:8px}
 .panduan li{margin:6px 0}
 @media print{.atas,#toasts{display:none}}
+
+.redup{opacity:.55}code{font-size:.82em;background:#f1eee7;padding:1px 5px;border-radius:5px}

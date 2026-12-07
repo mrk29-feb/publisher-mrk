@@ -41,7 +41,7 @@
   // ---------------- royalti ----------------
   B.persenRoyalti = (p, set) => (p.keu && p.keu.royalti_persen != null && p.keu.royalti_persen !== '' ? Number(p.keu.royalti_persen) : (p.keu && p.keu.model === 'kurasi' ? (set.royalti || D.ROYALTI_BAWAAN).kurasi_persen : (set.royalti || D.ROYALTI_BAWAAN).berbayar_persen));
   B.penerimaRoyalti = (p) => {
-    if (PB.bookChapter(p)) { const ids = []; (p.bab_penulis || []).filter((b) => b.status !== 'ditolak').forEach((b) => (b.penulis_ids || []).forEach((id) => { if (!ids.includes(id)) ids.push(id); })); return ids.map((id) => ({ penulis_id: id, porsi: ids.length ? 100 / ids.length : 0 })); }
+    if (PB.bookChapter(p)) { const ids = []; (p.bab_penulis || []).filter((b) => !['ditolak', 'abstrak'].includes(b.status)).forEach((b) => (b.penulis_ids || []).forEach((id) => { if (!ids.includes(id)) ids.push(id); })); return ids.map((id) => ({ penulis_id: id, porsi: ids.length ? 100 / ids.length : 0 })); }
     const pen = (p.penulis || []).filter((x) => x.peran !== 'editor'); const ada = pen.some((x) => Number(x.porsi) > 0);
     return pen.map((x) => ({ penulis_id: x.penulis_id, porsi: ada ? Number(x.porsi) || 0 : 100 / (pen.length || 1) }));
   };
@@ -49,10 +49,12 @@
   B.labelPeriode = (periode) => { if (/^\d{4}-\d{2}$/.test(periode)) return PB.bulanID(periode); if (/Q/.test(periode)) return `Triwulan ${periode.slice(-1)} ${periode.slice(0, 4)}`; if (/S/.test(periode)) return `Semester ${periode.slice(-1)} ${periode.slice(0, 4)}`; return 'Tahun ' + periode; };
   B.hitungRoyalti = (p, periode, keu, kamus, set) => {
     const pajak = Object.assign({}, D.PAJAK_BAWAAN, set.pajak || {});
-    const dasar = keu.filter((x) => x.jenis === 'gplay' && x.proyek_id === p.id && B.dalamPeriode(x.tanggal, periode)).reduce((s, x) => s + n(x.jumlah_idr), 0);
+    const gplay = keu.filter((x) => x.jenis === 'gplay' && x.proyek_id === p.id && B.dalamPeriode(x.tanggal, periode)).reduce((s, x) => s + n(x.jumlah_idr), 0);
+    const langsung = keu.filter((x) => x.jenis === 'jual' && !x.batal && x.proyek_id === p.id && B.dalamPeriode(x.tanggal, periode)).reduce((s, x) => s + n(x.jumlah), 0);
+    const dasar = gplay + langsung;
     const persen = B.persenRoyalti(p, set); const pool = dasar * persen / 100;
     const baris = B.penerimaRoyalti(p).map((r) => { const o = kamus[r.penulis_id] || {}; const tarif = o.jenis_wp === 'badan' ? Number(pajak.pph_royalti_badan) : Number(pajak.pph_royalti_op); const bruto = Math.round(pool * r.porsi / 100); const pph = Math.round(bruto * tarif / 100); return { penulis_id: r.penulis_id, porsi: Math.round(r.porsi * 100) / 100, bruto, tarif_pph: tarif, pph, neto: bruto - pph, dibayar: '' }; });
-    return { id: PB.id('ry'), jenis: 'royalti', periode, periode_label: B.labelPeriode(periode), proyek_id: p.id, proyek_judul: p.judul, dasar, persen, tanggal: PB.hariIni(), baris };
+    return { id: PB.id('ry'), jenis: 'royalti', periode, periode_label: B.labelPeriode(periode), proyek_id: p.id, proyek_judul: p.judul, dasar, dasar_gplay: gplay, dasar_langsung: langsung, persen, tanggal: PB.hariIni(), baris };
   };
 
   // ---------------- laporan (cash basis) ----------------
@@ -64,6 +66,7 @@
     keu.forEach((x) => {
       if (x.jenis === 'bayar') kas.masuk.push({ tanggal: x.tanggal, jumlah: n(x.jumlah), pos: 'jasa', ket: `Pembayaran ${(invById[x.invoice_id] || {}).nomor || ''}`, proyek_id: (invById[x.invoice_id] || {}).proyek_id });
       else if (x.jenis === 'gplay') kas.masuk.push({ tanggal: x.tanggal, jumlah: n(x.jumlah_idr), pos: 'ebook', ket: `Google Play ${x.keterangan || ''}`.trim(), proyek_id: x.proyek_id });
+      else if (x.jenis === 'jual' && !x.batal) kas.masuk.push({ tanggal: x.tanggal, jumlah: n(x.jumlah), pos: 'langsung', ket: `Penjualan langsung ${x.nomor || ''} ${x.pembeli || ''}`.trim(), proyek_id: x.proyek_id });
       else if (x.jenis === 'biaya') kas.keluar.push({ tanggal: x.tanggal, jumlah: n(x.jumlah), pos: 'biaya_' + x.kategori, ket: x.keterangan || '', proyek_id: x.proyek_id });
       else if (x.jenis === 'kas_lain') { const j = D.JENIS_KAS_LAIN.find((k) => k.id === x.tipe) || { arah: 'masuk' }; (j.arah === 'masuk' ? kas.masuk : kas.keluar).push({ tanggal: x.tanggal, jumlah: n(x.jumlah), pos: x.tipe, ket: x.keterangan || '' }); }
       else if (x.jenis === 'royalti') (x.baris || []).forEach((b) => { if (b.dibayar) { kas.keluar.push({ tanggal: b.dibayar, jumlah: n(b.neto), pos: 'royalti_neto', bruto: n(b.bruto), pph: n(b.pph), ket: `Royalti ${x.periode_label || x.periode}`, proyek_id: x.proyek_id, penulis_id: b.penulis_id }); } });
@@ -72,11 +75,12 @@
     // Laba rugi periode
     const jasa = jumlah(kas.masuk, (x) => x.pos === 'jasa' && dalam(x.tanggal));
     const ebook = jumlah(kas.masuk, (x) => x.pos === 'ebook' && dalam(x.tanggal));
+    const langsung = jumlah(kas.masuk, (x) => x.pos === 'langsung' && dalam(x.tanggal));
     const lain = jumlah(kas.masuk, (x) => x.pos === 'pendapatan_lain' && dalam(x.tanggal));
     const royaltiBruto = kas.keluar.filter((x) => x.pos === 'royalti_neto' && dalam(x.tanggal)).reduce((s, x) => s + x.bruto, 0);
     const beban = D.KATEGORI_BIAYA.map((k) => ({ id: k.id, nama: k.nama, jumlah: jumlah(kas.keluar, (x) => x.pos === 'biaya_' + k.id && dalam(x.tanggal)) })).filter((x) => x.jumlah);
     const totalBeban = beban.reduce((s, x) => s + x.jumlah, 0) + royaltiBruto;
-    const pendapatanUsaha = jasa + ebook; const laba = pendapatanUsaha + lain - totalBeban;
+    const pendapatanUsaha = jasa + ebook + langsung; const laba = pendapatanUsaha + lain - totalBeban;
     // Estimasi PPh badan (tahunan; untuk periode kurang dari setahun hanya gambaran)
     const tarif = Number(pajak.tarif_pph_badan) / 100; let pph = 0; let ketPph = '';
     if (laba > 0) {
@@ -91,7 +95,7 @@
     const pphDisetor = jumlah(kas.keluar, (x) => x.pos === 'setor_pph' && sebelum(x.tanggal));
     const modal = jumlah(kas.masuk, (x) => x.pos === 'modal' && sebelum(x.tanggal)); const prive = jumlah(kas.keluar, (x) => x.pos === 'prive' && sebelum(x.tanggal));
     const pphBadanDisetor = jumlah(kas.keluar, (x) => x.pos === 'setor_pph_badan' && sebelum(x.tanggal));
-    const labaKumulatif = jumlah(kas.masuk, (x) => ['jasa', 'ebook', 'pendapatan_lain'].includes(x.pos) && sebelum(x.tanggal)) - jumlah(kas.keluar, (x) => x.pos.startsWith('biaya_') && sebelum(x.tanggal)) - kas.keluar.filter((x) => x.pos === 'royalti_neto' && sebelum(x.tanggal)).reduce((s, x) => s + x.bruto, 0);
+    const labaKumulatif = jumlah(kas.masuk, (x) => ['jasa', 'ebook', 'langsung', 'pendapatan_lain'].includes(x.pos) && sebelum(x.tanggal)) - jumlah(kas.keluar, (x) => x.pos.startsWith('biaya_') && sebelum(x.tanggal)) - kas.keluar.filter((x) => x.pos === 'royalti_neto' && sebelum(x.tanggal)).reduce((s, x) => s + x.bruto, 0);
     const neraca = { kas: kasAkhir, utang_pph: pphDipotong - pphDisetor, modal, laba_ditahan: labaKumulatif - pphBadanDisetor, prive };
     neraca.total_aset = neraca.kas; neraca.total_pasiva = neraca.utang_pph + neraca.modal + neraca.laba_ditahan - neraca.prive; neraca.seimbang = Math.abs(neraca.total_aset - neraca.total_pasiva) < 1;
     // Memo (tidak dicatat dalam cash basis)
@@ -105,15 +109,15 @@
     const pphMasa = kas.keluar.filter((x) => x.pos === 'royalti_neto' && dalam(x.tanggal)).map((x) => ({ bulan: PB.iso(x.tanggal).slice(0, 7), tanggal: x.tanggal, penulis_id: x.penulis_id, bruto: x.bruto, pph: x.pph, ket: x.ket }));
     // Per buku & per lini
     const perBuku = {}; const tambah = (pid, k, v) => { if (!pid) pid = '_umum'; const r = perBuku[pid] || (perBuku[pid] = { proyek_id: pid, jasa: 0, ebook: 0, biaya: 0, royalti: 0 }); r[k] += v; };
-    kas.masuk.filter((x) => dalam(x.tanggal) && (x.pos === 'jasa' || x.pos === 'ebook')).forEach((x) => tambah(x.proyek_id, x.pos, x.jumlah));
+    kas.masuk.filter((x) => dalam(x.tanggal) && ['jasa', 'ebook', 'langsung'].includes(x.pos)).forEach((x) => tambah(x.proyek_id, x.pos === 'jasa' ? 'jasa' : 'ebook', x.jumlah));
     kas.keluar.filter((x) => dalam(x.tanggal) && x.pos.startsWith('biaya_')).forEach((x) => tambah(x.proyek_id, 'biaya', x.jumlah));
     kas.keluar.filter((x) => dalam(x.tanggal) && x.pos === 'royalti_neto').forEach((x) => tambah(x.proyek_id, 'royalti', x.bruto));
     const daftarBuku = Object.values(perBuku).map((r) => Object.assign(r, { laba: r.jasa + r.ebook - r.biaya - r.royalti }));
     const perLini = {}; daftarBuku.forEach((r) => { const pr = (proyek || []).find((x) => x.id === r.proyek_id); const l = pr ? pr.lini : '_umum'; const t = perLini[l] || (perLini[l] = { lini: l, jasa: 0, ebook: 0, biaya: 0, royalti: 0, laba: 0 }); ['jasa', 'ebook', 'biaya', 'royalti', 'laba'].forEach((k) => { t[k] += r[k]; }); });
     // Omzet tahun berjalan (pemantau batas PKP)
     const th = (sampai || PB.hariIni()).slice(0, 4);
-    const omzetTahun = jumlah(kas.masuk, (x) => (x.pos === 'jasa' || x.pos === 'ebook') && PB.iso(x.tanggal).slice(0, 4) === th);
-    return { dari, sampai, laba_rugi: { jasa, ebook, lain, pendapatan: pendapatanUsaha + lain, beban, royalti: royaltiBruto, total_beban: totalBeban, laba, pph_estimasi: Math.round(pph), ket_pph: ketPph, laba_bersih: Math.round(laba - pph) }, neraca, piutang, utang_royalti: utangRoyalti, arus, saldo_awal: saldoAwal, pph_masa: pphMasa, per_buku: daftarBuku, per_lini: Object.values(perLini), omzet_tahun: omzetTahun, batas_pkp: Number(pajak.batas_pkp), tahun: th };
+    const omzetTahun = jumlah(kas.masuk, (x) => ['jasa', 'ebook', 'langsung'].includes(x.pos) && PB.iso(x.tanggal).slice(0, 4) === th);
+    return { dari, sampai, laba_rugi: { jasa, ebook, langsung, lain, pendapatan: pendapatanUsaha + lain, beban, royalti: royaltiBruto, total_beban: totalBeban, laba, pph_estimasi: Math.round(pph), ket_pph: ketPph, laba_bersih: Math.round(laba - pph) }, neraca, piutang, utang_royalti: utangRoyalti, arus, saldo_awal: saldoAwal, pph_masa: pphMasa, per_buku: daftarBuku, per_lini: Object.values(perLini), omzet_tahun: omzetTahun, batas_pkp: Number(pajak.batas_pkp), tahun: th };
   };
 
   // ---------------- CSV (pemisah titik koma; terbuka langsung di Excel Indonesia) ----------------

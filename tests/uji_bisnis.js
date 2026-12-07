@@ -32,6 +32,14 @@ cek('kas', L.neraca.kas === 2000000 + 600000 + 1000000 - 450000 - 297500 - 30000
 cek('piutang', L.piutang.length === 1 && L.piutang[0].sisa === 500000);
 cek('pph estimasi fasilitas', L.laba_rugi.pph_estimasi === Math.round(800000 * 0.22 * 0.5));
 cek('per buku', L.per_buku.find((x) => x.proyek_id === 'bk1').laba === 600000 + 1000000 - 150000 - 350000);
+// penjualan langsung (WhatsApp): masuk laporan, omzet, dan dasar royalti
+const keu2 = keu.concat([{ id: 'j1', jenis: 'jual', proyek_id: 'bk1', tanggal: '2027-04-02', jumlah: 150000, pembeli: 'X' }, { id: 'j2', jenis: 'jual', proyek_id: 'bk1', tanggal: '2027-04-05', jumlah: 99000, batal: true }]);
+const L2 = B.laporan(keu2, '2027-01-01', '2027-12-31', set, [p]);
+cek('penjualan langsung di laba rugi', L2.laba_rugi.langsung === 150000 && L2.laba_rugi.pendapatan === L.laba_rugi.pendapatan + 150000);
+cek('neraca tetap seimbang', L2.neraca.seimbang && L2.neraca.kas === L.neraca.kas + 150000);
+cek('omzet termasuk langsung', L2.omzet_tahun === L.omzet_tahun + 150000);
+const r2 = B.hitungRoyalti(p, '2027-04', keu2, kamus, set); cek('royalti dari penjualan langsung', r2.dasar === 150000 && r2.dasar_langsung === 150000 && r2.baris[0].bruto === 26250);
+cek('waLink', PB.waLink('0812 3456 789', 'a b') === 'https://wa.me/628123456789?text=a%20b');
 cek('csv', B.csv([['a;b', 'c"d'], [1, 2]]).includes('"a;b";"c""d"'));
 cek('terbilang', PB.terbilang(1250500) === 'Satu juta dua ratus lima puluh ribu lima ratus rupiah');
 cek('isbn sah', PB.isbnSah('978-602-8519-93-9') && !PB.isbnSah('978-602-8519-93-8'));

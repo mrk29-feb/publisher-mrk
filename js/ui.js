@@ -11,7 +11,7 @@
   root.PBS = S; root.PBU = U; root.PBHal = HAL; root.PBAksi = AKSI; root.PBUnggah = UNGGAH;
 
   U.esc = PB.esc;
-  const KUNCI_SET = ['profil', 'lini', 'harga', 'pajak', 'royalti', 'perjanjian', 'teks_pola', 'checklist', 'kamus', 'nomor', 'tenggat', 'cadangan_terakhir', 'masa_lisensi'];
+  const KUNCI_SET = ['profil', 'lini', 'harga', 'pajak', 'royalti', 'perjanjian', 'teks_pola', 'checklist', 'kamus', 'nomor', 'tenggat', 'cadangan_terakhir', 'masa_lisensi', 'web', 'kabar', 'impor_form'];
   U.muat = async () => {
     await Store.buka();
     S.proyek = (await Store.semua('proyek')).map(PB.migrasi);
@@ -21,6 +21,9 @@
     if (!S.set.lini) S.set.lini = PB.salin(D.LINI_BAWAAN);
     if (!S.set.harga) S.set.harga = { items: PB.salin(D.HARGA_BAWAAN), riwayat: [] };
     D.HARGA_BAWAAN.forEach((h) => { if (!S.set.harga.items.some((x) => x.id === h.id)) S.set.harga.items.push(PB.salin(h)); });
+    S.set.harga.items.forEach((x) => { if (D.NAMA_HARGA_LAMA[x.id] && x.nama === D.NAMA_HARGA_LAMA[x.id]) x.nama = D.HARGA_BAWAAN.find((h) => h.id === x.id).nama; });
+    S.set.web = Object.assign(PB.salin(D.WEB_BAWAAN), { tema: 'klasik', warna: null }, S.set.web || {});
+    S.set.kabar = S.set.kabar || []; S.set.impor_form = S.set.impor_form || [];
     S.set.pajak = Object.assign({}, D.PAJAK_BAWAAN, S.set.pajak || {}); S.set.royalti = Object.assign({}, D.ROYALTI_BAWAAN, S.set.royalti || {});
     if (!S.set.checklist) S.set.checklist = PB.salin(D.CHECKLIST);
     S.set.kamus = S.set.kamus || []; S.set.nomor = S.set.nomor || {}; S.set.tenggat = Object.assign({}, D.TENGGAT, S.set.tenggat || {}); S.set.masa_lisensi = S.set.masa_lisensi || 5;
@@ -99,7 +102,7 @@
   };
 
   // ---------------- rute & navigasi ----------------
-  U.NAV = [['beranda', 'Beranda'], ['proyek', 'Proyek'], ['penulis', 'Penulis'], ['bisnis', 'Bisnis'], ['laporan', 'Laporan'], ['pengaturan', 'Pengaturan'], ['cadangan', 'Cadangan'], ['panduan', 'Panduan']];
+  U.NAV = [['beranda', 'Beranda'], ['proyek', 'Proyek'], ['penulis', 'Penulis'], ['bisnis', 'Bisnis'], ['laporan', 'Laporan'], ['website', 'Website'], ['promosi', 'Promosi'], ['pengaturan', 'Pengaturan'], ['cadangan', 'Cadangan'], ['panduan', 'Panduan']];
   U.ke = (hash) => { if (location.hash === hash) U.render(); else location.hash = hash; };
   const bacaRute = () => { const h = (location.hash || '#/beranda').replace(/^#\/?/, '').split('/'); S.rute = { hal: h[0] || 'beranda', id: h[1] ? decodeURIComponent(h[1]) : '', tab: h[2] || '' }; };
   U.render = async () => {

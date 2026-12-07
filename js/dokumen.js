@@ -227,5 +227,45 @@
     ] };
   };
 
+  // Rincian layanan: dikirim pribadi kepada calon penulis (tidak dipajang di website)
+  Dk.LINGKUP_RINCIAN = { akademik: 'Buku akademik (ajar, referensi, monograf)', book_chapter: 'Book chapter (per bab)', novel: 'Novel', semua: 'Semua layanan' };
+  Dk.rincianLayanan = (c, o) => {
+    o = o || {}; const { profil, set } = c; const lingkup = o.lingkup || 'semua'; const roy = set.royalti || D.ROYALTI_BAWAAN;
+    const items = (set.harga && set.harga.items || D.HARGA_BAWAAN).filter((h) => lingkup === 'semua' || (lingkup === 'book_chapter' ? h.id === 'book_chapter_bab' || h.id === 'hki' || h.id === 'ekspres' : lingkup === 'akademik' ? (h.lini === 'akademik' && h.id !== 'book_chapter_bab') || !h.lini : h.lini === 'novel' || !h.lini));
+    const novel = lingkup === 'novel';
+    const layanan = [
+      'Penilaian kelayakan naskah dan telaah isi' + (novel ? '' : ' oleh penelaah bidang'), 'Penyuntingan dan pemeriksaan bahasa', 'Tata letak sesuai standar lini penerbit', 'Desain sampul khusus',
+      novel ? 'Pengurusan ISBN ke Perpustakaan Nasional bila dipilih (untuk naskah yang memenuhi ketentuan)' : 'Pengurusan ISBN dan KDT ke Perpustakaan Nasional untuk naskah yang memenuhi ketentuan',
+      'Distribusi e-book di Google Play Buku', 'Halaman buku di website penerbit (katalog, cuplikan, dan data bibliografis)', novel ? 'Materi promosi buku' : 'Surat keterangan terbit dan materi promosi buku', 'Laporan royalti berkala'
+    ];
+    const rek = profil.rekening || {};
+    return { judul: 'Rincian Layanan Penerbitan', judul_berkas: `Rincian Layanan ${profil.merek || ''}${o.kepada ? ' - ' + o.kepada : ''}`, blok: [
+      { t: 'judul', teks: 'RINCIAN LAYANAN PENERBITAN' }, { t: 'nomor', teks: Dk.LINGKUP_RINCIAN[lingkup] || '' },
+      { t: 'tabel', tanpa_garis: true, lebar: [0.5, 0.5], baris: [[{ teks: o.kepada ? `Kepada:\n${o.kepada}` : '' }, { teks: `Tanggal: ${PB.tanggalID(c.tanggal)}\nBerlaku sampai: ${PB.tanggalID(o.berlaku || PB.tambahHari(c.tanggal, 30))}`, rata: 'kanan' }]] },
+      { t: 'p', teks: `Terima kasih atas minat Anda menerbitkan karya bersama ${profil.merek}. Berikut skema dan layanan kami. Naskah tetap melalui penilaian redaksi sebelum diterima.` },
+      { t: 'p', teks: '**Skema penerbitan**', sebelum: 4, sesudah: 2 },
+      { t: 'tabel', kepala: true, lebar: [0.24, 0.56, 0.2], baris: [['Skema', 'Keterangan', 'Royalti penulis'], ['Kurasi', 'Naskah terpilih diterbitkan tanpa biaya produksi.', { teks: roy.kurasi_persen + '%', rata: 'tengah' }], ['Kemitraan', 'Penulis berbagi biaya produksi sesuai daftar di bawah.', { teks: roy.berbayar_persen + '%', rata: 'tengah' }]] },
+      { t: 'p', teks: '__Royalti dihitung dari pendapatan bersih yang diterima penerbit dari penjualan edisi elektronik dan dibayarkan setelah dipotong pajak sesuai ketentuan.__', ukuran: 9 },
+      { t: 'p', teks: '**Layanan yang termasuk**', sebelum: 4, sesudah: 2 }, { t: 'daftar', item: layanan, ukuran: 10 },
+      { t: 'p', teks: '**Biaya skema kemitraan**', sebelum: 4, sesudah: 2 },
+      { t: 'tabel', kepala: true, lebar: [0.62, 0.16, 0.22], baris: [['Layanan', 'Satuan', 'Harga'], ...items.map((h) => [h.nama, h.satuan, { teks: PB.rupiah(h.harga), rata: 'kanan' }])] },
+      { t: 'p', teks: `Harga dapat berubah sewaktu-waktu. Biaya final tercantum di invoice setelah naskah diterima. ${rek.nomor ? `Pembayaran melalui ${rek.bank} ${rek.nomor} a.n. ${rek.atas_nama || profil.nama_pt}.` : ''}`, ukuran: 9.5 },
+      o.catatan ? { t: 'p', teks: o.catatan, ukuran: 9.5 } : { t: 'spasi' },
+      { t: 'ttd', kolom: [{ atas: ' ' }, ttdPenerbit(profil, c.tanggal, c.pakai_ttd)] }
+    ] };
+  };
+  // Bukti pembelian langsung (WhatsApp)
+  Dk.notaJual = (j, c) => {
+    const { profil } = c; const rek = profil.rekening || {};
+    return { judul: 'Bukti Pembelian', judul_berkas: `Bukti Pembelian ${j.nomor} - ${j.pembeli || ''}`, blok: [
+      { t: 'judul', teks: 'BUKTI PEMBELIAN' }, { t: 'nomor', teks: 'Nomor pesanan: ' + j.nomor },
+      { t: 'tabel', tanpa_garis: true, lebar: [0.28, 0.72], baris: [['Tanggal', ': ' + PB.tanggalID(j.tanggal)], ['Pembeli', ': ' + (j.pembeli || '-')], ['Kontak', ': ' + (j.kontak || '-')], ['Cara bayar', ': ' + (j.metode || 'transfer')]] },
+      { t: 'tabel', kepala: true, lebar: [0.52, 0.12, 0.18, 0.18], baris: [['Judul buku (e-book PDF)', 'Jumlah', 'Harga', 'Subtotal'], [j.proyek_judul || '-', String(j.qty || 1), { teks: PB.rupiah(j.harga), rata: 'kanan' }, { teks: PB.rupiah(j.jumlah), rata: 'kanan' }], ['', { teks: 'TOTAL', tebal: true }, '', { teks: PB.rupiah(j.jumlah), tebal: true, rata: 'kanan' }]] },
+      { t: 'p', teks: `__Terbilang: ${PB.terbilang(j.jumlah)}__`, ukuran: 9.5 },
+      { t: 'kotak', teks: `Berkas e-book diberikan sebagai lisensi pribadi untuk ${(j.qty || 1) > 1 ? (j.qty + ' pengguna') : 'pembeli'} dan memuat tanda nama pembeli di setiap halaman. Berkas tidak boleh disebarluaskan, diunggah ulang, atau diperjualbelikan. ${rek.nomor ? `Pembayaran ke ${rek.bank} ${rek.nomor} a.n. ${rek.atas_nama || profil.nama_pt}.` : ''}`, ukuran: 9 },
+      { t: 'ttd', kolom: [{ atas: ' ' }, Object.assign(ttdPenerbit(profil, j.tanggal, c.pakai_ttd), { jabatan: 'Penjual,' })] }
+    ] };
+  };
+
   root.PBDokumen = Dk;
 })(window);

@@ -79,20 +79,35 @@
       telaah: [], periksa: { abaikan: [], kamus: [], hasil: null, tanggal: '' },
       layout: { halaman_total: 0, halaman_inti: 0, halaman_romawi: 0, posisi_bab: {}, tanggal: '' },
       sampul: { gaya: '', teks: {}, gambar: '', prompt: '', prompt_opsi: {}, belakang: {}, riwayat_prompt: [] },
-      metadata: { sinopsis: '', kata_kunci: [], bisac: '', harga_jual: 0, tanggal_terbit: '', url_gplay: '', url_web: '', edisi: 'Edisi pertama', pernyataan_ai: '', penyunting: '', penata_letak: '', desain_sampul: '', anggota_ikapi: '' },
+      metadata: { sinopsis: '', kata_kunci: [], bisac: '', harga_jual: 0, tanggal_terbit: '', url_gplay: '', url_web: '', harga_langsung: 0, edisi: 'Edisi pertama', pernyataan_ai: '', penyunting: '', penata_letak: '', desain_sampul: '', anggota_ikapi: '' },
       isbn: { pakai: true, nomor: '', tanggal_isbn: '', kdt: '', kdt_gambar: '', diajukan: '' },
       persetujuan: { tanggal: '', catatan: '' }, checklist: {},
       hki: { pilih: false, status: 'belum', nomor: '', tanggal: '' },
       serah_simpan: { tanggal: '' },
       keu: { model: 'berbayar', royalti_persen: null, harga_khusus: {} },
       promosi: { kutipan: [], poin: [], cfc: {} },
+      web: { tampil: false, slug: '' },
+      // call for chapter (book chapter): subtema = slot dengan kuota
+      cfc: { buka: false, model: 'terbuka', tema: '', deskripsi: '', subtema: [], ketentuan: '', panjang: '4.000–7.000 kata per bab', sitasi: 'APA edisi ke-7', bahasa: 'Indonesia', jadwal: { abstrak: '', pengumuman: '', naskah: '', terbit: '' }, form_url: '', kontak: '' },
       catatan: []
     }, o || {});
     const j = D.JENIS_BUKU[p.jenis]; if (j) p.lini = j.lini;
     if (p.lini === 'novel') p.isbn.pakai = false;
     return p;
   };
-  PB.migrasi = (p) => { const b = PB.proyekBaru({}); for (const k of Object.keys(b)) if (p[k] === undefined) p[k] = b[k]; D.TAHAPAN.forEach((t) => { if (!p.tahapan[t.id]) p.tahapan[t.id] = { status: 'belum', tanggal: '', catatan: '' }; }); for (const k of Object.keys(b.metadata)) if (p.metadata[k] === undefined) p.metadata[k] = b.metadata[k]; return p; };
+  PB.migrasi = (p) => {
+    const b = PB.proyekBaru({}); for (const k of Object.keys(b)) if (p[k] === undefined) p[k] = b[k];
+    D.TAHAPAN.forEach((t) => { if (!p.tahapan[t.id]) p.tahapan[t.id] = { status: 'belum', tanggal: '', catatan: '' }; });
+    for (const k of Object.keys(b.metadata)) if (p.metadata[k] === undefined) p.metadata[k] = b.metadata[k];
+    for (const k of Object.keys(b.cfc)) if (p.cfc[k] === undefined) p.cfc[k] = b.cfc[k];
+    p.cfc.jadwal = Object.assign({}, b.cfc.jadwal, p.cfc.jadwal || {});
+    // data call for chapter versi 1.0 (di p.promosi.cfc) dipindah ke p.cfc
+    const lama = (p.promosi && p.promosi.cfc) || {};
+    if (!p.cfc._migrasi && (lama.tema || (lama.subtopik || []).length)) { if (!p.cfc.tema && lama.tema && lama.tema !== p.judul) p.cfc.tema = lama.tema; if (!p.cfc.subtema.length) p.cfc.subtema = (lama.subtopik || []).map((n) => ({ id: PB.id('st'), nama: n, kuota: 3, deskripsi: '' })); if (!p.cfc.kontak && lama.kontak) p.cfc.kontak = lama.kontak; if (!p.cfc.ketentuan && lama.tenggat) p.cfc.ketentuan = 'Batas naskah: ' + lama.tenggat; }
+    p.cfc._migrasi = true;
+    (p.bab_penulis || []).forEach((x) => { if (x.subtema_id === undefined) x.subtema_id = ''; if (x.abstrak === undefined) x.abstrak = ''; });
+    return p;
+  };
   PB.jenis = (p) => D.JENIS_BUKU[p.jenis] || { nama: p.jenis, lini: p.lini };
   PB.bookChapter = (p) => p.jenis === 'book_chapter';
   PB.setTahap = (p, id, status, catatan) => { const t = p.tahapan[id] || (p.tahapan[id] = {}); t.status = status; t.tanggal = PB.hariIni(); if (catatan != null) t.catatan = catatan; };
@@ -122,13 +137,14 @@
       const batas = PB.tambahHari(p.metadata.tanggal_terbit, T.serah_simpan_hari);
       out.push({ jenis: 'serah_simpan', teks: `Serah simpan ke Perpusnas dan perpustakaan provinsi sebelum ${PB.tanggalID(batas)}.`, batas, sisa: PB.selisihHari(PB.hariIni(), batas) });
     }
+    if (PB.cfcTerbuka(p) && p.cfc.jadwal && p.cfc.jadwal.abstrak) { const batas = p.cfc.jadwal.abstrak; out.push({ jenis: 'cfc', teks: `Batas abstrak call for chapter ${PB.tanggalID(batas)}${PB.selisihHari(PB.hariIni(), batas) < 0 ? '. Tutup call for chapter atau perpanjang jadwalnya.' : '.'}`, batas, sisa: PB.selisihHari(PB.hariIni(), batas) }); }
     return out;
   };
 
   // ---------------- penomoran dokumen ----------------
   // Format bawaan: {kode}/{nomor}/{penerbit}/{bulan_romawi}/{tahun}, contoh: INV/007/PNB/XII/2026
   PB.FORMAT_NOMOR = '{kode}/{nomor}/{singkatan}/{bulan_romawi}/{tahun}';
-  PB.KODE_DOK = { invoice: 'INV', penawaran: 'PNW', kuitansi: 'KW', perjanjian: 'PJ', isbn: 'ISBN', keterangan: 'SKT', kuasa: 'SK', royalti: 'RYL', umum: 'S' };
+  PB.KODE_DOK = { invoice: 'INV', penawaran: 'PNW', kuitansi: 'KW', perjanjian: 'PJ', isbn: 'ISBN', keterangan: 'SKT', kuasa: 'SK', royalti: 'RYL', jual: 'JL', umum: 'S' };
   PB.nomorBerikut = (setNomor, jenis, profil, tanggal) => {
     const d = PB.keTanggal(tanggal) || new Date(); const th = d.getFullYear();
     const kunci = `${jenis}_${th}`; const n = ((setNomor && setNomor[kunci]) || 0) + 1;
@@ -137,7 +153,31 @@
   };
 
   // ---------------- profil penerbit ----------------
-  PB.profilBawaan = () => ({ nama_pt: 'PT Contoh Penerbit', merek: 'Penerbit Contoh', singkatan: 'PNB', direktur: 'Nama Direktur', jabatan: 'Direktur', alamat: 'Jl. Contoh No. 1', kota: 'Samarinda', provinsi: 'Kalimantan Timur', kode_pos: '', telepon: '', email: 'redaksi@contoh.id', website: 'www.contoh.id', nib: '', npwp: '', rekening: { bank: '', nomor: '', atas_nama: '' }, logo: '', logo_putih: '', stempel: '', ttd: '', ikapi: '', format_nomor: PB.FORMAT_NOMOR, data_contoh: true });
+  PB.profilBawaan = () => ({ nama_pt: 'PT Contoh Penerbit', merek: 'Penerbit Contoh', singkatan: 'PNB', direktur: 'Nama Direktur', jabatan: 'Direktur', alamat: 'Jl. Contoh No. 1', kota: 'Samarinda', provinsi: 'Kalimantan Timur', kode_pos: '', telepon: '', wa: '', email: 'redaksi@contoh.id', email_naskah: '', website: 'www.contoh.id', instagram: '', nib: '', sertifikat_pt: '', npwp: '', rekening: { bank: '', nomor: '', atas_nama: '' }, logo: '', logo_putih: '', stempel: '', ttd: '', ikapi: '', dewan_redaksi: '', form_naskah: '', format_nomor: PB.FORMAT_NOMOR, data_contoh: true });
+
+  // ---------------- tautan & website ----------------
+  // Nomor WA "0812-..." atau "+62 812..." → 62812...
+  PB.nomorWa = (n) => { let d = String(n || '').replace(/\D/g, ''); if (d.startsWith('0')) d = '62' + d.slice(1); else if (d.startsWith('8')) d = '62' + d; return d; };
+  PB.waLink = (n, teks) => { const d = PB.nomorWa(n); return d ? `https://wa.me/${d}${teks ? '?text=' + encodeURIComponent(teks) : ''}` : ''; };
+  PB.slug = (t) => String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 70) || 'buku';
+  PB.slugBuku = (p) => (p.web && p.web.slug) || PB.slug(p.judul);
+  PB.domain = (profil) => String((profil && profil.website) || '').trim().replace(/^https?:\/\//, '').replace(/\/+$/, '');
+  PB.urlDasar = (profil) => { const d = PB.domain(profil); return d ? `https://${d}/` : ''; };
+  PB.urlBuku = (p, profil) => (p.metadata && p.metadata.url_web) || (PB.urlDasar(profil) ? `${PB.urlDasar(profil)}buku/${PB.slugBuku(p)}/` : '');
+  PB.urlCfc = (p, profil) => (PB.urlDasar(profil) ? `${PB.urlDasar(profil)}call-for-chapter/${PB.slugBuku(p)}/` : '');
+  // Status tampil di website: terbit (tanggal terbit sudah lewat) atau segera terbit
+  PB.sudahTerbit = (p) => !!(p.metadata && p.metadata.tanggal_terbit && p.metadata.tanggal_terbit <= PB.hariIni());
+  PB.diWebsite = (p) => !!(p.web && p.web.tampil) && !['ditolak', 'arsip'].includes(p.status);
+  PB.hargaLangsung = (p) => Number(p.metadata.harga_langsung) || Number(p.metadata.harga_jual) || 0;
+
+  // ---------------- call for chapter ----------------
+  PB.cfcSlot = (p) => {
+    const aktif = (p.bab_penulis || []).filter((b) => b.status !== 'ditolak');
+    const sub = ((p.cfc && p.cfc.subtema) || []).map((s) => { const terisi = aktif.filter((b) => b.subtema_id === s.id).length; const kuota = Math.max(0, Number(s.kuota) || 0); return Object.assign({}, s, { kuota, terisi, sisa: Math.max(0, kuota - terisi) }); });
+    const kuota = sub.reduce((a, s) => a + s.kuota, 0); const terisi = sub.reduce((a, s) => a + Math.min(s.terisi, s.kuota), 0);
+    return { subtema: sub, kuota, terisi, sisa: Math.max(0, kuota - terisi), tanpa_subtema: aktif.filter((b) => !b.subtema_id || !sub.some((s) => s.id === b.subtema_id)).length };
+  };
+  PB.cfcTerbuka = (p) => PB.bookChapter(p) && !!(p.cfc && p.cfc.buka) && !['ditolak', 'arsip'].includes(p.status);
 
   root.PB = PB;
 })(typeof window !== 'undefined' ? window : globalThis);
