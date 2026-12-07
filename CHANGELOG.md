@@ -1,5 +1,15 @@
 # Changelog — Publisher Studio MRK
 
+## v1.2.0 (2026-12-07)
+- **Template naskah v2**: bab (15 untuk akademik, 20 untuk novel), subbab A/B/C, sub-subbab 1/2/3, dan keterangan tabel/gambar bernomor otomatis lewat Style Word; daftar isi, daftar tabel, daftar gambar sebagai field (F9); header judul buku & judul bab, footer nomor halaman; ukuran halaman = ukuran buku. Pembaca naskah mengenali nomor otomatis Word dan mengabaikan daftar buatan Word.
+- **Daftar isi PDF**: titik penuntun, indentasi gantung untuk "Bab n" dan "A.", nomor halaman sejajar baris terakhir, entri tidak terbelah halaman. Daftar tabel/gambar dengan format yang sama.
+- **Judul subbab dan keterangan tabel tidak tertinggal di dasar halaman**; gambar tidak terpisah dari keterangannya; laporan penyesuaian di tab Layout.
+- **Daftar pustaka rata kanan-kiri** (entri dengan URL panjang tetap rata kiri).
+- **Sampul**: nama penulis tidak terpotong di tengah (satu nama per baris bila ada gelar atau ≥3 nama); label lini "Akademika" dihapus.
+- **Saran dari naskah (tanpa AI)** untuk sinopsis, konsep artwork + palet, kutipan dan poin promosi; **prompt Gemini** berisi konteks naskah untuk ketiganya.
+- **Dokumen lebih ringkas**: penilaian, telaah, ringkasan pemeriksaan, dan persetujuan akhir digabung menjadi Lembar Kendali Editorial; surat ISBN hanya bila memakai ISBN; dokumen HKI hanya bila HKI dipilih.
+- **Website**: tautan template naskah dari Google Drive (unduh langsung); kalimat tentang Google Play diperbaiki.
+
 ## v1.1.0 (2026-12-07)
 - **Website statis** (menu Website): beranda, katalog dengan filter, halaman buku (warna mengikuti sampul, tag Google Scholar, Open Graph, cara mengutip APA, cuplikan PDF), Untuk Penulis (dua pintu: pembaca dan penulis), call for chapter, tentang, kebijakan editorial, kabar, kontak, sitemap, CNAME. Pratinjau di dashboard, ekspor ZIP untuk GitHub Pages. Hanya konten publik yang ikut; harga jasa tidak dipajang.
 - Label **Segera terbit**; buku otomatis ditandai tampil di website saat paket ISBN diunduh.

@@ -75,6 +75,9 @@ with sync_playwright() as pw:
     info = subprocess.run(['pdfinfo', pdf], capture_output=True, text=True).stdout; print(info.split('Pages:')[1].split('\n')[0].strip(), 'halaman (pdfinfo)')
     cek('pdfinfo cocok', int(info.split('Pages:')[1].split('\n')[0]) == L['halaman_total'])
     subprocess.run(['pdftoppm', '-r', '45', '-png', '-f', '1', '-l', '12', pdf, os.path.join(OUT, 'hal')])
+    tdi = subprocess.run(['pdftotext', '-f', '1', '-l', '8', '-layout', pdf, '-'], capture_output=True, text=True).stdout
+    cek('daftar isi bertitik penuntun', '. . . . . . .' in tdi.split('Daftar Isi')[-1][:3000] if 'Daftar Isi' in tdi else False)
+    cek('laporan penyesuaian halaman tersedia', isinstance(L.get('penyesuaian'), list), str(L.get('penyesuaian')))
     epub = unduh(page, lambda: page.click('button[data-aksi="epub"]'), 'buku.epub')
     z = zipfile.ZipFile(epub); cek('epub valid', z.read('mimetype') == b'application/epub+zip' and 'OEBPS/content.opf' in z.namelist())
     dummy = unduh(page, lambda: page.click('button[data-aksi="pdf"][data-mode="dummy"]'), 'dummy.pdf'); cek('dummy pdf', os.path.getsize(dummy) > 10000)
@@ -104,11 +107,39 @@ with sync_playwright() as pw:
     cek('meta scholar', 'citation_isbn' in zw.read('meta-google-scholar.html').decode())
     # ---- dokumen ----
     page.goto(f'{B}#/proyek/{pid}/dokumen'); page.wait_for_selector('button[data-aksi="dok"]')
-    for i, (jenis, fmt) in enumerate([('perjanjian', 'pdf'), ('perjanjian', 'docx'), ('keaslian', 'pdf'), ('keteranganTerbit', 'pdf'), ('penilaian', 'pdf'), ('proofreading', 'pdf'), ('suratIsbn', 'docx'), ('kuasaHki', 'pdf'), ('pernyataanHki', 'pdf'), ('telaah', 'docx')]):
+    cek('HKI tidak tampil bila tidak dipilih', page.locator('button[data-aksi="dok"][data-jenis="kuasaHki"]').count() == 0 and page.locator('button[data-aksi="dok"][data-jenis="penilaian"]').count() == 0)
+    for i, (jenis, fmt) in enumerate([('perjanjian', 'pdf'), ('perjanjian', 'docx'), ('keaslian', 'pdf'), ('keteranganTerbit', 'pdf'), ('kendali', 'pdf'), ('kendali', 'docx'), ('suratIsbn', 'docx')]):
         f = unduh(page, lambda: page.click(f'button[data-aksi="dok"][data-jenis="{jenis}"][data-format="{fmt}"] >> nth=0'), f'dok-{i}-{jenis}.{fmt}')
         cek(f'dokumen {jenis}.{fmt}', os.path.getsize(f) > 2000, str(os.path.getsize(f)))
+    cek('lembar kendali editorial', 'LEMBAR KENDALI EDITORIAL' in subprocess.run(['pdftotext', os.path.join(OUT, 'dok-4-kendali.pdf'), '-'], capture_output=True, text=True).stdout)
+    subprocess.run(['pdftoppm', '-r', '50', '-png', os.path.join(OUT, 'dok-4-kendali.pdf'), os.path.join(OUT, 'dok-kendali')])
+    page.evaluate("PBS.pk.hki.pilih=true; PBU.simpanProyek(PBS.pk,true).then(()=>PBU.renderTetap())"); page.wait_for_selector('button[data-aksi="dok"][data-jenis="kuasaHki"]')
+    for i, (jenis, fmt) in enumerate([('kuasaHki', 'pdf'), ('pernyataanHki', 'pdf')]):
+        f = unduh(page, lambda: page.click(f'button[data-aksi="dok"][data-jenis="{jenis}"][data-format="{fmt}"] >> nth=0'), f'dokh-{i}-{jenis}.{fmt}'); cek(f'dokumen {jenis}', os.path.getsize(f) > 2000)
+    # ---- template naskah v2: dibaca ulang oleh dashboard ----
+    tv = page.evaluate('''async () => { const out = {}; for (const j of ['akademik','book_chapter','novel']) { const b = await PBDocx.buatTemplate(j, { lini: PBU.lini(PBDocx.TEMPLATE[j].lini) }); const m = await PBDocx.baca(b);
+      if (j === 'book_chapter') { const s = PBDocx.susunBab(m); out[j] = { judul: s.judul, penulis: s.penulis.length, h2: s.blok.filter(x => x.t === 'h2').map(x => PBDocx.teks(x.runs)), cap: s.blok.filter(x => x.t === 'caption').map(x => PBDocx.teks(x.runs)) }; }
+      else { const s = PBDocx.susun(m); out[j] = { bab: s.bab.length, judul_bab: s.bab[0].judul, depan: s.depan.map(d => d.judul), belakang: s.belakang.map(d => d.judul), h2: s.bab[0].blok.filter(x => x.t === 'h2').map(x => PBDocx.teks(x.runs)), h3: s.bab[0].blok.filter(x => x.t === 'h3').map(x => PBDocx.teks(x.runs)), cap: s.bab[0].blok.filter(x => x.t === 'caption').map(x => PBDocx.teks(x.runs)), galat: m.temuan.filter(t => t.tingkat === 'galat').length }; } } return out; }''')
+    print(json.dumps(tv, ensure_ascii=False))
+    a = tv['akademik']; cek('template akademik 15 bab terbaca', a['bab'] == 15 and a['judul_bab'] == 'Judul Bab Pertama' and a['depan'] == ['Kata Pengantar'] and a['belakang'] == ['Daftar Pustaka', 'Lampiran', 'Tentang Penulis'] and a['galat'] == 0)
+    cek('nomor subbab otomatis terbaca', a['h2'] == ['A. Subbab Pertama', 'B. Subbab Kedua'] and a['h3'] == ['1. Sub-subbab'])
+    cek('keterangan bernomor field terbaca', a['cap'] == ['Tabel 1.1 Contoh Keterangan Tabel', 'Gambar 1.1 Contoh Keterangan Gambar'])
+    cek('template book chapter', tv['book_chapter']['judul'] == 'Judul Bab' and tv['book_chapter']['penulis'] == 2 and tv['book_chapter']['h2'][0] == 'A. Pendahuluan' and tv['book_chapter']['cap'][0] == 'Tabel 1 Contoh Keterangan Tabel')
+    cek('template novel 20 bab', tv['novel']['bab'] == 20)
+    # ---- saran otomatis ----
+    sr = page.evaluate("(() => { const K = PBSaran.konteks(PBS.pk, PBS.set, PBU.kamus()); return { sin: PBSaran.sinopsis(K), art: PBSaran.artwork(K, PBU.lini('akademik')).map(x => x.motif), kut: PBSaran.kutipan(K), poin: PBSaran.poin(K), kk: K.kata_kunci, pr: PBSaran.prompt('promosi', K) }; })()")
+    print(json.dumps({k: sr[k] for k in ['sin', 'art', 'kut', 'poin', 'kk']}, ensure_ascii=False, indent=1)[:3000])
+    cek('saran sinopsis/artwork/promosi', len(sr['sin']) > 120 and len(sr['art']) == 3 and len(sr['poin']) >= 2 and 'Daftar bab' in sr['pr'])
+    page.goto(f'{B}#/proyek/{pid}/sampul'); page.click('button[data-aksi="saran-artwork"]'); page.wait_for_selector('button[data-aksi="saran-artwork-pakai"]'); page.screenshot(path=os.path.join(OUT, '08a-saran-artwork.png'))
+    page.click('button[data-aksi="saran-artwork-pakai"] >> nth=0'); page.wait_for_timeout(500); cek('konsep artwork dipasang', bool(page.evaluate('PBS.pk.sampul.prompt_opsi.motif_kustom')) and len(page.evaluate('PBS.pk.sampul.palet')) == 4)
+    page.click('button[data-aksi="saran-gemini"][data-jenis="artwork"] >> nth=0'); page.wait_for_selector('#modal pre'); cek('prompt gemini artwork', 'hex' in page.inner_text('#modal pre')); page.click('button[data-aksi="tutup-modal"]')
     subprocess.run(['pdftoppm', '-r', '50', '-png', '-f', '1', '-l', '1', os.path.join(OUT, 'dok-0-perjanjian.pdf'), os.path.join(OUT, 'dok-perjanjian')])
     subprocess.run(['pdftoppm', '-r', '50', '-png', '-f', '1', '-l', '1', os.path.join(OUT, 'dok-3-keteranganTerbit.pdf'), os.path.join(OUT, 'dok-sk')])
+    # sampul: nama penulis tidak terpotong (3 penulis + gelar)
+    page.goto(f'{B}#/proyek/{pid}/sampul'); page.wait_for_selector('[data-ikat="pp:sampul.teks.byline"]')
+    page.fill('[data-ikat="pp:sampul.teks.byline"]', 'Muhammad Ramadhani Kesuma; Chandika Mahendra Widaryo'); page.dispatch_event('[data-ikat="pp:sampul.teks.byline"]', 'change'); page.wait_for_timeout(1500)
+    page.screenshot(path=os.path.join(OUT, '08b-sampul-nama.png'), full_page=True)
+    page.fill('[data-ikat="pp:sampul.teks.byline"]', ''); page.dispatch_event('[data-ikat="pp:sampul.teks.byline"]', 'change'); page.wait_for_timeout(800)
     # ---- promosi buku (3 ukuran) ----
     page.goto(f'{B}#/proyek/{pid}/promosi'); page.wait_for_selector('button[data-aksi="promo-buat"]')
     page.fill('[data-ikat="pp:promosi.poin"]', 'Dosen dan mahasiswa manajemen\nPelaku UMKM yang ingin ekspor\nPeneliti kawasan Kalimantan Timur'); page.dispatch_event('[data-ikat="pp:promosi.poin"]', 'change')
@@ -247,6 +278,7 @@ with sync_playwright() as pw:
     page.screenshot(path=os.path.join(OUT, '10-promosi.png'), full_page=True)
     # ---- website ----
     page.goto(f'{B}#/website/kabar'); page.fill('form[data-kirim="kabar-simpan"] input[name=judul]', 'Pelatihan menulis buku ajar'); page.fill('form[data-kirim="kabar-simpan"] input[name=isi]', 'Pelatihan daring untuk dosen, terbuka gratis.'); page.click('form[data-kirim="kabar-simpan"] button[type=submit]'); page.wait_for_timeout(300)
+    page.evaluate("PBS.set.web.template_drive.akademik='https://drive.google.com/file/d/1AbCdEfGhIjKlMnOpQrStUvWxYz012345/view?usp=sharing'; PBU.simpanSet('web')")
     page.goto(f'{B}#/website/ekspor'); page.wait_for_selector('button[data-aksi="web-zip"]'); page.screenshot(path=os.path.join(OUT, '11-website.png'), full_page=True)
     page.click('button[data-aksi="web-pratinjau"]'); tunggu_tenang(page); page.wait_for_selector('#web-iframe'); page.wait_for_timeout(1500)
     fr = page.frame_locator('#web-iframe'); cek('pratinjau beranda', fr.locator('h1').first.inner_text().strip() != '')
@@ -263,10 +295,12 @@ with sync_playwright() as pw:
     up = open(os.path.join(situs, 'untuk-penulis', 'index.html')).read()
     cek('untuk penulis tanpa harga & tanpa ISBN', 'Rp' not in up and 'ISBN' not in up and 'call-for-chapter/ekonomi-kawasan-kalimantan-timur/' in up)
     cek('template naskah ikut', any(x.startswith('assets/template/') and x.endswith('.docx') for x in semua))
+    cek('template akademik dari Google Drive', 'drive.google.com/uc?export=download&amp;id=1AbCdEfGhIjKlMnOpQrStUvWxYz012345' in up and not any('akademik' in x for x in semua if x.startswith('assets/template/')))
     cf = open(os.path.join(situs, 'call-for-chapter', 'ekonomi-kawasan-kalimantan-timur', 'index.html')).read(); cek('halaman CfC', 'Keuangan dan investasi' in cf and 'forms.gle/contohCfc' in cf and 'Rp' not in cf)
     cek('CNAME & sitemap', open(os.path.join(situs, 'CNAME')).read().strip() == 'rakitaksara.com' and 'https://rakitaksara.com/buku/' in open(os.path.join(situs, 'sitemap.xml')).read())
     teks_situs = ''.join(open(os.path.join(situs, x), errors='ignore').read() for x in semua if x.endswith('.html'))
     cek('data pribadi penulis tidak bocor', 'rina@unmul.ac.id' not in teks_situs and '081211112222' not in teks_situs and '7123456789' not in teks_situs)
+    cek('kalimat Google Play rancu tidak ada', 'dapat ditemukan melalui mesin pencari' not in teks_situs and 'Buku digital tersedia di Google Play Buku' not in teks_situs)
     cek('kabar manual tampil', 'Pelatihan menulis buku ajar' in open(os.path.join(situs, 'kabar', 'index.html')).read())
     # lihat situs hasil ekspor seperti di GitHub Pages
     srv2 = http.server.ThreadingHTTPServer(('127.0.0.1', 8766), functools.partial(http.server.SimpleHTTPRequestHandler, directory=situs)); srv2.RequestHandlerClass.log_message = lambda *a: None

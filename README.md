@@ -1,4 +1,4 @@
-# Publisher Studio MRK (v1.1.0)
+# Publisher Studio MRK (v1.2.0)
 
 Dashboard penerbit buku digital untuk GitHub Pages, **tanpa AI**. Satu tempat untuk seluruh alur satu buku: naskah .docx → cek template → penilaian & telaah → pemeriksaan bahasa → layout PDF/EPUB → sampul & promosi → berkas ISBN → terbit (Google Play, website, Google Scholar) → pascaterbit (serah simpan, HKI, surat keterangan), ditambah modul bisnis dan laporan keuangan.
 

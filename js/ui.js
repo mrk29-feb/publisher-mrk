@@ -23,6 +23,8 @@
     D.HARGA_BAWAAN.forEach((h) => { if (!S.set.harga.items.some((x) => x.id === h.id)) S.set.harga.items.push(PB.salin(h)); });
     S.set.harga.items.forEach((x) => { if (D.NAMA_HARGA_LAMA[x.id] && x.nama === D.NAMA_HARGA_LAMA[x.id]) x.nama = D.HARGA_BAWAAN.find((h) => h.id === x.id).nama; });
     S.set.web = Object.assign(PB.salin(D.WEB_BAWAAN), { tema: 'klasik', warna: null }, S.set.web || {});
+    if (S.set.web.tentang === D.TENTANG_LAMA) S.set.web.tentang = D.WEB_BAWAAN.tentang;
+    S.set.web.template_drive = Object.assign({ akademik: '', book_chapter: '', novel: '' }, S.set.web.template_drive || {});
     S.set.kabar = S.set.kabar || []; S.set.impor_form = S.set.impor_form || [];
     S.set.pajak = Object.assign({}, D.PAJAK_BAWAAN, S.set.pajak || {}); S.set.royalti = Object.assign({}, D.ROYALTI_BAWAAN, S.set.royalti || {});
     if (!S.set.checklist) S.set.checklist = PB.salin(D.CHECKLIST);

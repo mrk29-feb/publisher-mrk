@@ -124,6 +124,8 @@
     }
     return { editor: (p.penulis || []).filter((x) => x.peran === 'editor').map((x) => ambil(x.penulis_id)).filter(Boolean), penulis: (p.penulis || []).filter((x) => x.peran !== 'editor').map((x) => ambil(x.penulis_id)).filter(Boolean) };
   };
+  // Nama untuk sampul sebagai daftar (agar tidak terpotong di tengah nama)
+  PB.namaSampul = (p, kamus) => { const r = PB.penulisProyek(p, kamus); return PB.bookChapter(p) ? { awalan: r.editor.length ? 'Editor' : '', nama: r.editor.map(PB.namaLengkap) } : { awalan: '', nama: r.penulis.map(PB.namaLengkap) }; };
   PB.bylineSampul = (p, kamus) => { const r = PB.penulisProyek(p, kamus); if (PB.bookChapter(p)) return r.editor.length ? 'Editor: ' + r.editor.map(PB.namaLengkap).join(', ') : ''; return r.penulis.map(PB.namaLengkap).join(', '); };
 
   // ---------------- tenggat & pengingat ----------------

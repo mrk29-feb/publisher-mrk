@@ -10,7 +10,8 @@
 
   // ---------------- peta Style Word → peran ----------------
   const PETA_GAYA = [
-    [/^(petunjuk|instruction)/, 'abaikan'],
+    [/^(petunjuk|instruction|judul daftar)/, 'abaikan'],
+    [/^(judul bagian)$/, 'h1'],
     [/^(title|judul buku|judul)$/, 'judul'], [/^(subtitle|subjudul|anak judul)$/, 'subjudul'],
     [/^(heading ?1|judul ?1|judul bab|bab)$/, 'h1'], [/^(heading ?2|judul ?2|subbab)$/, 'h2'], [/^(heading ?3|judul ?3|sub-?subbab)$/, 'h3'], [/^(heading ?[4-9]|judul ?[4-9])$/, 'h4'],
     [/^(caption|keterangan|keterangan gambar|keterangan tabel|judul tabel|judul gambar)$/, 'caption'],
@@ -44,7 +45,7 @@
 
     // Style
     const gaya = {}; const stXml = await ambil('word/styles.xml');
-    if (stXml) anak(parseXml(stXml).documentElement, 'style').forEach((s) => { const id = atr(s, 'styleId'); gaya[id] = { nama: atr(satu(s, 'name'), 'val') || id, dasar: atr(satu(s, 'basedOn'), 'val'), outline: atr(satu(satu(s, 'pPr'), 'outlineLvl'), 'val'), tipe: atr(s, 'type') }; });
+    if (stXml) anak(parseXml(stXml).documentElement, 'style').forEach((s) => { const id = atr(s, 'styleId'); const np = satu(satu(s, 'pPr'), 'numPr'); gaya[id] = { nama: atr(satu(s, 'name'), 'val') || id, dasar: atr(satu(s, 'basedOn'), 'val'), outline: atr(satu(satu(s, 'pPr'), 'outlineLvl'), 'val'), tipe: atr(s, 'type'), num: np ? { numId: atr(satu(np, 'numId'), 'val'), ilvl: atr(satu(np, 'ilvl'), 'val') } : null }; });
     const perenGaya = (id) => { let x = id; for (let i = 0; i < 6 && x; i++) { const g = gaya[x]; const j = X.jenisGaya(g ? g.nama : x, x); if (j) return j; if (g && g.outline != null && g.outline !== '' && +g.outline <= 3) return ['h1', 'h2', 'h3', 'h4'][+g.outline]; x = g && g.dasar; } return null; };
 
     // Relasi (gambar, tautan)
@@ -52,12 +53,24 @@
     if (relXml) Array.from(parseXml(relXml).documentElement.children).forEach((r) => { rel[r.getAttribute('Id')] = { target: r.getAttribute('Target'), mode: r.getAttribute('TargetMode') }; });
 
     // Penomoran daftar
-    const nomorFmt = {}; const numXml = await ambil('word/numbering.xml');
+    const nomorFmt = {}; const numDef = {}; const numXml = await ambil('word/numbering.xml');
     if (numXml) {
-      const nd = parseXml(numXml).documentElement; const abs = {};
-      anak(nd, 'abstractNum').forEach((a) => { const lv = {}; anak(a, 'lvl').forEach((l) => { lv[atr(l, 'ilvl')] = atr(satu(l, 'numFmt'), 'val'); }); abs[atr(a, 'abstractNumId')] = lv; });
-      anak(nd, 'num').forEach((n) => { nomorFmt[atr(n, 'numId')] = abs[atr(satu(n, 'abstractNumId'), 'val')] || {}; });
+      const nd = parseXml(numXml).documentElement; const abs = {}; const absLv = {};
+      anak(nd, 'abstractNum').forEach((a) => { const lv = {}; const det = {}; anak(a, 'lvl').forEach((l) => { const i = atr(l, 'ilvl'); lv[i] = atr(satu(l, 'numFmt'), 'val'); det[i] = { fmt: lv[i], teks: atr(satu(l, 'lvlText'), 'val') || '', mulai: +(atr(satu(l, 'start'), 'val') || 1), gaya: atr(satu(l, 'pStyle'), 'val') }; }); abs[atr(a, 'abstractNumId')] = lv; absLv[atr(a, 'abstractNumId')] = det; });
+      anak(nd, 'num').forEach((n) => { const aid = atr(satu(n, 'abstractNumId'), 'val'); nomorFmt[atr(n, 'numId')] = abs[aid] || {}; numDef[atr(n, 'numId')] = { aid, lv: absLv[aid] || {} }; });
     }
+    // Penomoran otomatis judul (Heading bernomor dari Style): hitung labelnya, mis. "A." atau "1.2"
+    const hitungNomor = {}; const fmtAngka = (n, f) => { if (f === 'upperLetter') return String.fromCharCode(64 + ((n - 1) % 26) + 1); if (f === 'lowerLetter') return String.fromCharCode(96 + ((n - 1) % 26) + 1); if (f === 'upperRoman') return (root.PB ? root.PB.romawi(n) : String(n)).toUpperCase(); if (f === 'lowerRoman') return (root.PB ? root.PB.romawi(n) : String(n)).toLowerCase(); if (f === 'none' || f === 'bullet') return ''; return String(n); };
+    const labelNomor = (pPr, sid) => {
+      let np = satu(pPr, 'numPr'); let numId = np ? atr(satu(np, 'numId'), 'val') : null; let ilvl = np ? atr(satu(np, 'ilvl'), 'val') : null;
+      if (!numId) { let x = sid; for (let i = 0; i < 6 && x && gaya[x]; i++) { if (gaya[x].num) { numId = gaya[x].num.numId; ilvl = ilvl != null ? ilvl : gaya[x].num.ilvl; break; } x = gaya[x].dasar; } }
+      if (!numId || numId === '0' || !numDef[numId]) return '';
+      const d = numDef[numId]; if (ilvl == null) { const k = Object.keys(d.lv).find((k2) => d.lv[k2].gaya === sid); ilvl = k != null ? k : '0'; }
+      const lvl = +ilvl; const c = hitungNomor[d.aid] || (hitungNomor[d.aid] = []);
+      c[lvl] = (c[lvl] != null ? c[lvl] : (d.lv[lvl] ? d.lv[lvl].mulai : 1) - 1) + 1; for (let k = lvl + 1; k < 9; k++) c[k] = undefined;
+      const def = d.lv[lvl]; if (!def || def.fmt === 'bullet') return '';
+      return def.teks.replace(/%(\d)/g, (m, k) => { const i = +k - 1; const v = c[i] != null ? c[i] : (d.lv[i] ? d.lv[i].mulai : 1); return fmtAngka(v, d.lv[i] ? d.lv[i].fmt : 'decimal'); }).trim();
+    };
 
     // Catatan kaki
     const catatan = {}; const fnXml = await ambil('word/footnotes.xml');
@@ -113,6 +126,7 @@
     const bacaParagraf = async (p, tujuan, dalamTabel) => {
       const pPr = satu(p, 'pPr'); const sid = atr(satu(pPr, 'pStyle'), 'val') || 'Normal';
       let peran = perenGaya(sid) || 'p'; const numPr = satu(pPr, 'numPr');
+      const label = !dalamTabel && ['h1', 'h2', 'h3', 'h4'].includes(peran) ? labelNomor(pPr, sid) : '';
       const ctx = { gambar: [], rumus: [] }; const runs = [];
       await bacaIsi(p, runs, ctx);
       // rapikan runs: gabung yang formatnya sama
@@ -128,6 +142,8 @@
       if (teks) {
         stat.kata += root.PB ? root.PB.jumlahKata(teks) : teks.split(/\s+/).length;
         const b = { t: peran, runs: rapi };
+        // nomor otomatis Word: subbab mendapat labelnya ("A. ..."), judul bab menyimpan label saja (bab dinomori ulang saat layout)
+        if (label && peran !== 'h1' && !teks.startsWith(label)) b.runs = [{ x: label + ' ' }].concat(rapi); else if (label && peran === 'h1') b.label_nomor = label;
         if (peran === 'li') { const ilvl = atr(satu(numPr, 'ilvl'), 'val') || '0'; const nid = atr(satu(numPr, 'numId'), 'val'); const fmt = (nomorFmt[nid] || {})[ilvl]; b.level = +ilvl; b.ordered = !!fmt && fmt !== 'bullet' && fmt !== 'none'; }
         if (peran === 'p' && /^(\*\s*){3}$|^#$|^~{3}$/.test(teks)) b.t = 'pemisah';
         if (peran === 'p' && teks.length < 140 && rapi.filter((r) => r.x.trim()).every((r) => r.b) && !/[.:;,]$/.test(teks)) { b.kandidat_judul = true; tambahTemuan('judul_manual', 'peringatan', 'Ada baris tebal yang tampak seperti judul tetapi tidak memakai Style judul (Heading). Baris ini dibaca sebagai paragraf biasa.', teks.slice(0, 70)); }
@@ -317,56 +333,137 @@ ${st('Petunjuk', 'Petunjuk', { custom: 1, ppr: '<w:shd w:val="clear" w:color="au
     return zip.generateAsync({ type: 'blob', mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', compression: 'DEFLATE' });
   };
 
-  // ---------------- TEMPLATE NASKAH ----------------
-  const P = (teks) => ({ t: 'petunjuk', teks });
-  X.TEMPLATE = {
-    akademik: { nama: 'Template buku akademik (buku ajar, referensi, monograf)', berkas: 'Template Naskah Buku Akademik.docx', blok: [
-      P('PETUNJUK (paragraf kuning seperti ini otomatis diabaikan, tidak perlu dihapus): Isi template ini dengan naskah Anda. Yang paling penting adalah STYLE paragraf, bukan tampilan. Klik paragraf, lalu pilih Style di tab Home. Jangan menebalkan atau membesarkan huruf secara manual untuk membuat judul.'),
-      P('Style yang dipakai: Title = judul buku; Subtitle = anak judul; Heading 1 = judul bab dan bagian seperti Kata Pengantar dan Daftar Pustaka; Heading 2 = subbab; Heading 3 = sub-subbab; Caption = keterangan tabel dan gambar; Quote = kutipan panjang; Bibliography = setiap entri daftar pustaka.'),
-      P('Tidak perlu membuat daftar isi, nomor halaman, header, footer, atau halaman sampul. Semua dibuat otomatis oleh penerbit. Tulis judul bab tanpa kata "BAB I"; penomoran bab dibuat otomatis.'),
-      P('Gambar: sisipkan sebagai PNG atau JPG (bukan grafik Excel atau text box). Rumus: sebaiknya sisipkan sebagai gambar. Keterangan tabel ditaruh DI ATAS tabel, keterangan gambar DI BAWAH gambar, dengan nomor bab dan urutan: Tabel 1.1, Gambar 1.1.'),
-      { t: 'judul', teks: 'Judul Buku' }, { t: 'subjudul', teks: 'Anak Judul Buku (bila ada)' },
-      { t: 'h1', teks: 'Kata Pengantar' }, { t: 'p', teks: 'Tuliskan kata pengantar di sini.' },
-      { t: 'h1', teks: 'Pendahuluan' }, { t: 'h2', teks: 'Latar Belakang' },
-      { t: 'p', teks: 'Paragraf isi ditulis dengan Style Normal. Kutipan sumber ditulis dengan format penulis dan tahun, misalnya (Kotler & Keller, 2016) atau Porter (1985).' },
-      { t: 'h3', teks: 'Contoh Sub-subbab' }, { t: 'p', teks: 'Paragraf berikutnya.' },
-      { t: 'caption', teks: 'Tabel 1.1 Contoh Keterangan Tabel' },
-      { t: 'tabel', kepala: true, baris: [['Kolom 1', 'Kolom 2', 'Kolom 3'], ['Isi', 'Isi', 'Isi'], ['Isi', 'Isi', 'Isi']] },
-      { t: 'p', teks: '[Sisipkan gambar PNG/JPG di sini]', rata: 'tengah' }, { t: 'caption', teks: 'Gambar 1.1 Contoh Keterangan Gambar' },
-      { t: 'kutipan', teks: 'Kutipan langsung yang panjang (lebih dari empat baris) ditulis dengan Style Quote.' },
-      { t: 'h1', teks: 'Judul Bab Kedua' }, { t: 'h2', teks: 'Subbab' }, { t: 'p', teks: 'Isi bab kedua.' },
-      { t: 'h1', teks: 'Daftar Pustaka' },
-      { t: 'pustaka', teks: 'Kotler, P., & Keller, K. L. (2016). Marketing management (15th ed.). Pearson.' },
-      { t: 'pustaka', teks: 'Porter, M. E. (1985). Competitive advantage. Free Press.' },
-      { t: 'h1', teks: 'Tentang Penulis' }, { t: 'p', teks: 'Biodata singkat penulis (boleh dikosongkan; penerbit dapat memakai biodata dari data penulis).' }
-    ] },
-    book_chapter: { nama: 'Template satu bab book chapter', berkas: 'Template Bab Book Chapter.docx', blok: [
-      P('PETUNJUK (paragraf kuning otomatis diabaikan): satu berkas berisi SATU bab. Pakai Style: Heading 1 = judul bab; Penulis Bab = nama penulis (satu paragraf per penulis); Afiliasi = institusi dan email; Abstrak; Kata Kunci; Heading 2 = subbab; Caption = keterangan tabel/gambar; Bibliography = daftar pustaka bab ini.'),
-      P('Tulis judul bab tanpa kata "BAB". Nomor bab ditentukan editor saat buku disusun.'),
-      { t: 'h1', teks: 'Judul Bab' },
-      { t: 'penulis_bab', teks: 'Nama Penulis Pertama, S.E., M.M.' }, { t: 'penulis_bab', teks: 'Nama Penulis Kedua, S.E., M.Si.' },
-      { t: 'afiliasi', teks: 'Program Studi ..., Universitas ...; email@contoh.ac.id' },
-      { t: 'abstrak', teks: 'Abstrak 150 sampai 250 kata.' }, { t: 'katakunci', teks: 'Kata kunci: kata satu, kata dua, kata tiga' },
-      { t: 'h2', teks: 'Pendahuluan' }, { t: 'p', teks: 'Isi bab dengan Style Normal. Kutipan sumber memakai penulis dan tahun, misalnya (Barney, 1991).' },
-      { t: 'h2', teks: 'Pembahasan' }, { t: 'p', teks: 'Isi pembahasan.' },
-      { t: 'caption', teks: 'Tabel 1 Contoh Keterangan Tabel' }, { t: 'tabel', kepala: true, baris: [['Kolom 1', 'Kolom 2'], ['Isi', 'Isi']] },
-      { t: 'h2', teks: 'Penutup' }, { t: 'p', teks: 'Simpulan.' },
-      { t: 'h2', teks: 'Daftar Pustaka' }, { t: 'pustaka', teks: 'Barney, J. (1991). Firm resources and sustained competitive advantage. Journal of Management, 17(1), 99-120.' }
-    ] },
-    novel: { nama: 'Template naskah novel', berkas: 'Template Naskah Novel.docx', blok: [
-      P('PETUNJUK (paragraf kuning otomatis diabaikan): Title = judul novel; Heading 1 = judul setiap bab (tanpa kata "Bab 1", nomor dibuat otomatis); paragraf cerita memakai Style Normal; pergantian adegan memakai Style Pemisah Adegan berisi * * *.'),
-      P('Bagian seperti Persembahan atau Prakata memakai Heading 1 dengan nama bagian itu. Jangan membuat daftar isi, nomor halaman, atau sampul.'),
-      { t: 'judul', teks: 'Judul Novel' },
-      { t: 'h1', teks: 'Persembahan' }, { t: 'p', teks: 'Untuk ...', rata: 'tengah' },
-      { t: 'h1', teks: 'Judul Bab Pertama' }, { t: 'p', teks: 'Paragraf pertama cerita.' }, { t: 'p', teks: 'Paragraf berikutnya.' },
-      { t: 'pemisah', teks: '* * *' }, { t: 'p', teks: 'Adegan baru.' },
-      { t: 'h1', teks: 'Judul Bab Kedua' }, { t: 'p', teks: 'Isi bab kedua.' }
-    ] }
+  // ---------------- TEMPLATE NASKAH v2 ----------------
+  // Bab, subbab, dan keterangan tabel/gambar bernomor OTOMATIS lewat Style Word;
+  // daftar isi, daftar tabel, daftar gambar berupa field (klik kanan → Update Field / F9);
+  // header berisi judul buku & judul bab, footer nomor halaman; ukuran halaman = ukuran buku.
+  const RPR = (o) => `<w:rPr>${o || ''}</w:rPr>`;
+  const fld = (instr, hasil, rpr) => `<w:r>${rpr || ''}<w:fldChar w:fldCharType="begin"/></w:r><w:r>${rpr || ''}<w:instrText xml:space="preserve"> ${instr} </w:instrText></w:r><w:r>${rpr || ''}<w:fldChar w:fldCharType="separate"/></w:r><w:r>${rpr || ''}<w:t xml:space="preserve">${escX(hasil)}</w:t></w:r><w:r>${rpr || ''}<w:fldChar w:fldCharType="end"/></w:r>`;
+  const r = (t, rpr) => String(t).split('\n').map((seg, i) => `${i ? '<w:r><w:br/></w:r>' : ''}${seg ? `<w:r>${rpr || ''}<w:t xml:space="preserve">${escX(seg)}</w:t></w:r>` : ''}`).join('');
+  const pp = (gaya, isi, ppr) => `<w:p><w:pPr>${gaya ? `<w:pStyle w:val="${gaya}"/>` : ''}${ppr || ''}</w:pPr>${isi}</w:p>`;
+  const WARNA_T = '1F3A5F', EMAS_T = 'C8A24A';
+  const STYLE_TPL = (font, ukuran, o) => {
+    const sz = Math.round(ukuran * 2);
+    const st = (id, nama, x) => `<w:style w:type="paragraph"${id === 'Normal' ? ' w:default="1"' : ''} w:styleId="${id}"${x.custom ? ' w:customStyle="1"' : ''}><w:name w:val="${nama}"/>${id !== 'Normal' ? `<w:basedOn w:val="${x.dasar || 'Normal'}"/>` : ''}<w:next w:val="${x.next || 'Normal'}"/>${x.ui != null ? `<w:uiPriority w:val="${x.ui}"/>` : ''}${x.sembunyi ? '<w:semiHidden/><w:unhideWhenUsed/>' : '<w:qFormat/>'}<w:pPr>${x.ppr || ''}</w:pPr><w:rPr>${x.rpr || ''}</w:rPr></w:style>`;
+    const num = (lvl) => `<w:numPr><w:ilvl w:val="${lvl}"/><w:numId w:val="1"/></w:numPr>`;
+    return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
+<w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="${font}" w:hAnsi="${font}" w:cs="${font}" w:eastAsia="${font}"/><w:sz w:val="${sz}"/><w:szCs w:val="${sz}"/><w:lang w:val="id-ID"/></w:rPr></w:rPrDefault><w:pPrDefault><w:pPr><w:spacing w:after="120" w:line="312" w:lineRule="auto"/></w:pPr></w:pPrDefault></w:docDefaults>
+${st('Normal', 'Normal', { ppr: '<w:jc w:val="both"/><w:widowControl/>' })}
+${st('Title', 'Title', { ui: 10, ppr: '<w:jc w:val="center"/><w:spacing w:before="1800" w:after="240"/>', rpr: `<w:b/><w:color w:val="${WARNA_T}"/><w:sz w:val="48"/>` })}
+${st('Subtitle', 'Subtitle', { ui: 11, ppr: '<w:jc w:val="center"/><w:spacing w:after="600"/>', rpr: '<w:i/><w:color w:val="555555"/><w:sz w:val="28"/>' })}
+${st('Heading1', 'heading 1', { ui: 9, ppr: `<w:keepNext/><w:keepLines/><w:pageBreakBefore/>${o.nomorBab ? num(0) : ''}<w:jc w:val="center"/><w:spacing w:before="480" w:after="360" w:line="276" w:lineRule="auto"/><w:outlineLvl w:val="0"/>`, rpr: `<w:b/><w:caps/><w:color w:val="${WARNA_T}"/><w:sz w:val="30"/>` })}
+${st('Heading2', 'heading 2', { ui: 9, ppr: `<w:keepNext/><w:keepLines/>${o.nomorSub ? num(1) : ''}<w:jc w:val="left"/><w:spacing w:before="280" w:after="120"/><w:outlineLvl w:val="1"/>`, rpr: `<w:b/><w:color w:val="${WARNA_T}"/><w:sz w:val="${sz + 2}"/>` })}
+${st('Heading3', 'heading 3', { ui: 9, ppr: `<w:keepNext/><w:keepLines/>${o.nomorSub ? num(2) : ''}<w:jc w:val="left"/><w:spacing w:before="200" w:after="80"/><w:outlineLvl w:val="2"/>`, rpr: `<w:b/><w:i/><w:sz w:val="${sz}"/>` })}
+${st('JudulBagian', 'Judul Bagian', { custom: 1, ui: 9, ppr: '<w:keepNext/><w:pageBreakBefore/><w:jc w:val="center"/><w:spacing w:before="480" w:after="360"/><w:outlineLvl w:val="0"/>', rpr: `<w:b/><w:caps/><w:color w:val="${WARNA_T}"/><w:sz w:val="30"/>` })}
+${st('JudulDaftar', 'Judul Daftar', { custom: 1, ppr: '<w:keepNext/><w:pageBreakBefore/><w:jc w:val="center"/><w:spacing w:before="480" w:after="360"/>', rpr: `<w:b/><w:caps/><w:color w:val="${WARNA_T}"/><w:sz w:val="30"/>` })}
+${st('Caption', 'caption', { ui: 35, ppr: '<w:keepNext/><w:jc w:val="center"/><w:spacing w:before="120" w:after="160"/>', rpr: `<w:sz w:val="${sz - 2}"/>` })}
+${st('Quote', 'Quote', { ui: 29, ppr: '<w:ind w:left="567" w:right="567"/>', rpr: '<w:i/>' })}
+${st('ListParagraph', 'List Paragraph', { ui: 34, ppr: '<w:ind w:left="567"/><w:contextualSpacing/>' })}
+${st('Bibliography', 'Bibliography', { ui: 37, ppr: '<w:ind w:left="567" w:hanging="567"/><w:jc w:val="both"/>' })}
+${st('PenulisBab', 'Penulis Bab', { custom: 1, ppr: '<w:jc w:val="center"/><w:spacing w:after="0"/>', rpr: '<w:b/>' })}
+${st('Afiliasi', 'Afiliasi', { custom: 1, ppr: '<w:jc w:val="center"/>', rpr: `<w:i/><w:sz w:val="${sz - 2}"/>` })}
+${st('Abstrak', 'Abstrak', { custom: 1, ppr: '<w:ind w:left="567" w:right="567"/>', rpr: `<w:sz w:val="${sz - 2}"/>` })}
+${st('KataKunci', 'Kata Kunci', { custom: 1, ppr: '<w:ind w:left="567" w:right="567"/>', rpr: `<w:i/><w:sz w:val="${sz - 2}"/>` })}
+${st('PemisahAdegan', 'Pemisah Adegan', { custom: 1, ppr: '<w:jc w:val="center"/><w:spacing w:before="240" w:after="240"/>' })}
+${st('Petunjuk', 'Petunjuk', { custom: 1, ppr: '<w:pBdr><w:left w:val="single" w:sz="18" w:space="6" w:color="E0A800"/></w:pBdr><w:shd w:val="clear" w:color="auto" w:fill="FFF4D6"/><w:jc w:val="left"/><w:spacing w:after="80" w:line="260" w:lineRule="auto"/>', rpr: `<w:rFonts w:ascii="Calibri" w:hAnsi="Calibri"/><w:color w:val="7A5200"/><w:sz w:val="${Math.max(16, sz - 4)}"/>` })}
+${st('TOC1', 'toc 1', { ui: 39, sembunyi: 1, ppr: '<w:tabs><w:tab w:val="right" w:leader="dot" w:pos="${TAB}"/></w:tabs><w:spacing w:before="120" w:after="40"/>', rpr: '<w:b/>' })}
+${st('TOC2', 'toc 2', { ui: 39, sembunyi: 1, ppr: '<w:tabs><w:tab w:val="right" w:leader="dot" w:pos="${TAB}"/></w:tabs><w:ind w:left="425"/><w:spacing w:after="40"/>' })}
+${st('TOC3', 'toc 3', { ui: 39, sembunyi: 1, ppr: '<w:tabs><w:tab w:val="right" w:leader="dot" w:pos="${TAB}"/></w:tabs><w:ind w:left="851"/><w:spacing w:after="40"/>' })}
+${st('TableofFigures', 'table of figures', { ui: 99, sembunyi: 1, ppr: '<w:tabs><w:tab w:val="right" w:leader="dot" w:pos="${TAB}"/></w:tabs><w:spacing w:after="60"/>' })}
+${st('Header', 'header', { ui: 99, sembunyi: 1, ppr: '<w:tabs><w:tab w:val="right" w:pos="${TAB}"/></w:tabs><w:spacing w:after="0"/>', rpr: '<w:color w:val="7A7A7A"/><w:sz w:val="16"/>' })}
+${st('Footer', 'footer', { ui: 99, sembunyi: 1, ppr: '<w:jc w:val="center"/><w:spacing w:after="0"/>', rpr: `<w:color w:val="${WARNA_T}"/><w:sz w:val="18"/>` })}
+<w:style w:type="table" w:default="1" w:styleId="TableNormal"><w:name w:val="Normal Table"/><w:tblPr><w:tblInd w:w="0" w:type="dxa"/><w:tblCellMar><w:top w:w="0" w:type="dxa"/><w:left w:w="108" w:type="dxa"/><w:bottom w:w="0" w:type="dxa"/><w:right w:w="108" w:type="dxa"/></w:tblCellMar></w:tblPr></w:style>
+<w:style w:type="table" w:styleId="TableGrid"><w:name w:val="Table Grid"/><w:basedOn w:val="TableNormal"/><w:tblPr><w:tblBorders><w:top w:val="single" w:sz="4" w:space="0" w:color="auto"/><w:left w:val="single" w:sz="4" w:space="0" w:color="auto"/><w:bottom w:val="single" w:sz="4" w:space="0" w:color="auto"/><w:right w:val="single" w:sz="4" w:space="0" w:color="auto"/><w:insideH w:val="single" w:sz="4" w:space="0" w:color="auto"/><w:insideV w:val="single" w:sz="4" w:space="0" w:color="auto"/></w:tblBorders></w:tblPr></w:style>
+</w:styles>`;
   };
-  X.buatTemplate = async (jenis, font) => {
+  const NUMBERING_TPL = (o) => {
+    const lv = (i, fmt, teks, gaya, ind, suff) => `<w:lvl w:ilvl="${i}"><w:start w:val="1"/><w:numFmt w:val="${fmt}"/>${gaya ? `<w:pStyle w:val="${gaya}"/>` : ''}<w:suff w:val="${suff || 'tab'}"/><w:lvlText w:val="${teks}"/><w:lvlJc w:val="left"/><w:pPr>${ind ? `<w:tabs><w:tab w:val="num" w:pos="${ind}"/></w:tabs><w:ind w:left="${ind}" w:hanging="${ind - (i === 2 ? 425 : 0)}"/>` : '<w:ind w:left="0" w:firstLine="0"/>'}</w:pPr></w:lvl>`;
+    const sisa = [3, 4, 5, 6, 7, 8].map((i) => lv(i, 'decimal', `%${i + 1}.`, '', 0)).join('');
+    return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:numbering xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:abstractNum w:abstractNumId="0"><w:multiLevelType w:val="multilevel"/>${lv(0, o.nomorBab ? 'decimal' : 'none', o.nomorBab ? o.labelBab + ' %1' : '', 'Heading1', 0, 'nothing')}${lv(1, o.nomorSub ? 'upperLetter' : 'none', o.nomorSub ? '%2.' : '', 'Heading2', 425)}${lv(2, o.nomorSub ? 'decimal' : 'none', o.nomorSub ? '%3.' : '', 'Heading3', 851)}${sisa}</w:abstractNum><w:num w:numId="1"><w:abstractNumId w:val="0"/></w:num></w:numbering>`;
+  };
+  // keterangan bernomor: "Tabel 1.1 Judul" (bab.urutan) atau "Tabel 1 Judul" (book chapter)
+  const keterangan = (label, judul, nomorBab, nBab, n) => pp('Caption', r(label + ' ', RPR('<w:b/>')) + (nomorBab ? fld('STYLEREF 1 \\s', String(nBab), RPR('<w:b/>')) + r('.', RPR('<w:b/>')) + fld(`SEQ ${label} \\* ARABIC \\s 1`, String(n), RPR('<w:b/>')) : fld(`SEQ ${label} \\* ARABIC`, String(n), RPR('<w:b/>'))) + r(' ' + judul));
+  const tabelContoh = (lebarTwip) => { const w = Math.round(lebarTwip / 3); const sel = (t, kepala) => `<w:tc><w:tcPr><w:tcW w:w="${w}" w:type="dxa"/>${kepala ? '<w:shd w:val="clear" w:color="auto" w:fill="E8EDF3"/>' : ''}</w:tcPr>${pp('', r(t, kepala ? RPR('<w:b/>') : ''), '<w:jc w:val="center"/><w:spacing w:after="0"/>')}</w:tc>`; return `<w:tbl><w:tblPr><w:tblStyle w:val="TableGrid"/><w:tblW w:w="${w * 3}" w:type="dxa"/><w:jc w:val="center"/><w:tblLayout w:type="fixed"/></w:tblPr><w:tblGrid>${'<w:gridCol w:w="' + w + '"/>'.repeat(3)}</w:tblGrid><w:tr><w:trPr><w:tblHeader/></w:trPr>${sel('Kolom 1', 1)}${sel('Kolom 2', 1)}${sel('Kolom 3', 1)}</w:tr><w:tr>${sel('Isi')}${sel('Isi')}${sel('Isi')}</w:tr><w:tr>${sel('Isi')}${sel('Isi')}${sel('Isi')}</w:tr></w:tbl>`; };
+  const PET = (t) => pp('Petunjuk', r(t));
+  const daftarField = (judul, instr, ket) => pp('JudulDaftar', r(judul)) + `<w:p><w:pPr><w:pStyle w:val="Petunjuk"/></w:pPr><w:r><w:fldChar w:fldCharType="begin" w:dirty="true"/></w:r><w:r><w:instrText xml:space="preserve"> ${instr} </w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r><w:r><w:t xml:space="preserve">${escX(ket)}</w:t></w:r><w:r><w:fldChar w:fldCharType="end"/></w:r></w:p>`;
+  const URUT = ['Pertama', 'Kedua', 'Ketiga', 'Keempat', 'Kelima', 'Keenam', 'Ketujuh', 'Kedelapan', 'Kesembilan', 'Kesepuluh', 'Kesebelas', 'Kedua Belas', 'Ketiga Belas', 'Keempat Belas', 'Kelima Belas', 'Keenam Belas', 'Ketujuh Belas', 'Kedelapan Belas', 'Kesembilan Belas', 'Kedua Puluh'];
+  X.TEMPLATE = {
+    akademik: { nama: 'Template buku akademik (buku ajar, referensi, monograf)', berkas: 'Template Naskah Buku Akademik.docx', lini: 'akademik' },
+    book_chapter: { nama: 'Template satu bab book chapter', berkas: 'Template Bab Book Chapter.docx', lini: 'akademik' },
+    novel: { nama: 'Template naskah novel', berkas: 'Template Naskah Novel.docx', lini: 'novel' }
+  };
+  // opsi: { lini (objek lini dari pengaturan), jumlah_bab, font, ukuran }
+  X.buatTemplate = async (jenis, opsi) => {
     const T = X.TEMPLATE[jenis]; if (!T) throw new Error('Template tidak dikenal');
-    const blok = T.blok.map((b) => (b.t === 'tabel' ? Object.assign({ lebar: b.baris[0].map(() => 1 / b.baris[0].length) }, b) : b));
-    return X.buat({ judul: T.nama, font: font || (jenis === 'novel' ? 'Georgia' : 'Times New Roman'), ukuran: 12, blok });
+    if (typeof opsi === 'string') opsi = { font: opsi }; opsi = opsi || {};
+    const D = root.PB_DATA; const lini = opsi.lini || (D ? D.LINI_BAWAAN.find((l) => l.id === T.lini) : null) || { ukuran: { lebar_mm: 155, tinggi_mm: 230 }, margin_mm: [22, 22, 20, 22] };
+    const novel = jenis === 'novel'; const bc = jenis === 'book_chapter';
+    const font = opsi.font || (novel ? 'Georgia' : 'Times New Roman'); const ukuran = opsi.ukuran || 11;
+    const mm = (x) => Math.round(x * 56.7); const halW = mm(lini.ukuran.lebar_mm), halH = mm(lini.ukuran.tinggi_mm); const mg = lini.margin_mm || [22, 22, 20, 22];
+    const lebarTeks = halW - mm(mg[0]) - mm(mg[2]); const nBab = bc ? 1 : (opsi.jumlah_bab || (novel ? 20 : 15));
+    const o = { nomorBab: !bc, nomorSub: !novel, labelBab: novel ? 'Bab' : 'BAB' };
+    const bab = (n) => pp('Heading1', (o.nomorBab ? '<w:r><w:br/></w:r>' : '') + r(n === 1 ? (novel ? 'Judul Bab Pertama' : 'Judul Bab Pertama') : `Judul Bab ${URUT[n - 1] || n}`));
+    let isi = '';
+    if (jenis === 'akademik') {
+      isi += PET('PETUNJUK. Paragraf kuning seperti ini diabaikan otomatis oleh penerbit, tidak perlu dihapus.');
+      isi += PET(`1) Template ini sudah berisi ${nBab} bab. HAPUS bab yang tidak dipakai (blok judul bab sampai sebelum bab berikutnya, lalu tekan Delete). Nomor bab, subbab (A, B, C), sub-subbab (1, 2, 3), tabel, dan gambar menyesuaikan sendiri. JANGAN mengetik "BAB 1", "A.", atau "Tabel 1.1" secara manual.`);
+      isi += PET('2) Judul bab = Style Heading 1; subbab = Heading 2; sub-subbab = Heading 3; bagian tanpa nomor (Kata Pengantar, Daftar Pustaka, Lampiran, Tentang Penulis) = Style Judul Bagian. Paragraf biasa = Normal. Daftar pustaka = Bibliography.');
+      isi += PET('3) Keterangan tabel ditaruh DI ATAS tabel, keterangan gambar DI BAWAH gambar. Untuk keterangan baru: salin keterangan contoh, ubah teksnya. Nomor diperbarui otomatis.');
+      isi += PET('4) Setelah menulis, tekan Ctrl+A lalu F9 (atau klik kanan → Update Field → Update entire table) untuk memperbarui nomor, daftar isi, daftar tabel, dan daftar gambar. Saat dokumen dibuka dan Word bertanya "update the fields", pilih Yes.');
+      isi += PET('5) Gambar: sisipkan PNG/JPG (bukan grafik Excel atau text box). Rumus sebaiknya sebagai gambar. Header, footer, dan nomor halaman sudah disiapkan; tata letak akhir dibuat penerbit.');
+      isi += pp('Title', r('Judul Buku')) + pp('Subtitle', r('Anak Judul Buku (bila ada)'));
+      isi += pp('JudulBagian', r('Kata Pengantar')) + pp('', r('Tuliskan kata pengantar di sini.'));
+      isi += daftarField('Daftar Isi', 'TOC \\o "1-3" \\h \\z \\u', 'Klik kanan di sini → Update Field (atau F9) untuk membuat daftar isi.');
+      isi += daftarField('Daftar Tabel', 'TOC \\h \\z \\c "Tabel"', 'Klik kanan di sini → Update Field untuk membuat daftar tabel.');
+      isi += daftarField('Daftar Gambar', 'TOC \\h \\z \\c "Gambar"', 'Klik kanan di sini → Update Field untuk membuat daftar gambar.');
+      for (let n = 1; n <= nBab; n++) {
+        isi += bab(n);
+        if (n === 1) {
+          isi += pp('Heading2', r('Subbab Pertama')) + pp('', r('Paragraf isi ditulis dengan Style Normal. Kutipan sumber memakai penulis dan tahun, misalnya (Kotler & Keller, 2016) atau Porter (1985).'));
+          isi += pp('Heading3', r('Sub-subbab')) + pp('', r('Paragraf berikutnya.'));
+          isi += keterangan('Tabel', 'Contoh Keterangan Tabel', true, 1, 1) + tabelContoh(lebarTeks) + pp('', '', '<w:spacing w:after="60"/>');
+          isi += pp('', r('[Sisipkan gambar PNG/JPG di sini]', RPR('<w:color w:val="888888"/>')), '<w:keepNext/><w:jc w:val="center"/>') + keterangan('Gambar', 'Contoh Keterangan Gambar', true, 1, 1);
+          isi += pp('Quote', r('Kutipan langsung yang panjang (lebih dari empat baris) ditulis dengan Style Quote.'));
+          isi += pp('Heading2', r('Subbab Kedua')) + pp('', r('Isi subbab kedua.'));
+        } else isi += pp('Heading2', r('Subbab')) + pp('', r('Tulis isi bab di sini.'));
+      }
+      isi += pp('JudulBagian', r('Daftar Pustaka')) + pp('Bibliography', r('Kotler, P., & Keller, K. L. (2016). Marketing management (15th ed.). Pearson.')) + pp('Bibliography', r('Porter, M. E. (1985). Competitive advantage. Free Press.'));
+      isi += pp('JudulBagian', r('Lampiran')) + PET('Hapus bagian Lampiran bila tidak ada.') + pp('', r('Isi lampiran.'));
+      isi += pp('JudulBagian', r('Tentang Penulis')) + pp('', r('Biodata singkat penulis (boleh dikosongkan; penerbit dapat memakai biodata dari data penulis).'));
+    } else if (bc) {
+      isi += PET('PETUNJUK. Paragraf kuning diabaikan otomatis. Satu berkas berisi SATU bab. Subbab (A, B, C) dan nomor tabel/gambar otomatis; jangan diketik manual. Daftar Pustaka memakai Style Judul Bagian. Setelah selesai tekan Ctrl+A lalu F9 untuk memperbarui nomor.');
+      isi += pp('Heading1', r('Judul Bab')) + pp('PenulisBab', r('Nama Penulis Pertama, S.E., M.M.')) + pp('PenulisBab', r('Nama Penulis Kedua, S.E., M.Si.')) + pp('Afiliasi', r('Program Studi ..., Universitas ...; email@contoh.ac.id'));
+      isi += pp('Abstrak', r('Abstrak 150 sampai 250 kata.')) + pp('KataKunci', r('Kata kunci: kata satu, kata dua, kata tiga'));
+      isi += pp('Heading2', r('Pendahuluan')) + pp('', r('Isi bab dengan Style Normal. Kutipan sumber memakai penulis dan tahun, misalnya (Barney, 1991).'));
+      isi += pp('Heading2', r('Pembahasan')) + pp('', r('Isi pembahasan.')) + keterangan('Tabel', 'Contoh Keterangan Tabel', false, 1, 1) + tabelContoh(lebarTeks) + pp('', '', '<w:spacing w:after="60"/>');
+      isi += pp('', r('[Sisipkan gambar PNG/JPG di sini]', RPR('<w:color w:val="888888"/>')), '<w:keepNext/><w:jc w:val="center"/>') + keterangan('Gambar', 'Contoh Keterangan Gambar', false, 1, 1);
+      isi += pp('Heading2', r('Penutup')) + pp('', r('Simpulan.'));
+      isi += pp('JudulBagian', r('Daftar Pustaka'), '<w:pageBreakBefore w:val="0"/>') + pp('Bibliography', r('Barney, J. (1991). Firm resources and sustained competitive advantage. Journal of Management, 17(1), 99-120.'));
+    } else {
+      isi += PET(`PETUNJUK. Paragraf kuning diabaikan otomatis. Template berisi ${nBab} bab; HAPUS bab yang tidak dipakai, atau salin judul bab untuk menambah. Nomor bab otomatis; cukup tulis judul babnya. Pergantian adegan memakai Style Pemisah Adegan (* * *). Tekan Ctrl+A lalu F9 untuk memperbarui daftar isi.`);
+      isi += pp('Title', r('Judul Novel'));
+      isi += pp('JudulBagian', r('Persembahan')) + pp('', r('Untuk ...'), '<w:jc w:val="center"/>');
+      isi += daftarField('Daftar Isi', 'TOC \\o "1-1" \\h \\z \\u', 'Klik kanan di sini → Update Field untuk membuat daftar isi.');
+      for (let n = 1; n <= nBab; n++) { isi += bab(n); isi += n === 1 ? pp('', r('Paragraf pertama cerita.')) + pp('', r('Paragraf berikutnya.')) + pp('PemisahAdegan', r('* * *')) + pp('', r('Adegan baru.')) : pp('', r('Tulis isi bab di sini.')); }
+      isi += pp('JudulBagian', r('Tentang Penulis')) + pp('', r('Biodata singkat penulis.'));
+    }
+    // header: judul buku (kiri) dan judul bab (kanan); footer: nomor halaman
+    const rH = RPR('<w:color w:val="7A7A7A"/><w:sz w:val="16"/>');
+    const header = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:hdr xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:p><w:pPr><w:pStyle w:val="Header"/><w:pBdr><w:bottom w:val="single" w:sz="6" w:space="4" w:color="${EMAS_T}"/></w:pBdr></w:pPr>${bc ? r('Book chapter', rH) : fld('STYLEREF "Title" \\* MERGEFORMAT', 'Judul Buku', rH)}<w:r>${rH}<w:tab/></w:r>${fld('STYLEREF "heading 1" \\* MERGEFORMAT', 'Judul Bab', rH)}</w:p></w:hdr>`;
+    const rF = RPR(`<w:b/><w:color w:val="${WARNA_T}"/><w:sz w:val="18"/>`);
+    const footer = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:ftr xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:p><w:pPr><w:pStyle w:val="Footer"/></w:pPr>${r('— ', rF)}${fld('PAGE', '1', rF)}${r(' —', rF)}</w:p></w:ftr>`;
+    const zip = new root.JSZip(); const TAB = lebarTeks;
+    zip.file('[Content_Types].xml', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/><Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/><Override PartName="/word/numbering.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.numbering+xml"/><Override PartName="/word/settings.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.settings+xml"/><Override PartName="/word/header1.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.header+xml"/><Override PartName="/word/footer1.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.footer+xml"/><Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/></Types>');
+    zip.file('_rels/.rels', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties" Target="docProps/core.xml"/></Relationships>');
+    zip.file('docProps/core.xml', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:dcterms="http://purl.org/dc/terms/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"><dc:title>${escX(T.nama)}</dc:title><dc:creator>Publisher Studio MRK</dc:creator><dcterms:created xsi:type="dcterms:W3CDTF">${new Date().toISOString().replace(/\.\d+Z$/, 'Z')}</dcterms:created></cp:coreProperties>`);
+    zip.file('word/styles.xml', STYLE_TPL(font, ukuran, o).replace(/\$\{TAB\}/g, TAB));
+    zip.file('word/numbering.xml', NUMBERING_TPL(o));
+    zip.file('word/settings.xml', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:settings xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:updateFields w:val="true"/><w:defaultTabStop w:val="567"/><w:characterSpacingControl w:val="doNotCompress"/><w:compat><w:compatSetting w:name="compatibilityMode" w:uri="http://schemas.microsoft.com/office/word" w:val="15"/></w:compat></w:settings>');
+    zip.file('word/header1.xml', header); zip.file('word/footer1.xml', footer);
+    zip.file('word/_rels/document.xml.rels', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rIdStyles" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/><Relationship Id="rIdNum" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/numbering" Target="numbering.xml"/><Relationship Id="rIdSet" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/settings" Target="settings.xml"/><Relationship Id="rIdH1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/header" Target="header1.xml"/><Relationship Id="rIdF1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/footer" Target="footer1.xml"/></Relationships>');
+    zip.file('word/document.xml', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><w:body>${isi}<w:sectPr><w:headerReference w:type="default" r:id="rIdH1"/><w:footerReference w:type="default" r:id="rIdF1"/><w:pgSz w:w="${halW}" w:h="${halH}"/><w:pgMar w:top="${mm(mg[1])}" w:right="${mm(mg[2])}" w:bottom="${mm(mg[3])}" w:left="${mm(mg[0])}" w:header="${mm(Math.max(8, mg[1] * 0.45))}" w:footer="${mm(Math.max(8, mg[3] * 0.45))}" w:gutter="0"/><w:titlePg/></w:sectPr></w:body></w:document>`);
+    return zip.generateAsync({ type: 'blob', mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', compression: 'DEFLATE' });
   };
 
   root.PBDocx = X;

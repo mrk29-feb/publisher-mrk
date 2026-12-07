@@ -130,7 +130,7 @@
     const pr = p.promosi; const bc = PB.bookChapter(p); const t = S.tmp || {};
     const ukPilih = t.promo_uk || 'feed'; const cfcSeri = t.cfc_seri || 'buka';
     const url = PB.urlBuku(p, S.set.profil) || p.metadata.url_gplay;
-    return `<div class="grid2"><div class="panel"><h2>Isi materi buku</h2>
+    return `<div class="grid2"><div class="panel"><h2>Isi materi buku</h2>${root.PBHalSaran.tombol('promosi')}
       ${U.f.pilih('Label pengumuman', 'pp:promosi.label', pr.label || 'SUDAH TERBIT', ['SUDAH TERBIT', 'BUKU BARU', 'PRA-PESAN'].map((x) => ({ v: x, t: x })), { render: false })}
       ${U.f.area('Kutipan dari buku (satu kutipan per paragraf; kosongkan baris di antaranya)', 'pp:promosi.kutipan_teks', pr.kutipan_teks || '', { baris: 4, ket: 'kutipan pertama dipakai di kartu; semuanya bergantian di beranda website' })}
       ${U.f.area('Poin "untuk siapa buku ini" (satu per baris, untuk buku akademik)', 'pp:promosi.poin', (pr.poin || []).join('\n'), { tipeData: 'baris', baris: 4 })}
@@ -188,14 +188,14 @@
   const opsiWeb = (cuplikan) => ({
     sampul: async (p) => (p.sampul.jadi || p.sampul.gambar || p.sampul.mini ? (await U.sampulData(p)).depan : ''),
     cuplikan: cuplikan ? async (p) => { if (!(p.naskah || (p.bab_penulis || []).some((b) => b.naskah))) return null; const h = await U.buatPdf(p, { sampul: true, belakang: false, cuplikan: true, maks_px_gambar: 1400, kualitas_gambar: 0.75 }); return h.blob; } : null,
-    template: async (j) => root.PBDocx.buatTemplate(j),
+    template: async (j) => root.PBDocx.buatTemplate(j, { lini: U.lini(root.PBDocx.TEMPLATE[j].lini) }),
     progres: (t) => { const el = document.querySelector('.memuat'); if (el) el.textContent = t; }
   });
   HAL.website = async (r) => {
     S.pk = null; const tab = r.id || 'ekspor'; const pr = S.set.profil; const web = S.set.web; let isi = '';
     const diWeb = S.proyek.filter(PB.diWebsite); const cfc = S.proyek.filter(PB.cfcTerbuka);
     if (tab === 'ekspor') {
-      const cek = W.periksa({ profil: pr }, diWeb.map((p) => ({ p, judul: p.judul, adaSampul: !!(p.sampul.jadi || p.sampul.mini || p.sampul.gambar), segera: !PB.sudahTerbit(p) })), cfc);
+      const cek = W.periksa({ profil: pr, web: S.set.web }, diWeb.map((p) => ({ p, judul: p.judul, adaSampul: !!(p.sampul.jadi || p.sampul.mini || p.sampul.gambar), segera: !PB.sudahTerbit(p) })), cfc);
       isi = `<div class="grid2"><div class="panel sorot"><h2>Bangun website</h2><dl class="dl"><dt>Domain</dt><dd>${PB.domain(pr) && !/contoh\.id$/.test(PB.domain(pr)) ? esc(PB.domain(pr)) : '<span class="kuning">belum diisi (Profil → Website)</span>'}</dd><dt>Buku tampil</dt><dd>${diWeb.filter(PB.sudahTerbit).length} terbit · ${diWeb.filter((p) => !PB.sudahTerbit(p)).length} segera terbit</dd><dt>Call for chapter</dt><dd>${cfc.length} dibuka</dd><dt>Kabar manual</dt><dd>${(S.set.kabar || []).length}</dd></dl>
         ${U.f.cek('Sertakan cuplikan PDF tiap buku terbit (lebih lama, untuk Google Scholar)', 'tmp:web_cuplikan', S.tmp && S.tmp.web_cuplikan != null ? S.tmp.web_cuplikan : true)}
         <div class="aksi"><button class="utama" data-aksi="web-pratinjau">Pratinjau website</button><button class="emas" data-aksi="web-zip">⬇ Ekspor ZIP untuk diunggah</button></div>
@@ -215,7 +215,9 @@
         ${U.f.area('Skema penerbitan (tanpa angka)', 'set:web.skema', web.skema, { baris: 5 })}${U.f.area('Ketentuan naskah (satu per baris)', 'set:web.standar', (web.standar || []).join('\n'), { tipeData: 'baris', baris: 5 })}
         ${U.f.area('Kebijakan editorial & etika publikasi', 'set:web.kebijakan', web.kebijakan, { baris: 12 })}
         <label>Pertanyaan umum <span class="kecil">satu per baris: pertanyaan | jawaban</span><textarea data-faq="1" rows="6">${esc((web.faq || []).map(([q, a]) => `${q} | ${a}`).join('\n'))}</textarea></label>
-        <button class="kecil" data-aksi="web-reset-konten">Kembalikan semua teks bawaan</button></div></div>`;
+        <button class="kecil" data-aksi="web-reset-konten">Kembalikan semua teks bawaan</button></div></div>
+        <div class="panel"><h2>Template naskah di Google Drive</h2><p class="kecil">Unduh template dari dashboard, unggah ke Google Drive akun penerbit, klik Bagikan → "Siapa saja yang memiliki link" sebagai Pelihat, lalu tempel tautannya di sini. Tombol di website langsung mengunduh berkas .docx. Bila kosong, template disertakan sebagai berkas di website.</p>
+        ${[['akademik', 'Buku akademik'], ['book_chapter', 'Bab book chapter'], ['novel', 'Novel']].map(([k, n]) => `<div class="baris" style="align-items:flex-end">${U.f.teks('Tautan Drive: ' + n, 'set:web.template_drive.' + k, (web.template_drive || {})[k] || '')}<button class="kecil" data-aksi="unduh-template" data-jenis="${k}">Unduh template</button></div>`).join('')}</div>`;
     } else if (tab === 'kabar') {
       const otomatis = W.kabar(S, diWeb.map((p) => ({ p, judul: p.judul, slug: PB.slugBuku(p), segera: !PB.sudahTerbit(p) })), cfc).filter((k) => k.otomatis);
       isi = `<p class="kecil">Kabar membuat website terlihat rutin diperbarui. Buku terbit dan call for chapter yang dibuka otomatis menjadi kabar; tambahkan kabar lain di sini (misalnya peluncuran, kerja sama, pelatihan menulis).</p>

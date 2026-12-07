@@ -6,7 +6,7 @@
 (function (root) {
   'use strict';
   const D = {};
-  D.VERSI = '1.1.0';
+  D.VERSI = '1.2.0';
 
   // ------------------------------------------------------------------
   // Alur kerja satu buku. Tidak ada tahap yang mengunci tahap lain:
@@ -101,7 +101,7 @@
   D.WEB_BAWAAN = {
     tagline: 'Buku digital yang bermutu, dari kampus dan dari hati.',
     misi: 'Kami menerbitkan buku akademik dan novel dalam format digital, melalui proses editorial yang cermat, agar karya penulis mudah ditemukan dan dibaca.',
-    tentang: 'Kami adalah penerbit buku digital yang berfokus pada dua lini: buku akademik (buku ajar, buku referensi, monograf, dan book chapter) serta novel. Setiap naskah melewati penilaian kelayakan, penyuntingan, dan pemeriksaan akhir sebelum terbit. Buku kami tersedia di Google Play Buku dan dapat ditemukan melalui mesin pencari.',
+    tentang: 'Kami adalah penerbit buku digital yang berfokus pada dua lini: buku akademik (buku ajar, buku referensi, monograf, dan book chapter) serta novel. Setiap naskah melewati penilaian kelayakan, penyuntingan, dan pemeriksaan akhir sebelum terbit. Seluruh buku kami terbit dalam format digital (e-book) dan dijual melalui Google Play Buku.',
     lini_akademik: 'Buku ajar, buku referensi, monograf, dan bunga rampai dari para dosen dan peneliti. Disusun rapi, mudah dikutip, dan terindeks mesin pencari ilmiah.',
     lini_novel: 'Cerita yang hangat, dekat, dan membekas. Novel pilihan yang ditulis dengan hati dan disunting dengan teliti.',
     langkah: ['Kirim naskah atau abstrak melalui formulir.', 'Tim redaksi menilai dan menelaah naskah.', 'Naskah disunting, ditata letak, dan terbit digital.'],
@@ -127,10 +127,12 @@
     ],
     manfaat_akademik: ['Proses editorial dan telaah yang jelas', 'Halaman buku yang mudah dikutip dan ditemukan mesin pencari', 'Terbit digital di Google Play Buku'],
     manfaat_novel: ['Penyuntingan yang teliti dan hangat', 'Sampul yang dirancang khusus', 'Terbit digital di Google Play Buku'],
+    template_drive: { akademik: '', book_chapter: '', novel: '' },
     ambang_statistik: 10,
     instagram: ''
   };
   // Tema warna website (bisa diubah; ikuti logo bila sudah ada)
+  D.TENTANG_LAMA = 'Kami adalah penerbit buku digital yang berfokus pada dua lini: buku akademik (buku ajar, buku referensi, monograf, dan book chapter) serta novel. Setiap naskah melewati penilaian kelayakan, penyuntingan, dan pemeriksaan akhir sebelum terbit. Buku kami tersedia di Google Play Buku dan dapat ditemukan melalui mesin pencari.';
   D.TEMA_WEB = {
     klasik: { nama: 'Navy & emas', utama: '#1f3a5f', aksen: '#c8a24a', akademik: '#1f5f6b', novel: '#9b4a3a', latar: '#faf6ee', tinta: '#1d2230' },
     hutan: { nama: 'Hijau hutan & tembaga', utama: '#21433a', aksen: '#c27c3e', akademik: '#2d5f73', novel: '#8a3f52', latar: '#f8f5ee', tinta: '#1c2420' },

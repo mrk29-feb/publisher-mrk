@@ -139,7 +139,7 @@
       { t: 'judul', teks: 'LEMBAR PENILAIAN KELAYAKAN NASKAH' }, { t: 'spasi' },
       tabelId([['Judul naskah', judulLengkap(p)], ['Jenis', PB.jenis(p).nama], ['Penilai', pn.penilai || '...'], ['Tanggal', pn.tanggal ? PB.tanggalID(pn.tanggal) : '...']]),
       { t: 'tabel', kepala: true, lebar: [0.08, 0.72, 0.2], baris: [['No.', 'Aspek penilaian', 'Skor (1-5)'], ...krit.map((k, i) => [String(i + 1), k.nama, k.skor === '' || k.skor == null ? '' : String(k.skor)]), ['', { teks: 'Jumlah', tebal: true, rata: 'kanan' }, ada ? String(total) + ' / ' + krit.length * 5 : '']] },
-      { t: 'p', teks: '**Keputusan:** ' + ({ terima: 'Diterima', revisi_kecil: 'Diterima dengan revisi kecil', revisi_besar: 'Revisi besar, dinilai ulang', tolak: 'Ditolak' }[pn.keputusan] || '□ Diterima   □ Revisi kecil   □ Revisi besar   □ Ditolak') },
+      { t: 'p', teks: '**Keputusan:** ' + ({ terima: 'Diterima', revisi_kecil: 'Diterima dengan revisi kecil', revisi_besar: 'Revisi besar, dinilai ulang', tolak: 'Ditolak' }[pn.keputusan] || '[  ] Diterima   [  ] Revisi kecil   [  ] Revisi besar   [  ] Ditolak') },
       { t: 'p', teks: '**Catatan penilai:**' }, { t: 'kotak', teks: pn.catatan || '\n\n\n', ukuran: 10 },
       { t: 'ttd', kolom: [{ atas: ' ' }, { atas: `${c.profil.kota}, ${PB.tanggalID(pn.tanggal || c.tanggal)}`, jabatan: 'Penilai,', nama: pn.penilai || '' }] }
     ] };
@@ -150,7 +150,7 @@
       { t: 'judul', teks: 'LEMBAR TELAAH NASKAH' }, { t: 'spasi' },
       tabelId([['Judul naskah', judulLengkap(p)], ['Penelaah', t.reviewer || '...'], ['Tanggal', t.tanggal ? PB.tanggalID(t.tanggal) : '...']]),
       { t: 'p', teks: '**Catatan telaah dan saran perbaikan:**' }, { t: 'kotak', teks: t.catatan || '\n\n\n\n\n\n', ukuran: 10 },
-      { t: 'p', teks: '**Rekomendasi:** ' + ({ terima: 'Layak terbit', revisi: 'Layak terbit setelah revisi', tolak: 'Tidak layak terbit' }[t.rekomendasi] || '□ Layak terbit   □ Layak setelah revisi   □ Tidak layak terbit') },
+      { t: 'p', teks: '**Rekomendasi:** ' + ({ terima: 'Layak terbit', revisi: 'Layak terbit setelah revisi', tolak: 'Tidak layak terbit' }[t.rekomendasi] || '[  ] Layak terbit   [  ] Layak setelah revisi   [  ] Tidak layak terbit') },
       { t: 'ttd', kolom: [{ atas: ' ' }, { atas: `${c.profil.kota}, ${PB.tanggalID(t.tanggal || c.tanggal)}`, jabatan: 'Penelaah,', nama: t.reviewer || '' }] }
     ] };
   };
@@ -161,6 +161,33 @@
     blok.push({ t: 'p', teks: `Tanggal pemeriksaan: ${PB.tanggalID(h.tanggal)}. Jumlah kata: ${h.kata.toLocaleString('id-ID')}. Temuan: ${h.ringkas.galat} galat, ${h.ringkas.peringatan} peringatan, ${h.ringkas.info} catatan. Pemeriksaan berbasis aturan; keputusan akhir tetap pada editor.` });
     h.kelompok.forEach((k) => { blok.push({ t: 'p', teks: `**${k.judul}** (${k.jumlah})`, sebelum: 6, sesudah: 2 }); if (k.keterangan) blok.push({ t: 'p', teks: '__' + k.keterangan + '__', ukuran: 9 }); blok.push({ t: 'tabel', kepala: true, lebar: [0.18, 0.28, 0.54], ukuran: 8.5, baris: [['Lokasi', 'Temuan / saran', 'Konteks'], ...k.item.slice(0, 60).map((x) => [x.lokasi || '', [x.kata, x.saran ? '→ ' + x.saran : '', x.jumlah > 1 ? `(${x.jumlah}×)` : ''].filter(Boolean).join(' '), x.konteks || ''])] }); if (k.item.length > 60) blok.push({ t: 'p', teks: `… dan ${k.jumlah - 60} temuan lain.`, ukuran: 9 }); });
     return { judul: 'Laporan Pemeriksaan', judul_berkas: `Laporan Pemeriksaan - ${p.judul}`, blok };
+  };
+  // Lembar Kendali Editorial: penilaian + telaah + ringkasan pemeriksaan + persetujuan akhir dalam satu dokumen
+  Dk.kendali = (p, c) => {
+    const pn = p.penilaian || {}; const krit = pn.kriteria && pn.kriteria.length ? pn.kriteria : (Dk.KRITERIA_PENILAIAN[p.lini === 'novel' ? 'novel' : 'akademik']).map((n) => ({ nama: n, skor: '' }));
+    const total = krit.reduce((s, k) => s + (Number(k.skor) || 0), 0); const ada = krit.some((k) => k.skor !== '' && k.skor != null);
+    const r = PB.penulisProyek(p, c.kamus); const orang = (PB.bookChapter(p) ? r.editor.concat(r.penulis) : r.penulis).slice(0, 6);
+    const h = p.periksa && p.periksa.hasil; const telaah = (p.telaah || []).filter((t) => t.reviewer || t.catatan || t.rekomendasi);
+    const REK = { terima: 'Layak terbit', revisi: 'Layak setelah revisi', tolak: 'Tidak layak terbit' };
+    const ceklis = ((c.set && c.set.checklist && c.set.checklist[p.lini === 'novel' ? 'novel' : 'akademik']) || (D.CHECKLIST && D.CHECKLIST[p.lini === 'novel' ? 'novel' : 'akademik']) || []); const cek = ceklis.filter((x) => p.checklist && p.checklist[x.id]).length;
+    const blok = [
+      { t: 'judul', teks: 'LEMBAR KENDALI EDITORIAL' }, { t: 'spasi' },
+      tabelId([['Judul naskah', judulLengkap(p)], ['Jenis', PB.jenis(p).nama], [PB.bookChapter(p) ? 'Editor & penulis' : 'Penulis', orang.map(PB.namaLengkap).join('; ') || '-']]),
+      { t: 'p', teks: '**A. Penilaian kelayakan**', sebelum: 6, sesudah: 2 },
+      tabelId([['Penilai', pn.penilai || '...'], ['Tanggal', pn.tanggal ? PB.tanggalID(pn.tanggal) : '...']]),
+      { t: 'tabel', kepala: true, lebar: [0.08, 0.72, 0.2], ukuran: 9.5, baris: [['No.', 'Aspek penilaian', 'Skor (1-5)'], ...krit.map((k, i) => [String(i + 1), k.nama, k.skor === '' || k.skor == null ? '' : String(k.skor)]), ['', { teks: 'Jumlah', tebal: true, rata: 'kanan' }, ada ? String(total) + ' / ' + krit.length * 5 : '']] },
+      { t: 'p', teks: '**Keputusan:** ' + ({ terima: 'Diterima', revisi_kecil: 'Diterima dengan revisi kecil', revisi_besar: 'Revisi besar, dinilai ulang', tolak: 'Ditolak' }[pn.keputusan] || '[  ] Diterima   [  ] Revisi kecil   [  ] Revisi besar   [  ] Ditolak') + (pn.catatan ? '. Catatan: ' + pn.catatan : '') },
+      { t: 'p', teks: '**B. Telaah isi**', sebelum: 6, sesudah: 2 },
+      telaah.length ? { t: 'tabel', kepala: true, lebar: [0.26, 0.16, 0.2, 0.38], ukuran: 9, baris: [['Penelaah', 'Tanggal', 'Rekomendasi', 'Catatan utama'], ...telaah.map((t) => [t.reviewer || '-', t.tanggal ? PB.tanggalID(t.tanggal) : '-', REK[t.rekomendasi] || '-', String(t.catatan || '').slice(0, 260)])] } : { t: 'p', teks: 'Belum ada telaah tercatat.', ukuran: 9.5 },
+      { t: 'p', teks: '**C. Pemeriksaan naskah**', sebelum: 6, sesudah: 2 },
+      { t: 'p', ukuran: 9.5, teks: h ? `Diperiksa ${PB.tanggalID(h.tanggal)} (${h.kata.toLocaleString('id-ID')} kata): ${h.ringkas.galat} galat, ${h.ringkas.peringatan} peringatan, ${h.ringkas.info} catatan. Rincian per kelompok: ${h.kelompok.map((k) => `${k.judul} ${k.jumlah}`).join('; ')}. Laporan lengkap tersedia di tab Pemeriksaan.` : 'Pemeriksaan otomatis belum dijalankan.' },
+      ceklis.length ? { t: 'p', ukuran: 9.5, teks: `Checklist kebijakan: ${cek} dari ${ceklis.length} butir terpenuhi.` } : { t: 'spasi' },
+      { t: 'p', teks: '**D. Persetujuan akhir**', sebelum: 6, sesudah: 2 },
+      { t: 'p', ukuran: 9.5, teks: `Dengan menandatangani lembar ini, penulis menyetujui versi akhir naskah, tata letak, sampul, penulisan nama/gelar/afiliasi, dan data di halaman hak cipta untuk diterbitkan oleh ${c.profil.merek}.${p.persetujuan && p.persetujuan.tanggal ? ' Disetujui pada ' + PB.tanggalID(p.persetujuan.tanggal) + '.' : ''}` },
+      { t: 'tabel', kepala: true, lebar: [0.08, 0.5, 0.42], ukuran: 9, baris: [['No.', 'Nama', 'Tanda tangan'], ...(orang.length ? orang : [{ nama: '' }, { nama: '' }]).map((o, i) => [String(i + 1), PB.namaLengkap(o) || '', '\n\n'])] },
+      { t: 'ttd', kolom: [{ atas: ' ', jabatan: 'Editor,', nama: (p.metadata && p.metadata.penyunting) || '' }, ttdPenerbit(c.profil, c.tanggal, c.pakai_ttd)] }
+    ];
+    return { judul: 'Lembar Kendali Editorial', judul_berkas: `Lembar Kendali Editorial - ${p.judul}`, blok };
   };
   // 8. Persetujuan akhir penulis
   Dk.persetujuan = (p, c, o) => ({ judul: 'Lembar Persetujuan', judul_berkas: `Persetujuan Akhir - ${o.nama} - ${p.judul}`, blok: [

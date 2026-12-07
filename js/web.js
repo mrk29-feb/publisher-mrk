@@ -16,6 +16,8 @@
   // markdown kecil: **tebal**, paragraf kosong, baris baru
   W.md = (t) => String(t || '').split(/\n\s*\n/).map((p) => p.trim()).filter(Boolean).map((p) => `<p>${h(p).replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>').replace(/__(.+?)__/g, '<em>$1</em>').replace(/\n/g, '<br>')}</p>`).join('\n');
   const kalimat = (t, n) => String(t || '').replace(/\s+/g, ' ').trim().split(/(?<=[.!?])\s/).slice(0, n).join(' ');
+  // tautan berbagi Google Drive → tautan unduh langsung
+  W.driveUnduh = (u) => { u = String(u || '').trim(); const m = u.match(/drive\.google\.com\/(?:file\/d\/|open\?id=|uc\?(?:export=download&)?id=)([\w-]{20,})/) || u.match(/docs\.google\.com\/document\/d\/([\w-]{20,})/); if (!m) return u; return /docs\.google\.com\/document/.test(u) ? `https://docs.google.com/document/d/${m[1]}/export?format=docx` : `https://drive.google.com/uc?export=download&id=${m[1]}`; };
   W.tema = (set) => Object.assign({}, D.TEMA_WEB[(set.web && set.web.tema) || 'klasik'] || D.TEMA_WEB.klasik, (set.web && set.web.warna) || {});
 
   // ---------------- APA 7 ----------------
@@ -155,7 +157,7 @@ ${W.kaki(C, akar)}
     return `<footer class="situs"><div class="wadah"><div><h3>${h(pr.merek)}</h3><p>${h(C.web.tagline)}</p><p class="kecil">${h(pr.nama_pt)}${pr.nib ? ` · NIB ${h(pr.nib)}` : ''}<br>${h([pr.alamat, pr.kota, pr.provinsi, pr.kode_pos].filter(Boolean).join(', '))}</p></div>
 <div><h3>Jelajahi</h3><p><a href="${akar}katalog/">Katalog buku</a><br><a href="${akar}untuk-penulis/">Untuk penulis</a><br><a href="${akar}kebijakan/">Kebijakan editorial</a><br><a href="${akar}kabar/">Kabar</a><br><a href="${akar}tentang/">Tentang kami</a></p></div>
 <div><h3>Hubungi</h3><p>${pr.email ? `<a href="mailto:${h(pr.email)}">${h(pr.email)}</a><br>` : ''}${wa ? `<a href="${h(wa)}" target="_blank" rel="noopener">WhatsApp ${h(pr.wa || pr.telepon)}</a><br>` : ''}${C.web.instagram || pr.instagram ? `<a href="https://instagram.com/${h(String(C.web.instagram || pr.instagram).replace(/^@/, ''))}" target="_blank" rel="noopener">Instagram @${h(String(C.web.instagram || pr.instagram).replace(/^@/, ''))}</a>` : ''}</p></div>
-<div class="bawah">© ${new Date().getFullYear()} ${h(pr.nama_pt || pr.merek)}. Buku digital tersedia di Google Play Buku.</div></div></footer>`; };
+<div class="bawah">© ${new Date().getFullYear()} ${h(pr.nama_pt || pr.merek)}. Hak cipta dilindungi.</div></div></footer>`; };
 
   // ---------------- kartu buku ----------------
   const kartuBuku = (C, b, akar) => `<a class="kartu-buku muncul" href="${akar}buku/${b.slug}/" data-lini="${b.lini}" data-status="${b.segera ? 'segera' : 'terbit'}" data-cari="${h((b.judul + ' ' + b.subjudul + ' ' + b.byline + ' ' + b.kata_kunci.join(' ')).toLowerCase())}"><div class="sampul">${b.adaSampul ? `<img src="${akar}buku/${b.slug}/sampul.jpg" alt="Sampul ${h(b.judul)}" loading="lazy">` : ''}${b.segera ? '<span class="pita">Segera terbit</span>' : ''}</div><h3>${h(b.judul)}</h3><div class="oleh">${h(b.byline)}</div></a>`;
@@ -191,7 +193,8 @@ ${W.kaki(C, akar)}
     // ---- kabar (manual + otomatis) ----
     const kabar = W.kabar(S, buku, cfc, C);
     // ---- template naskah ----
-    const tpl = {}; if (opsi.template) for (const j of ['akademik', 'book_chapter', 'novel']) { try { const blob = await opsi.template(j); if (blob) { const nama = `assets/template/${PB.slug(root.PBDocx.TEMPLATE[j].berkas.replace(/\.docx$/, ''))}.docx`; tambah(nama, { blob }); tpl[j] = nama; } } catch (e) { console.warn(e); } }
+    const tpl = {}; const drive = (web.template_drive) || {}; for (const j of ['akademik', 'book_chapter', 'novel']) if (drive[j]) tpl[j] = W.driveUnduh(drive[j]);
+    if (opsi.template) for (const j of ['akademik', 'book_chapter', 'novel']) { if (tpl[j]) continue; try { const blob = await opsi.template(j); if (blob) { const nama = `assets/template/${PB.slug(root.PBDocx.TEMPLATE[j].berkas.replace(/\.docx$/, ''))}.docx`; tambah(nama, { blob }); tpl[j] = nama; } } catch (e) { console.warn(e); } }
     // ---- halaman utama ----
     prog('Menyusun halaman…');
     const kutipan = []; buku.forEach((b) => String(b.p.promosi.kutipan_teks || '').split(/\n\s*\n/).map((x) => x.trim()).filter((x) => x && x.length < 320).forEach((t) => kutipan.push({ t, s: `${b.judul}, ${b.byline}`, u: `buku/${b.slug}/` })));
@@ -217,6 +220,7 @@ ${W.kaki(C, akar)}
     if (!PB.domain(pr) || /contoh\.id$/.test(PB.domain(pr))) w.push('Domain website belum diisi di Profil, jadi sitemap, tag Open Graph, dan tautan Google Scholar memakai alamat relatif.');
     if (!pr.wa && !pr.telepon) w.push('Nomor WhatsApp penerbit belum diisi; tombol WhatsApp tidak muncul.');
     if (!pr.form_naskah) w.push('Tautan Google Form kirim naskah belum diisi; tombol "Kirim naskah" tidak muncul.');
+    const dr = (C.web && C.web.template_drive) || {}; if (!dr.akademik || !dr.novel) w.push('Tautan Google Drive untuk template naskah belum lengkap (Website → Konten); template yang belum ada tautannya diunduh dari berkas di website.');
     if (!buku.length) w.push('Belum ada buku yang ditandai "Tampilkan di website" (tab ISBN & Terbit di setiap proyek).');
     buku.forEach((b) => { if (!b.adaSampul) w.push(`"${b.judul}" belum punya sampul.`); if (!b.p.metadata.sinopsis) w.push(`"${b.judul}" belum punya sinopsis.`); if (!b.segera && !b.p.metadata.url_gplay) w.push(`"${b.judul}" sudah terbit tetapi tautan Google Play belum diisi.`); });
     cfc.forEach((p) => { if (!p.cfc.form_url) w.push(`Call for chapter "${p.judul}" belum punya tautan Google Form.`); if (!p.cfc.subtema.length) w.push(`Call for chapter "${p.judul}" belum punya subtema.`); });
@@ -287,7 +291,7 @@ ${!b.segera ? `<div class="kotak"><h3>Cara mengutip (APA)</h3><div class="kutip"
 <section class="rapat"><div class="wadah"><h2>Alur penerbitan</h2><div class="langkah">${(web.langkah || []).map((x) => `<div class="muncul"><p style="margin:0;font-weight:600">${h(x)}</p></div>`).join('')}</div></div></section>
 <section class="rapat"><div class="wadah prosa"><h2>Skema penerbitan</h2>${W.md(web.skema)}</div></section>
 <section class="rapat"><div class="wadah"><div class="isi-buku" style="grid-template-columns:1fr 1fr"><div><h2>Ketentuan naskah</h2><ul>${(web.standar || []).map((x) => `<li>${h(x)}</li>`).join('')}</ul><p><a href="../kebijakan/">Baca kebijakan editorial →</a></p></div>
-<div class="kotak"><h3>Unduh template naskah</h3>${Object.keys(tpl).length ? `<p class="kecil redup">Tulis naskah langsung di template agar tata letak berjalan lancar.</p><div class="tombol-baris">${tpl.akademik ? `<a class="tombol garis" href="../${tpl.akademik}" download>Buku akademik</a>` : ''}${tpl.book_chapter ? `<a class="tombol garis" href="../${tpl.book_chapter}" download>Bab book chapter</a>` : ''}${tpl.novel ? `<a class="tombol garis" href="../${tpl.novel}" download>Novel</a>` : ''}</div>` : '<p class="redup">Template dikirim setelah Anda menghubungi kami.</p>'}</div></div></div></section>
+<div class="kotak"><h3>Unduh template naskah</h3>${Object.keys(tpl).length ? `<p class="kecil redup">Tulis naskah langsung di template agar tata letak berjalan lancar.</p><div class="tombol-baris">${[['akademik', 'Buku akademik'], ['book_chapter', 'Bab book chapter'], ['novel', 'Novel']].filter(([k]) => tpl[k]).map(([k, n]) => /^https?:/.test(tpl[k]) ? `<a class="tombol garis" href="${h(tpl[k])}" target="_blank" rel="noopener">${n}</a>` : `<a class="tombol garis" href="../${tpl[k]}" download>${n}</a>`).join('')}</div>` : '<p class="redup">Template dikirim setelah Anda menghubungi kami.</p>'}</div></div></div></section>
 <section class="rapat" id="call-for-chapter"><div class="wadah"><h2>Call for chapter</h2>${cfc.length ? `<div class="kabar-grid">${cfc.map((p) => { const sl = PB.cfcSlot(p); return `<a class="kabar muncul" href="../call-for-chapter/${PB.slugBuku(p)}/"><span class="lencana">Dibuka</span><h3 style="margin-top:12px">${h(p.cfc.tema || p.judul)}</h3><p class="redup kecil">${sl.kuota ? `${sl.sisa} dari ${sl.kuota} slot tersedia` : ''}${p.cfc.jadwal.abstrak ? ` · batas abstrak ${h(PB.tanggalID(p.cfc.jadwal.abstrak))}` : ''}</p></a>`; }).join('')}</div>` : '<p class="redup">Belum ada call for chapter yang dibuka. Ikuti kabar terbaru kami.</p>'}</div></section>
 <section class="rapat"><div class="wadah faq"><h2>Pertanyaan umum</h2>${(web.faq || []).map(([q, a]) => `<details><summary>${h(q)}</summary><p style="margin:10px 0 0">${h(a)}</p></details>`).join('')}</div></section>`;
     return W.halaman(C, { path: 'untuk-penulis/index.html', judul: 'Untuk penulis', deskripsi: `Alur, ketentuan naskah, template, dan call for chapter di ${pr.merek}.`, isi });
