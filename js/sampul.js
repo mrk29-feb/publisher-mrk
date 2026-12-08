@@ -328,17 +328,34 @@
   S._alat = { bungkus, pas, tulis, muat, rgba, coverFit, keRgb, lum };
   // ---------------- SAMPUL JADI (dibawa penulis / dari Novela Studio) ----------------
   // Gambar sampul dipakai apa adanya; dashboard hanya menempelkan tanda penerbit (opsional) dan barcode ISBN (belakang).
-  S.LOGO_JADI_BAWAAN = { tampil: true, posisi: 'tengah-bawah', versi: 'otomatis', ukuran: 'sedang' };
+  S.LOGO_JADI_BAWAAN = { tampil: true, posisi: 'otomatis', versi: 'otomatis', ukuran: 'kecil', v: 2 };
+  S.LOGO_BELAKANG_BAWAAN = { tampil: true, posisi: 'otomatis', versi: 'otomatis', ukuran: 'kecil', v: 2 };
+  // tingkat "keramaian" sebuah area: rata-rata beda kecerahan antarpiksel bertetangga + sebaran kecerahan
+  const keramaian = (ctx, x, y, w, h) => {
+    try {
+      const d = ctx.getImageData(Math.max(0, x | 0), Math.max(0, y | 0), Math.max(2, w | 0), Math.max(2, h | 0)); const W = d.width, Hh = d.height, a = d.data;
+      const L = (i) => 0.299 * a[i] + 0.587 * a[i + 1] + 0.114 * a[i + 2]; let tepi = 0, n = 0, jum = 0, jum2 = 0; const langkah = Math.max(1, Math.round(Math.min(W, Hh) / 60));
+      for (let yy = 0; yy < Hh - langkah; yy += langkah) for (let xx = 0; xx < W - langkah; xx += langkah) { const i = (yy * W + xx) * 4; const l = L(i); tepi += Math.abs(l - L(i + 4 * langkah)) + Math.abs(l - L(i + 4 * W * langkah)); jum += l; jum2 += l * l; n++; }
+      if (!n) return 1e9; const rata = jum / n; return tepi / n + Math.sqrt(Math.max(0, jum2 / n - rata * rata)) * 0.5;
+    } catch (e) { return 0; }
+  };
   const tempelTanda = async (ctx, W, H, profil, o) => {
     if (!o || !o.tampil) return;
     const lengkapW = await muat(profil.logo), lengkapP = await muat(profil.logo_putih), ikon = await muat(profil.ikon);
-    const lebarRel = { kecil: 0.24, sedang: 0.32, besar: 0.42 }[o.ukuran] || 0.32;
+    const lebarRel = { kecil: 0.2, sedang: 0.28, besar: 0.38 }[o.ukuran] || 0.2;
     const pakaiIkon = !lengkapW && !lengkapP && ikon; const contoh = lengkapW || lengkapP || ikon; if (!contoh) return;
     const maksW = pakaiIkon ? W * lebarRel * 0.4 : W * lebarRel; const maksH = H * 0.07;
     const sk = Math.min(maksW / contoh.width, maksH / contoh.height); const w = contoh.width * sk, h = contoh.height * sk;
-    const m = W * 0.05; const [vert, hor] = String(o.posisi || 'tengah-bawah').split('-').reverse();
-    const x = hor === 'kiri' ? m : hor === 'kanan' ? W - m - w : (W - w) / 2;
-    const y = vert === 'atas' ? m : H - m - h;
+    const m = W * 0.1; const letak = (pos) => { const [hor, vert] = String(pos).split('-'); return { x: hor === 'kiri' ? m : hor === 'kanan' ? W - m - w : (W - w) / 2, y: vert === 'atas' ? m : H - m - h }; };
+    let pos = o.posisi || 'otomatis';
+    if (pos === 'otomatis') {
+      // pilih area paling lengang agar tidak menabrak judul, nama, atau elemen yang sudah ada di sampul
+      const kandidat = ['kanan-bawah', 'kiri-bawah', 'tengah-bawah', 'kanan-atas', 'kiri-atas', 'tengah-atas'];
+      const pd = Math.max(w, h) * 0.35; let terbaik = null;
+      kandidat.forEach((k, i) => { const L = letak(k); const skor = keramaian(ctx, L.x - pd, L.y - pd, w + 2 * pd, h + 2 * pd) * (/atas/.test(k) ? 1.25 : 1) * (1 + i * 0.02); if (!terbaik || skor < terbaik.skor) terbaik = { k, skor }; });
+      pos = terbaik.k;
+    }
+    const { x, y } = letak(pos);
     const area = rataArea(ctx, x, y, w, h) || [255, 255, 255]; const gelap = lum(area) < 0.4;
     let img; let lencana = false;
     if (o.versi === 'putih') img = lengkapP || lengkapW || ikon;
@@ -352,12 +369,13 @@
   const kanvasDari = async (src, lebar) => { const i = await muat(src); if (!i) return null; const c = document.createElement('canvas'); const s = (lebar || i.width) / i.width; c.width = Math.round(i.width * s); c.height = Math.round(i.height * s); c.getContext('2d').drawImage(i, 0, 0, c.width, c.height); return c; };
   S.depanJadi = async (p, ctxData, lebar) => {
     const c = await kanvasDari(p.sampul.jadi, lebar); if (!c) return null;
-    await tempelTanda(c.getContext('2d'), c.width, c.height, ctxData.profil, Object.assign({}, S.LOGO_JADI_BAWAAN, p.sampul.jadi_logo || {}));
+    const o = Object.assign({}, S.LOGO_JADI_BAWAAN, p.sampul.jadi_logo || {}); if (p.sampul.jadi_logo && !p.sampul.jadi_logo.v) Object.assign(o, { posisi: 'otomatis', ukuran: 'kecil' }); // pengaturan v1.4 lama → bawaan baru
+    await tempelTanda(c.getContext('2d'), c.width, c.height, ctxData.profil, o);
     return c;
   };
   S.belakangJadi = async (p, ctxData, lebar) => {
     const c = await kanvasDari(p.sampul.jadi_belakang, lebar); if (!c) return null; const ctx = c.getContext('2d'); const W = c.width, H = c.height;
-    const o = Object.assign({ tampil: false, posisi: 'kiri-bawah', versi: 'otomatis', ukuran: 'kecil' }, p.sampul.jadi_belakang_logo || {});
+    const o = Object.assign({}, S.LOGO_BELAKANG_BAWAAN, p.sampul.jadi_belakang_logo || {});
     await tempelTanda(ctx, W, H, ctxData.profil, o);
     // barcode ISBN di kotak putih, pojok kanan bawah (bisa dimatikan bila sampul sudah memuat barcode)
     if (p.isbn && p.isbn.pakai && PB.isbnSah(p.isbn.nomor) && p.sampul.jadi_barcode !== false) {

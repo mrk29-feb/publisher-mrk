@@ -1,5 +1,11 @@
 # Changelog — Publisher Studio MRK
 
+## v1.4.1 (2026-12-08)
+- **Logo di sampul jadi menyesuaikan diri**: posisi bawaan "Otomatis" memilih area paling lengang (pojok/tepi bawah lebih diutamakan) agar tidak menabrak judul, nama penulis, bingkai, atau elemen lain; ukuran bawaan kecil dengan jarak tepi lebih lega; pilihan manual tetap tersedia. Pengaturan lama v1.4.0 otomatis beralih ke bawaan baru.
+- **Sampul belakang jadi**: logo penerbit kecil menyala secara bawaan (posisi otomatis), bisa dimatikan. Impor ZIP Novela membaca sampul belakang bila ada; bila tidak ada, dashboard mengingatkan untuk mengunggahnya di tab Sampul.
+- **Sampul belakang tidak lagi diberi nomor halaman dan judul berjalan**; jumlah halaman (mis. "viii + 74 hlm.") dihitung dari jumlah halaman PDF sebenarnya tanpa sampul.
+- **Halaman balik judul**: logo penerbit kecil di atas blok "Diterbitkan oleh", kontak berlabel (Surel · Laman · Instagram), dan ukuran buku memakai desimal koma (14,8 × 21 cm). EPUB ikut menyesuaikan.
+
 ## v1.4.0 (2026-12-08)
 - **Sampul jadi depan & belakang** (mis. dari Novela Studio): dipakai apa adanya; logo penerbit ditempel otomatis di sampul depan (posisi, versi putih/berwarna/otomatis, dan ukuran bisa diatur, atau dimatikan); sampul belakang jadi bisa diberi logo dan barcode ISBN (bisa dimatikan bila sampul sudah memuat barcode). Halaman judul dan balik judul di dalam buku tetap memuat identitas penerbit.
 - **Kelengkapan Perpusnas 11/2025**: berkas *halaman preliminari* (judul, balik judul, kata pengantar, daftar isi) terpisah di paket ISBN; ISBN **dan barcode** dicetak di halaman balik judul PDF dan EPUB; panel *bukti terbit* (tautan ketersediaan permanen siap salin, tanggal bukti terbit dan serah simpan); **paket serah simpan** (PDF, EPUB, sampul, metadata); **surat pernyataan keanggotaan ISBN** di Pengaturan → Profil.

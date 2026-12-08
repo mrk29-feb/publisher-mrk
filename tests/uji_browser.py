@@ -118,6 +118,10 @@ with sync_playwright() as pw:
     cek('paket Google Play Books', '00 LEMBAR ISIAN & CHECKLIST.txt' in gn and any(n.endswith('.pdf') for n in gn) and any(n.endswith('.jpg') for n in gn) and 'Google Play Books' in zipfile.ZipFile(g).read('00 LEMBAR ISIAN & CHECKLIST.txt').decode() if False else ('00 LEMBAR ISIAN & CHECKLIST.txt' in gn and any(n.endswith('.pdf') for n in gn) and any(n.endswith('.jpg') for n in gn)))
     gp = [n for n in gn if n.endswith('.pdf')][0]; open(os.path.join(OUT, 'gplay-final.pdf'), 'wb').write(zipfile.ZipFile(g).read(gp))
     imgs = subprocess.run(['pdfimages', '-list', '-f', '1', '-l', '6', os.path.join(OUT, 'gplay-final.pdf')], capture_output=True, text=True).stdout
+    jgp = int(re.search(r'Pages:\s+(\d+)', subprocess.run(['pdfinfo', os.path.join(OUT, 'gplay-final.pdf')], capture_output=True, text=True).stdout).group(1))
+    cek('sampul belakang tanpa nomor halaman', subprocess.run(['pdftotext', '-f', str(jgp), '-l', str(jgp), os.path.join(OUT, 'gplay-final.pdf'), '-'], capture_output=True, text=True).stdout.strip() == '')
+    thak = subprocess.run(['pdftotext', '-f', '1', '-l', '4', os.path.join(OUT, 'gplay-final.pdf'), '-'], capture_output=True, text=True).stdout
+    cek('balik judul: label & desimal koma', 'Laman:' in thak and 'Surel:' in thak and '15,5 × 23 cm' in thak)
     cek('barcode ISBN di halaman awal PDF', len([l for l in imgs.splitlines()[2:] if l.strip()]) >= 2, imgs.splitlines()[-1] if imgs else '')
     sz = unduh(page, lambda: page.click('button[data-aksi="zip-serah-simpan"]'), 'serah.zip', timeout=300000); cek('paket serah simpan', any('METADATA' in n for n in zipfile.ZipFile(sz).namelist()))
     w = unduh(page, lambda: page.click('button[data-aksi="paket-web"]'), 'web.zip', timeout=200000); zw = zipfile.ZipFile(w); print(zw.namelist())
