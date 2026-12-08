@@ -91,12 +91,32 @@
       { t: 'p', teks: 'Dengan hormat,', sebelum: 6 },
       { t: 'p', teks: `Bersama ini ${profil.merek} (${profil.nama_pt}) mengajukan permohonan ISBN, barcode, dan Katalog Dalam Terbitan (KDT) untuk terbitan berikut:` },
       { t: 'tabel', kepala: true, lebar: [0.06, 0.44, 0.3, 0.2], baris: [['No.', 'Judul', 'Penulis/Editor', 'Jenis terbitan'], ['1', judulLengkap(p), pen, 'Buku elektronik (PDF' + (T.lini(p, c.set).epub ? '/EPUB' : '') + ')']] },
-      { t: 'p', teks: 'Sebagai kelengkapan, kami lampirkan halaman judul, halaman hak cipta, kata pengantar, daftar isi, naskah akhir, dan surat pernyataan keaslian karya. Terbitan ini ditujukan untuk umum dan akan tersedia di Google Play Buku serta laman katalog penerbit.' },
+      { t: 'p', teks: 'Sebagai kelengkapan, kami lampirkan halaman judul, halaman hak cipta, kata pengantar, daftar isi, naskah akhir, dan surat pernyataan keaslian karya. Terbitan ini ditujukan untuk umum dan akan tersedia di Google Play Books serta laman katalog penerbit.' },
       { t: 'p', teks: 'Demikian permohonan ini kami sampaikan. Atas perhatian dan kerja samanya, kami ucapkan terima kasih.' },
       { t: 'ttd', kolom: [{ atas: ' ' }, ttdPenerbit(profil, c.tanggal, c.pakai_ttd)] }
     ] };
   };
   // 2. Pernyataan keaslian karya
+  // Surat pernyataan menjadi anggota ISBN Perpusnas (pendaftaran akun penerbit, Perpusnas 11/2025 Pasal 7).
+  // Format resmi ada di Lampiran I; teks ini disusun mengikuti kewajiban dalam peraturan dan perlu dicocokkan dengan format terbaru di situs ISBN.
+  Dk.keanggotaanIsbn = (c) => {
+    const pr = c.profil; const alamat = [pr.alamat, pr.kota, pr.provinsi, pr.kode_pos].filter(Boolean).join(', ');
+    return { judul: 'Surat Pernyataan Keanggotaan ISBN', judul_berkas: `Surat Pernyataan Keanggotaan ISBN - ${pr.nama_pt || pr.merek}`, kop: true, blok: [
+      { t: 'judul', teks: 'SURAT PERNYATAAN', garis: true, sebelum: 4 }, { t: 'p', teks: 'Menjadi Anggota Layanan ISBN Perpustakaan Nasional Republik Indonesia', rata: 'tengah' }, { t: 'spasi' },
+      { t: 'p', teks: 'Yang bertanda tangan di bawah ini:' },
+      tabelId([['Nama', pr.direktur || '-'], ['Jabatan', pr.jabatan || 'Direktur'], ['Nama penerbit', `${pr.nama_pt || '-'}${pr.merek ? ` (merek: ${pr.merek})` : ''}`], ['Alamat', alamat || '-'], ['NIB', pr.nib || '-'], ['Situs web resmi', pr.website ? 'https://' + PB.domain(pr) : '-'], ['Email / telepon', [pr.email, pr.wa || pr.telepon].filter(Boolean).join(' / ') || '-']]),
+      { t: 'p', teks: 'dengan ini menyatakan bersedia menjadi anggota layanan ISBN Perpustakaan Nasional Republik Indonesia dan sanggup:' },
+      { t: 'daftar', bernomor: true, item: [
+        'menggunakan ISBN hanya untuk karya terbitan sendiri yang disebarluaskan kepada publik, serta tidak memperjualbelikan, memindahtangankan, atau menyalahgunakan ISBN;',
+        'menerbitkan karya dalam jangka waktu yang ditetapkan setelah ISBN diterima, lalu mengisi bukti terbit beserta tautan ketersediaan karya yang permanen dan dapat diakses publik;',
+        'tidak mengubah data bibliografis karya yang telah memperoleh ISBN;',
+        'melaksanakan serah simpan karya cetak dan karya rekam kepada Perpustakaan Nasional dan perpustakaan provinsi sesuai ketentuan peraturan perundang-undangan;',
+        'mengelola situs web resmi yang aktif, diperbarui secara berkala, memuat identitas penerbit dan katalog terbitan, serta tidak mempromosikan layanan penerbitan yang menawarkan pencantuman ISBN;',
+        'menerima sanksi sesuai Peraturan Perpustakaan Nasional tentang Layanan ISBN apabila tidak memenuhi kewajiban tersebut.'] },
+      { t: 'p', teks: 'Demikian surat pernyataan ini dibuat dengan sebenarnya untuk dipergunakan sebagaimana mestinya.' },
+      { t: 'ttd', kolom: [{ atas: ' ' }, { atas: `${pr.kota || ''}, ${PB.tanggalID(c.tanggal)}`, jabatan: `${pr.jabatan || 'Direktur'} ${pr.nama_pt || ''}`.trim(), nama: pr.direktur || '....................', materai: true, ttd: c.pakai_ttd ? pr.ttd : '', stempel: c.pakai_ttd ? pr.stempel : '' }] }
+    ] };
+  };
   Dk.keaslian = (p, c, o) => {
     const ai = (p.metadata.pernyataan_ai_penulis || 'tidak ada / sebutkan bila ada');
     return { judul: 'Surat Pernyataan Keaslian Karya', judul_berkas: `Pernyataan Keaslian - ${o.nama} - ${p.judul}`, kop: false, blok: [
@@ -125,7 +145,7 @@
     const ed = PB.penulisProyek(p, kamus).editor; if (ed.length) baris.push(['Editor', ed.map(PB.namaLengkap).join(', ')]);
     if (p.isbn && p.isbn.nomor) baris.push(['ISBN', p.isbn.nomor + ' (PDF)']); else if (p.isbn && p.isbn.pakai) baris.push(['ISBN', 'dalam proses pengajuan ke Perpustakaan Nasional RI']);
     if (p.layout && p.layout.halaman_total) baris.push(['Jumlah halaman', `${PB.romawi(p.layout.halaman_romawi)} + ${p.layout.halaman_arab || p.layout.halaman_inti} halaman`]);
-    baris.push(['Penerbit', `${profil.merek} (${profil.nama_pt})`]); baris.push(['Format', 'Buku elektronik, ' + (p.metadata.url_gplay ? 'tersedia di Google Play Buku' : 'didistribusikan melalui Google Play Buku')]);
+    baris.push(['Penerbit', `${profil.merek} (${profil.nama_pt})`]); baris.push(['Format', 'Buku elektronik, ' + (p.metadata.url_gplay ? 'tersedia di Google Play Books' : 'didistribusikan melalui Google Play Books')]);
     if (terbit) baris.push(['Tanggal terbit', PB.tanggalID(p.metadata.tanggal_terbit)]);
     return { judul: 'Surat Keterangan', judul_berkas: `Surat Keterangan ${terbit ? 'Terbit' : 'Penerimaan Naskah'} - ${bab ? bab.judul : p.judul}`, blok: [
       { t: 'judul', teks: terbit ? 'SURAT KETERANGAN TERBIT' : 'SURAT KETERANGAN PENERIMAAN NASKAH', garis: true }, { t: 'nomor', teks: 'Nomor: ' + nomor },
@@ -268,7 +288,7 @@
     const layanan = [
       'Penilaian kelayakan naskah dan telaah isi' + (novel ? '' : ' oleh penelaah bidang'), 'Penyuntingan dan pemeriksaan bahasa', 'Tata letak sesuai standar lini penerbit', 'Desain sampul khusus',
       novel ? 'Pengurusan ISBN ke Perpustakaan Nasional bila dipilih (untuk naskah yang memenuhi ketentuan)' : 'Pengurusan ISBN dan KDT ke Perpustakaan Nasional untuk naskah yang memenuhi ketentuan',
-      'Distribusi e-book di Google Play Buku', 'Halaman buku di website penerbit (katalog, cuplikan, dan data bibliografis)', novel ? 'Materi promosi buku' : 'Surat keterangan terbit dan materi promosi buku', 'Laporan royalti berkala'
+      'Distribusi e-book di Google Play Books', 'Halaman buku di website penerbit (katalog, cuplikan, dan data bibliografis)', novel ? 'Materi promosi buku' : 'Surat keterangan terbit dan materi promosi buku', 'Laporan royalti berkala'
     ];
     const rek = profil.rekening || {};
     return { judul: 'Rincian Layanan Penerbitan', judul_berkas: `Rincian Layanan ${profil.merek || ''}${o.kepada ? ' - ' + o.kepada : ''}`, blok: [

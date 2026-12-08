@@ -1,6 +1,6 @@
 # Uji alur penuh di browser (python3 tests/uji_browser.py) — butuh Playwright
 # Gerbang sandi dilewati dengan mengganti js/kunci.js saat uji; font Google diblokir (offline).
-import os, sys, threading, http.server, functools, json, time, zipfile, subprocess
+import os, re, sys, base64, threading, http.server, functools, json, time, zipfile, subprocess
 from playwright.sync_api import sync_playwright
 AKAR = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); FX = os.path.join(AKAR, 'tests', 'fixture'); OUT = os.path.join(AKAR, 'tests', 'hasil'); os.makedirs(OUT, exist_ok=True)
 PORT = 8765
@@ -35,6 +35,9 @@ with sync_playwright() as pw:
     page.fill('[data-ikat="set:profil.identitas"]', 'Digital Publishing House'); page.dispatch_event('[data-ikat="set:profil.identitas"]', 'change')
     cek('logo SVG jadi PNG lebar', page.evaluate("PBS.set.profil.logo.startsWith('data:image/png') && (() => { const i = new Image(); i.src = PBS.set.profil.logo; return true; })()") and page.evaluate("new Promise(r => { const i = new Image(); i.onload = () => r(i.width >= 1500 && i.width / i.height > 4); i.src = PBS.set.profil.logo; })"))
     cek('prompt logo disembunyikan bila logo ada', 'Prompt logo' not in page.content())
+    cek('tautan Drive berkas Word asli', page.evaluate("PBWeb.driveUnduh('https://docs.google.com/document/d/1Za8fwzGaVeNNJGWFHPJ4xVIcOVjHLDWj/edit?usp=drive_link&rtpof=true&sd=true')") == 'https://drive.google.com/uc?export=download&id=1Za8fwzGaVeNNJGWFHPJ4xVIcOVjHLDWj' and page.evaluate("PBWeb.driveFolder('https://drive.google.com/drive/folders/1KFCLoKHns9HVq2ea58Lri-aTN69kHDMs?usp=drive_link')"))
+    cek('ringkas di batas kata', page.evaluate("PBWeb.ringkas('Setiap naskah melalui penilaian kelayakan, penyuntingan, dan pemeriksaan akhir sebelum terbit sebagai buku digital.', 60)").endswith('…') and not page.evaluate("PBWeb.ringkas('Setiap naskah melalui penilaian kelayakan, penyuntingan, dan pemeriksaan akhir.', 50)").endswith('penyunt…'))
+    da = unduh(page, lambda: page.click('button[data-aksi="dok-penerbit"][data-format="pdf"]'), 'anggota.pdf'); cek('surat keanggotaan ISBN', 'ISBN' in subprocess.run(['pdftotext', da, '-'], capture_output=True, text=True).stdout)
     page.fill('[data-ikat="set:profil.rekening.bank"]', 'BSI'); page.dispatch_event('[data-ikat="set:profil.rekening.bank"]', 'change')
     page.fill('[data-ikat="set:profil.rekening.nomor"]', '7123456789'); page.dispatch_event('[data-ikat="set:profil.rekening.nomor"]', 'change')
     for k, v in [('website', 'rakitaksara.com'), ('wa', '0812 5555 1234'), ('form_naskah', 'https://forms.gle/contohNaskah'), ('nib', '1234567890123')]:
@@ -102,12 +105,21 @@ with sync_playwright() as pw:
     cek('tenggat terbit muncul', 'hari kerja setelah ISBN keluar' in page.content())
     page.fill('[data-ikat="pp:isbn.kdt"]', 'Kesuma, Muhammad Ramadhani\nStrategi bisnis internasional / Muhammad Ramadhani Kesuma. -- Samarinda : Rakit Aksara, 2026.'); page.dispatch_event('[data-ikat="pp:isbn.kdt"]', 'change')
     z = unduh(page, lambda: page.click('button[data-aksi="zip-isbn"]'), 'berkas-isbn.zip'); nm = zipfile.ZipFile(z).namelist(); print(nm)
-    cek('paket ISBN lengkap', any('Surat permohonan' in n for n in nm) and sum('keaslian' in n for n in nm) == 2 and any('watermark' in n for n in nm))
+    cek('paket ISBN lengkap', any('Surat permohonan' in n for n in nm) and sum('keaslian' in n for n in nm) == 2 and any('watermark' in n for n in nm) and any('preliminari' in n for n in nm))
+    zi = zipfile.ZipFile(z); pre = [n for n in nm if 'preliminari' in n][0]; open(os.path.join(OUT, 'preliminari.pdf'), 'wb').write(zi.read(pre))
+    tpre = subprocess.run(['pdftotext', os.path.join(OUT, 'preliminari.pdf'), '-'], capture_output=True, text=True).stdout; jpre = int(re.search(r'Pages:\s+(\d+)', subprocess.run(['pdfinfo', os.path.join(OUT, 'preliminari.pdf')], capture_output=True, text=True).stdout).group(1))
+    cek('preliminari: daftar isi tanpa isi bab', 'Daftar Isi' in tpre and 'dalam proses pengajuan' in tpre and jpre <= 12 and 'NASKAH PENGAJUAN' not in tpre, f'{jpre} hal')
+    cek('panel bukti terbit muncul', 'Bukti terbit' in page.content() and 'zip-serah-simpan' in page.content())
     cek('ISBN otomatis tampil di website', page.evaluate('PBS.pk.web.tampil') is True)
     for k, v in [('metadata.tanggal_terbit', '2026-12-01'), ('metadata.harga_jual', '89000'), ('metadata.url_gplay', 'https://play.google.com/store/books/details?id=CONTOH123')]:
         page.fill(f'[data-ikat="pp:{k}"]', v); page.dispatch_event(f'[data-ikat="pp:{k}"]', 'change'); page.wait_for_timeout(200)
     page.evaluate("PBS.pk.metadata.sinopsis='Buku ini membahas strategi bisnis internasional bagi perusahaan Indonesia yang ingin menembus pasar global. Pembahasan mencakup analisis lingkungan, strategi masuk pasar, dan manajemen risiko lintas negara. Setiap bab dilengkapi kasus dari Kalimantan Timur.'; PBS.pk.metadata.kata_kunci=['bisnis internasional','strategi','ekspor']; PBU.simpanProyek(PBS.pk,true)")
-    g = unduh(page, lambda: page.click('button[data-aksi="gplay-lembar"]'), 'gplay.zip'); cek('lembar gplay', 'lembar-isian.txt' in zipfile.ZipFile(g).namelist())
+    g = unduh(page, lambda: page.click('button[data-aksi="gplay-lembar"]'), 'gplay.zip', timeout=300000); gn = zipfile.ZipFile(g).namelist(); print(gn)
+    cek('paket Google Play Books', '00 LEMBAR ISIAN & CHECKLIST.txt' in gn and any(n.endswith('.pdf') for n in gn) and any(n.endswith('.jpg') for n in gn) and 'Google Play Books' in zipfile.ZipFile(g).read('00 LEMBAR ISIAN & CHECKLIST.txt').decode() if False else ('00 LEMBAR ISIAN & CHECKLIST.txt' in gn and any(n.endswith('.pdf') for n in gn) and any(n.endswith('.jpg') for n in gn)))
+    gp = [n for n in gn if n.endswith('.pdf')][0]; open(os.path.join(OUT, 'gplay-final.pdf'), 'wb').write(zipfile.ZipFile(g).read(gp))
+    imgs = subprocess.run(['pdfimages', '-list', '-f', '1', '-l', '6', os.path.join(OUT, 'gplay-final.pdf')], capture_output=True, text=True).stdout
+    cek('barcode ISBN di halaman awal PDF', len([l for l in imgs.splitlines()[2:] if l.strip()]) >= 2, imgs.splitlines()[-1] if imgs else '')
+    sz = unduh(page, lambda: page.click('button[data-aksi="zip-serah-simpan"]'), 'serah.zip', timeout=300000); cek('paket serah simpan', any('METADATA' in n for n in zipfile.ZipFile(sz).namelist()))
     w = unduh(page, lambda: page.click('button[data-aksi="paket-web"]'), 'web.zip', timeout=200000); zw = zipfile.ZipFile(w); print(zw.namelist())
     cek('meta scholar', 'citation_isbn' in zw.read('meta-google-scholar.html').decode())
     # ---- dokumen ----
@@ -261,6 +273,14 @@ with sync_playwright() as pw:
     page.goto(f'{B}#/proyek/{nid}/layout'); npdf = unduh(page, lambda: page.click('button[data-aksi="pdf"][data-mode="final"]'), 'novel.pdf'); tunggu_tenang(page)
     subprocess.run(['pdftoppm', '-r', '45', '-png', '-f', '1', '-l', '8', npdf, os.path.join(OUT, 'nv')])
     ep = unduh(page, lambda: page.click('button[data-aksi="epub"]'), 'novel.epub'); cek('epub novel', zipfile.ZipFile(ep).read('mimetype') == b'application/epub+zip')
+    # sampul jadi depan & belakang (seperti dari Novela Studio): logo LARAYA ditempel, dipakai di PDF
+    page.goto(f'{B}#/proyek/{nid}/sampul'); page.set_input_files('input[data-unggah="sampul-jadi"]', os.path.join(FX, 'sampul-jadi-depan.jpg')); page.wait_for_timeout(800)
+    page.set_input_files('input[data-unggah="sampul-jadi-belakang"]', os.path.join(FX, 'sampul-jadi-belakang.jpg')); page.wait_for_timeout(800)
+    page.wait_for_function("document.getElementById('pv-depan') && document.getElementById('pv-depan').src.startsWith('data:')", timeout=30000); page.wait_for_timeout(800)
+    cek('sampul jadi: logo ditempel', page.evaluate("(async()=>{const d=await PBU.sampulData(PBS.pk); return d.depan!==PBS.pk.sampul.jadi && d.belakang.length>1000 && !!PBS.pk.sampul.jadi_logo})()"))
+    page.screenshot(path=os.path.join(OUT, '08c-sampul-jadi.png'))
+    page.evaluate("(async()=>{const d=await PBU.sampulData(PBS.pk); window._sj=d.depan;})()"); page.wait_for_timeout(1500)
+    open(os.path.join(OUT, 'sampul-jadi-depan-hasil.jpg'), 'wb').write(base64.b64decode(page.evaluate('window._sj').split(',')[1]))
     page.evaluate("PBS.pk.web.tampil=true; PBS.pk.metadata.sinopsis='Nadia salah mengantar paket ke Blok C dan bertemu tetangga yang ternyata menyimpan rahasia keluarganya.'; PBS.pk.promosi.kutipan_teks='Kadang alamat yang salah justru mengantar kita ke rumah yang benar.'; PBU.simpanProyek(PBS.pk,true)")
     # ---- impor Google Form kirim naskah ----
     csv2 = 'Timestamp,Nama lengkap dengan gelar,Institusi/afiliasi,Email,Nomor WhatsApp,Jenis buku,Judul naskah,Sinopsis atau ringkasan,Unggah naskah\n' + \

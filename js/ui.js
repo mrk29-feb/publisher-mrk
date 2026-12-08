@@ -24,7 +24,11 @@
     S.set.harga.items.forEach((x) => { if (D.NAMA_HARGA_LAMA[x.id] && x.nama === D.NAMA_HARGA_LAMA[x.id]) x.nama = D.HARGA_BAWAAN.find((h) => h.id === x.id).nama; });
     S.set.web = Object.assign(PB.salin(D.WEB_BAWAAN), { tema: 'klasik', warna: null }, S.set.web || {});
     if (S.set.web.tentang === D.TENTANG_LAMA) S.set.web.tentang = D.WEB_BAWAAN.tentang;
-    S.set.web.template_drive = Object.assign({ akademik: '', book_chapter: '', novel: '' }, S.set.web.template_drive || {});
+    // v1.4: jawaban FAQ Google Scholar bawaan diperbarui; penamaan "Google Play Books" diseragamkan di teks milik pengguna
+    (S.set.web.faq || []).forEach((f) => { if (Array.isArray(f) && f[1] === D.FAQ_SCHOLAR_LAMA) f[1] = D.WEB_BAWAAN.faq.find((x) => /Scholar/.test(x[0]))[1]; });
+    const gpBooks = (v) => (typeof v === 'string' ? v.replace(/Google Play Buku/g, 'Google Play Books').replace(/Google Play Book(?!s)/g, 'Google Play Books') : Array.isArray(v) ? v.map(gpBooks) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, gpBooks(x)])) : v);
+    S.set.web = gpBooks(S.set.web); if (typeof S.set.perjanjian === 'string') S.set.perjanjian = gpBooks(S.set.perjanjian); if (S.set.teks_pola) S.set.teks_pola = gpBooks(S.set.teks_pola);
+    S.set.web.template_drive = Object.assign({ akademik: '', book_chapter: '', novel: '', folder: '' }, S.set.web.template_drive || {});
     S.set.kabar = S.set.kabar || []; S.set.impor_form = S.set.impor_form || [];
     S.set.pajak = Object.assign({}, D.PAJAK_BAWAAN, S.set.pajak || {}); S.set.royalti = Object.assign({}, D.ROYALTI_BAWAAN, S.set.royalti || {});
     if (!S.set.checklist) S.set.checklist = PB.salin(D.CHECKLIST);

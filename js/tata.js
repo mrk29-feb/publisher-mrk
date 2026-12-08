@@ -324,6 +324,8 @@
     if (B.book_chapter) { if (B.editor.length) baris.push('Editor: ' + B.editor.map(PB.namaLengkap).join(', ')); } else baris.push('Penulis: ' + B.penulis.map(PB.namaLengkap).join(', '));
     if (md.penyunting) baris.push('Penyunting: ' + md.penyunting); if (md.penata_letak) baris.push('Penata letak: ' + md.penata_letak); if (md.desain_sampul) baris.push('Desain sampul: ' + md.desain_sampul);
     baris.push(' '); baris.push(`${md.edisi || 'Edisi pertama'}, ${md.tanggal_terbit ? PB.BULAN[+md.tanggal_terbit.slice(5, 7) - 1] + ' ' + tahun : tahun}`); baris.push(totalHal); if (isbnTeks) baris.push({ text: isbnTeks, bold: true });
+    // ISBN + barcode di halaman awal e-book (Perpusnas 11/2025, Pasal 16): halaman balik judul
+    if (p.isbn && p.isbn.pakai && !opsi.dummy && PB.isbnSah(p.isbn.nomor) && root.PBSampul) { const bc = root.PBSampul.barcode(p.isbn.nomor, 4); if (bc) baris.push({ image: bc.toDataURL('image/png'), fit: [110, 48], margin: [0, 4, 0, 2] }); }
     const kdt = []; if (p.isbn && p.isbn.pakai && !opsi.dummy) { if (p.isbn.kdt_gambar) { const k = await T.gambarSiap(p.isbn.kdt_gambar, 1400); if (k) kdt.push({ image: k.data, fit: [lebarIsi, 140], margin: [0, 6, 0, 6] }); } else if (p.isbn.kdt) kdt.push({ table: { widths: ['*'], body: [[{ text: [{ text: 'Katalog Dalam Terbitan (KDT)\n', bold: true }, p.isbn.kdt], fontSize: 7, lineHeight: 1.2 }]] }, layout: { hLineWidth: () => 0.4, vLineWidth: () => 0.4 }, margin: [0, 6, 0, 6] }); }
     const penerbitBaris = [{ text: 'Diterbitkan oleh:', italics: true }, { text: profil.merek || '', bold: true }, profil.nama_pt || '', [profil.alamat, profil.kota, profil.provinsi, profil.kode_pos].filter(Boolean).join(', '), [profil.email, profil.website].filter(Boolean).join(' · ')];
     if (profil.ikapi) penerbitBaris.push('Anggota IKAPI ' + profil.ikapi);
@@ -345,6 +347,7 @@
     const tempatDaftar = isi.length; // disisipkan setelah semua entri diketahui
     // 6. bab
     const ctxBabs = [];
+    const awalIsi = isi.length; // untuk berkas preliminari ISBN: dipotong mulai dari sini
     const babs = opsi.cuplikan ? B.bab.slice(0, opsi.cuplikan_bab || 1) : B.bab;
     for (let i = 0; i < babs.length; i++) {
       const b = babs[i]; const idBab = tandai('bab_' + i); const ctx = ctxKosong(idBab, b.gambar, b.catatan); ctxBabs.push(ctx);
@@ -375,7 +378,7 @@
       }
     } else {
       const id = tandai('cuplikan'); isi.push(halBaru());
-      isi.push({ id, stack: [{ text: 'Cuplikan', style: 'judulDepan', margin: [0, H * 0.2, 0, 10] }, { text: `Ini adalah cuplikan dari buku "${B.judul}". Edisi lengkap tersedia di Google Play Buku${md.url_gplay ? ':' : '.'}`, alignment: 'center', style: 'isi' }, md.url_gplay ? { text: md.url_gplay, alignment: 'center', color: '#1f3a5f', link: md.url_gplay, margin: [0, 6, 0, 0], fontSize: 9 } : { text: '' }, { text: profil.merek + (profil.website ? ' · ' + profil.website : ''), alignment: 'center', margin: [0, 20, 0, 0], style: 'kecil' }] });
+      isi.push({ id, stack: [{ text: 'Cuplikan', style: 'judulDepan', margin: [0, H * 0.2, 0, 10] }, { text: `Ini adalah cuplikan dari buku "${B.judul}". Edisi lengkap tersedia di Google Play Books${md.url_gplay ? ':' : '.'}`, alignment: 'center', style: 'isi' }, md.url_gplay ? { text: md.url_gplay, alignment: 'center', color: '#1f3a5f', link: md.url_gplay, margin: [0, 6, 0, 0], fontSize: 9 } : { text: '' }, { text: profil.merek + (profil.website ? ' · ' + profil.website : ''), alignment: 'center', margin: [0, 20, 0, 0], style: 'kecil' }] });
     }
     // 8. sampul belakang
     const adaBelakang = opsi.belakang && opsi.sampulBelakang && !opsi.cuplikan;
@@ -395,6 +398,8 @@
       });
     }
     isi.splice(tempatDaftar, 0, ...blokDaftar);
+    // berkas preliminari (halaman judul, balik judul, prakata, daftar isi) untuk pengajuan ISBN: nomor halaman tetap dari naskah lengkap (lintasan 1)
+    if (opsi.preliminari && posisi) isi.splice(awalIsi + blokDaftar.length);
     // nomor halaman & judul berjalan
     const polos = new Set(); const babPerHal = {};
     if (posisi) {
@@ -429,7 +434,7 @@
       },
       content: isi
     };
-    if (opsi.dummy) dd.watermark = { text: 'NASKAH PENGAJUAN ISBN', color: '#9aa7b8', opacity: 0.18, bold: true, fontSize: 30 };
+    if (opsi.dummy && !opsi.preliminari) dd.watermark = { text: 'NASKAH PENGAJUAN ISBN', color: '#9aa7b8', opacity: 0.18, bold: true, fontSize: 30 };
     else if (opsi.tanda_air) dd.watermark = { text: opsi.tanda_air, color: '#9aa7b8', opacity: 0.07, bold: true, fontSize: 22 };
     if (opsi.sampul && opsi.sampulDepan) dd.background = (c) => (c === 1 ? { canvas: [{ type: 'rect', x: 0, y: 0, w: W, h: H, color: '#ffffff' }] } : null);
     return dd;
@@ -500,7 +505,8 @@ table{border-collapse:collapse;width:100%;font-size:.8em;margin:.5em 0 1em;} td,
     tambah('judulbuku', 'judul.xhtml', B.judul, `<div class="judulbuku"><h1>${escX(B.judul)}</h1>${B.subjudul ? `<p><i>${escX(B.subjudul)}</i></p>` : ''}<p>${escX(byline)}</p><p>${escX(B.profil.merek || '')}</p></div>`, false);
     const md = p.metadata; const th = (md.tanggal_terbit || PB.hariIni()).slice(0, 4);
     const hak = [`${B.judul}${B.subjudul ? ': ' + B.subjudul : ''}`, byline, `${md.edisi || 'Edisi pertama'}, ${th}`, p.isbn && p.isbn.pakai && p.isbn.nomor ? `ISBN: ${p.isbn.nomor} (EPUB)` : '', p.isbn && p.isbn.kdt ? 'Katalog Dalam Terbitan (KDT): ' + p.isbn.kdt : '', `Diterbitkan oleh ${B.profil.merek || ''}, ${B.profil.nama_pt || ''}. ${[B.profil.alamat, B.profil.kota].filter(Boolean).join(', ')}. ${[B.profil.email, B.profil.website].filter(Boolean).join(' · ')}`, `© ${th}. Hak cipta dilindungi Undang-Undang Nomor 28 Tahun 2014 tentang Hak Cipta. Dilarang memperbanyak sebagian atau seluruh isi buku ini tanpa izin tertulis dari penulis dan penerbit.`, md.pernyataan_ai || '', B.akademik ? '' : 'Buku ini adalah karya fiksi. Kemiripan dengan kejadian atau orang nyata adalah kebetulan belaka.'].filter(Boolean);
-    tambah('hakcipta', 'hakcipta.xhtml', 'Hak Cipta', `<div class="hakcipta">${hak.map((x) => `<p>${escX(x)}</p>`).join('')}</div>`, false);
+    let barcodeHtml = ''; if (p.isbn && p.isbn.pakai && PB.isbnSah(p.isbn.nomor) && root.PBSampul) { const bc = root.PBSampul.barcode(p.isbn.nomor, 4); const nama = bc ? await simpanGambar(bc.toDataURL('image/png')) : null; if (nama) barcodeHtml = `<p><img src="${nama}" alt="Barcode ISBN ${escX(p.isbn.nomor)}" style="width:40%;max-width:12em"/></p>`; }
+    tambah('hakcipta', 'hakcipta.xhtml', 'Hak Cipta', `<div class="hakcipta">${hak.map((x) => `<p>${escX(x)}</p>`).join('')}${barcodeHtml}</div>`, false);
     for (let i = 0; i < B.depan.length; i++) { const d = B.depan[i]; const c = []; tambah('depan' + i, `depan${i}.xhtml`, d.judul, `<section>${d.jenis === 'persembahan' ? '' : `<h1>${escX(d.judul)}</h1>`}${await blokHtml(d.blok, d.gambar, c)}</section>`, d.jenis !== 'persembahan'); }
     for (let i = 0; i < B.bab.length; i++) {
       const b = B.bab[i]; const c = [];

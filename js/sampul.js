@@ -326,6 +326,49 @@
   S.gelapkan = (hex, kontrasMin) => { let [r, g, b] = keRgb(hex); for (let i = 0; i < 30 && S.kontras([r, g, b], '#ffffff') < (kontrasMin || 7); i++) { r *= 0.9; g *= 0.9; b *= 0.9; } const hx = (v) => Math.round(v).toString(16).padStart(2, '0'); return '#' + hx(r) + hx(g) + hx(b); };
   S.campur = (a, b, t) => { const x = keRgb(a), y = keRgb(b); const hx = (v) => Math.round(v).toString(16).padStart(2, '0'); return '#' + [0, 1, 2].map((i) => hx(x[i] + (y[i] - x[i]) * t)).join(''); };
   S._alat = { bungkus, pas, tulis, muat, rgba, coverFit, keRgb, lum };
+  // ---------------- SAMPUL JADI (dibawa penulis / dari Novela Studio) ----------------
+  // Gambar sampul dipakai apa adanya; dashboard hanya menempelkan tanda penerbit (opsional) dan barcode ISBN (belakang).
+  S.LOGO_JADI_BAWAAN = { tampil: true, posisi: 'tengah-bawah', versi: 'otomatis', ukuran: 'sedang' };
+  const tempelTanda = async (ctx, W, H, profil, o) => {
+    if (!o || !o.tampil) return;
+    const lengkapW = await muat(profil.logo), lengkapP = await muat(profil.logo_putih), ikon = await muat(profil.ikon);
+    const lebarRel = { kecil: 0.24, sedang: 0.32, besar: 0.42 }[o.ukuran] || 0.32;
+    const pakaiIkon = !lengkapW && !lengkapP && ikon; const contoh = lengkapW || lengkapP || ikon; if (!contoh) return;
+    const maksW = pakaiIkon ? W * lebarRel * 0.4 : W * lebarRel; const maksH = H * 0.07;
+    const sk = Math.min(maksW / contoh.width, maksH / contoh.height); const w = contoh.width * sk, h = contoh.height * sk;
+    const m = W * 0.05; const [vert, hor] = String(o.posisi || 'tengah-bawah').split('-').reverse();
+    const x = hor === 'kiri' ? m : hor === 'kanan' ? W - m - w : (W - w) / 2;
+    const y = vert === 'atas' ? m : H - m - h;
+    const area = rataArea(ctx, x, y, w, h) || [255, 255, 255]; const gelap = lum(area) < 0.4;
+    let img; let lencana = false;
+    if (o.versi === 'putih') img = lengkapP || lengkapW || ikon;
+    else if (o.versi === 'warna') img = lengkapW || ikon || lengkapP;
+    else img = gelap ? (lengkapP || lengkapW || ikon) : (lengkapW || ikon || lengkapP);
+    if (gelap && img !== lengkapP && o.versi !== 'warna') lencana = true; // logo berwarna di area gelap: beri latar putih
+    if (o.versi === 'warna' && gelap) lencana = true;
+    if (lencana) { const pd = h * 0.3; ctx.fillStyle = 'rgba(255,255,255,.92)'; ctx.beginPath(); ctx.roundRect(x - pd, y - pd, w + 2 * pd, h + 2 * pd, pd); ctx.fill(); }
+    ctx.save(); if (!lencana && img === lengkapP) { ctx.shadowColor = 'rgba(0,0,0,.35)'; ctx.shadowBlur = W * 0.01; } ctx.drawImage(img, x, y, w, h); ctx.restore();
+  };
+  const kanvasDari = async (src, lebar) => { const i = await muat(src); if (!i) return null; const c = document.createElement('canvas'); const s = (lebar || i.width) / i.width; c.width = Math.round(i.width * s); c.height = Math.round(i.height * s); c.getContext('2d').drawImage(i, 0, 0, c.width, c.height); return c; };
+  S.depanJadi = async (p, ctxData, lebar) => {
+    const c = await kanvasDari(p.sampul.jadi, lebar); if (!c) return null;
+    await tempelTanda(c.getContext('2d'), c.width, c.height, ctxData.profil, Object.assign({}, S.LOGO_JADI_BAWAAN, p.sampul.jadi_logo || {}));
+    return c;
+  };
+  S.belakangJadi = async (p, ctxData, lebar) => {
+    const c = await kanvasDari(p.sampul.jadi_belakang, lebar); if (!c) return null; const ctx = c.getContext('2d'); const W = c.width, H = c.height;
+    const o = Object.assign({ tampil: false, posisi: 'kiri-bawah', versi: 'otomatis', ukuran: 'kecil' }, p.sampul.jadi_belakang_logo || {});
+    await tempelTanda(ctx, W, H, ctxData.profil, o);
+    // barcode ISBN di kotak putih, pojok kanan bawah (bisa dimatikan bila sampul sudah memuat barcode)
+    if (p.isbn && p.isbn.pakai && PB.isbnSah(p.isbn.nomor) && p.sampul.jadi_barcode !== false) {
+      const bc = S.barcode(p.isbn.nomor, 5); if (bc) { const bw = W * 0.3, bh = bw * bc.height / bc.width, m = W * 0.05, pd = W * 0.012; ctx.fillStyle = '#fff'; ctx.fillRect(W - m - bw - pd, H - m - bh - pd, bw + 2 * pd, bh + 2 * pd); ctx.drawImage(bc, W - m - bw, H - m - bh, bw, bh); }
+    }
+    return c;
+  };
+  // pintu tunggal: sampul akhir yang dipakai PDF, EPUB, website, promosi
+  S.depanAkhir = async (p, ctxData, lebar) => (p.sampul.jadi ? (await S.depanJadi(p, ctxData, lebar)) : null) || S.depan(p, ctxData, lebar);
+  S.belakangAkhir = async (p, ctxData, lebar) => (p.sampul.jadi_belakang ? (await S.belakangJadi(p, ctxData, lebar)) : null) || S.belakang(p, ctxData, lebar);
+
   S.keBlob = (c, tipe, q) => new Promise((res) => c.toBlob(res, tipe || 'image/jpeg', q || 0.92));
   S.keData = (c, tipe, q) => c.toDataURL(tipe || 'image/jpeg', q || 0.92);
 

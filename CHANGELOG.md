@@ -1,5 +1,14 @@
 # Changelog — Publisher Studio MRK
 
+## v1.4.0 (2026-12-08)
+- **Sampul jadi depan & belakang** (mis. dari Novela Studio): dipakai apa adanya; logo penerbit ditempel otomatis di sampul depan (posisi, versi putih/berwarna/otomatis, dan ukuran bisa diatur, atau dimatikan); sampul belakang jadi bisa diberi logo dan barcode ISBN (bisa dimatikan bila sampul sudah memuat barcode). Halaman judul dan balik judul di dalam buku tetap memuat identitas penerbit.
+- **Kelengkapan Perpusnas 11/2025**: berkas *halaman preliminari* (judul, balik judul, kata pengantar, daftar isi) terpisah di paket ISBN; ISBN **dan barcode** dicetak di halaman balik judul PDF dan EPUB; panel *bukti terbit* (tautan ketersediaan permanen siap salin, tanggal bukti terbit dan serah simpan); **paket serah simpan** (PDF, EPUB, sampul, metadata); **surat pernyataan keanggotaan ISBN** di Pengaturan → Profil.
+- **Paket Google Play Books** (ZIP): PDF, EPUB, sampul JPG, lembar isian berurutan sesuai formulir Pusat Partner, dan checklist publikasi.
+- **Template naskah dari Google Drive**: tautan berkas Word (`/file/d/…` atau `…rtpof=true`) diubah menjadi unduhan berkas asli sehingga penomoran dan daftar isi otomatis tetap utuh; tautan folder menampilkan tombol "Lihat semua template"; pemeriksa website memperingatkan bila template berupa Google Dokumen.
+- Meta deskripsi dan pratinjau tautan dipotong di batas kata dengan elipsis.
+- Jawaban FAQ Google Scholar lebih akurat (tidak menjanjikan pengindeksan).
+- Penamaan seragam **Google Play Books** di seluruh dashboard; teks lama milik pengguna ikut diperbarui otomatis.
+
 ## v1.3.0 (2026-12-08)
 - **Identitas merek**: Profil kini punya tiga slot gambar, yaitu **logo lengkap** (simbol + nama), **logo lengkap versi putih**, dan **ikon** (simbol saja), serta isian **Identitas** dan **Tagline**. Logo bisa diunggah sebagai SVG (diubah otomatis menjadi PNG beresolusi tinggi).
 - Bila logo lengkap ada, nama penerbit **tidak dicetak ulang** di sampul depan/belakang, halaman judul, kop dokumen (PDF & Word), dan header website. Kop memakai logo lengkap di kiri dan data PT rata kanan; ukuran logo di Word mengikuti proporsi aslinya.
