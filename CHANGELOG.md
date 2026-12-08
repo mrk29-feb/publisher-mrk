@@ -1,5 +1,17 @@
 # Changelog — Publisher Studio MRK
 
+## v1.6.0 (2026-12-09)
+- **Halaman balik judul (kolofon) baru**: blok judul; peran Penulis, Editor, dan Cover; penerbit dengan logo, kota–provinsi, dan kontak; kotak data buku (edisi, halaman, ukuran, ISBN, barcode) yang tetap tampil bersama KDT resmi; kotak hak cipta: *Hak cipta © pada Penulis/Para Penulis; hak penerbitan edisi digital pada penerbit*. Nama penulis yang banyak ditulis mengalir dan mengecil otomatis.
+- **Halaman kutipan UU 28/2014** (Pasal 4, Pasal 9 ayat 2–3, Pasal 113) selalu dipasang setelah kolofon, termasuk catatan Putusan MK 28/PUU-XXIII/2025; juga di EPUB.
+- **Daftar isi** memuat entri "Daftar Isi" (dan Daftar Tabel/Gambar bila ada). **Nomor romawi dihitung sejak sampul**, sehingga nomor halaman sama dengan nomor halaman PDF; sampul, halaman judul, kolofon, dan halaman UU tetap tanpa nomor tercetak.
+- **Ukuran huruf dasar 10 pt** untuk isi, bagian depan, dan daftar isi (bab dan subbab berukuran sama); judul bab sedikit lebih kecil. Ukuran bisa diubah per buku di tab Layout.
+- **Kata ganti kata pengantar**: dashboard mendeteksi "saya" pada buku banyak penulis (atau "kami" pada penulis tunggal; book chapter mengikuti jumlah editor) dan menawarkan penggantian per paragraf dengan pratinjau.
+- **Peringatan ISBN**: PDF final atau paket Google Play Books tanpa nomor ISBN memunculkan peringatan; draf menulis "ISBN: (dalam proses pengajuan)".
+- **Nama di sampul**: bawaan semua penulis/kontributor; lebih dari 5 nama ditulis di pita bawah sampul dan logo pindah ke atas. Pilihan lain: editor saja (book chapter) atau "nama pertama, dkk.".
+- **Sampul lebih variatif**: tata letak baru *Diagonal*, *Panel*, dan *Minimal*; palet dari warna artwork; pustaka palet per suasana (hangat, sejuk, pastel, kontras tinggi, monokrom); pilihan gaya visual, pencahayaan, dan sudut pandang di prompt.
+- **Promosi**: poster "Segera terbit" tersedia selama buku belum tayang di Google Play (dengan hitung mundur), label "SEGERA TERBIT" ditambahkan.
+- **Call for chapter**: rancang kerangka bab lewat Gemini (salin prompt, tempel jawaban); tabel bab menampilkan siapa yang mengambil dan statusnya, dengan tombol "Tetapkan penulis"; website menandai bab "Tersedia/Sudah diambil"; **perpanjangan batas abstrak** (riwayat, geser jadwal, label "Diperpanjang" di website dan poster, saran perpanjangan bila slot masih banyak); **Google Form otomatis** lewat skrip Apps Script: bab hilang dari pilihan begitu diambil, sinkron tiap jam dengan status di website (`slot.json`), tertutup sendiri saat batas lewat atau semua bab terisi, dan terbuka lagi bila diperpanjang.
+
 ## v1.5.0 (2026-12-08)
 - **Terbitkan langsung ke website** (Website → Ekspor): tombol "Terbitkan ke larayabooks.com" membangun website, membandingkannya dengan isi repo GitHub, menampilkan ringkasan (baru · diperbarui · dihapus) untuk dikonfirmasi, lalu mengirim **hanya berkas yang berubah** dan **menghapus berkas lama** dalam satu commit. CNAME, README, .nojekyll, dan berkas verifikasi Google tidak pernah dihapus. Token GitHub (fine-grained, satu repo, Contents: Read and write) disimpan **terenkripsi AES-GCM** dengan kata sandi dashboard; ada pengingat masa berlaku. Ekspor ZIP tetap tersedia sebagai cadangan.
 - **EPUB lolos EpubCheck 5** tanpa galat maupun peringatan: deskripsi kosong tidak lagi ditulis, dan pengenal buku memakai UUID sah (tetap sama antarversi) bila tanpa ISBN.

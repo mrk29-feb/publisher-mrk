@@ -6,7 +6,7 @@
 (function (root) {
   'use strict';
   const D = {};
-  D.VERSI = '1.5.0';
+  D.VERSI = '1.6.0';
 
   // ------------------------------------------------------------------
   // Alur kerja satu buku. Tidak ada tahap yang mengunci tahap lain:
@@ -36,7 +36,7 @@
       id: 'akademik', nama: 'Akademik', label_sampul: 'Akademika', aktif: true,
       ukuran: { nama: 'UNESCO 15,5 × 23 cm', lebar_mm: 155, tinggi_mm: 230 },
       margin_mm: [22, 22, 20, 22],
-      font_isi: 'SourceSerif', ukuran_isi: 10.5, spasi: 1.35, font_judul: 'SourceSans',
+      font_isi: 'SourceSerif', ukuran_isi: 10, spasi: 1.35, font_judul: 'SourceSans',
       penomoran_judul: true, daftar_tabel_gambar: true, isbn_wajib: true, epub: false,
       sampul: { gaya: 'pita', warna: '#1f3a5f', warna2: '#c8a24a', font_judul: 'Source Serif 4', font_teks: 'Source Sans 3' },
       jenis: ['buku_ajar', 'buku_referensi', 'monograf', 'book_chapter']
@@ -45,7 +45,7 @@
       id: 'novel', nama: 'Novel', label_sampul: 'Kisah', aktif: true,
       ukuran: { nama: 'A5 (14,8 × 21 cm)', lebar_mm: 148, tinggi_mm: 210 },
       margin_mm: [17, 20, 17, 20],
-      font_isi: 'Lora', ukuran_isi: 10.5, spasi: 1.32, font_judul: 'DMSerif',
+      font_isi: 'Lora', ukuran_isi: 10, spasi: 1.32, font_judul: 'DMSerif',
       penomoran_judul: false, daftar_tabel_gambar: false, isbn_wajib: false, epub: true,
       sampul: { gaya: 'ilustrasi', warna: '#2d3047', warna2: '#c8553d', font_judul: 'DM Serif Display', font_teks: 'Lora' },
       jenis: ['novel']
@@ -232,6 +232,20 @@ Perjanjian ini dibuat rangkap dua dan masing-masing pihak memperoleh satu salina
     { id: 'umum', nama: 'Umum', bisac: 'NON000000', motif: ['komposisi geometris yang tenang', 'lanskap abstrak dengan cahaya lembut', 'pola garis yang mengalir'], palet: ['#2d3047', '#c8553d', '#f4f1ea', '#93a8ac'] }
   ];
   // Pustaka palet sampul (latar, aksen, terang, pendamping) untuk tombol "Palet lain" dan saran artwork
+  // Kutipan UU 28/2014 untuk halaman setelah kolofon (teks undang-undang tidak dilindungi hak cipta, Pasal 42)
+  D.KUTIPAN_UU = {
+    judul: 'Undang-Undang Republik Indonesia Nomor 28 Tahun 2014 tentang Hak Cipta',
+    bagian: [
+      { judul: 'Pasal 4', butir: ['Hak Cipta sebagaimana dimaksud dalam Pasal 3 huruf a merupakan hak eksklusif yang terdiri atas hak moral dan hak ekonomi.'] },
+      { judul: 'Pasal 9 ayat (2) dan (3)', butir: ['Setiap Orang yang melaksanakan hak ekonomi sebagaimana dimaksud pada ayat (1) wajib mendapatkan izin Pencipta atau Pemegang Hak Cipta.', 'Setiap Orang yang tanpa izin Pencipta atau Pemegang Hak Cipta dilarang melakukan Penggandaan dan/atau Penggunaan Secara Komersial Ciptaan.'] },
+      { judul: 'Ketentuan Pidana, Pasal 113', butir: [
+        'Setiap Orang yang dengan tanpa hak melakukan pelanggaran hak ekonomi sebagaimana dimaksud dalam Pasal 9 ayat (1) huruf i untuk Penggunaan Secara Komersial dipidana dengan pidana penjara paling lama 1 (satu) tahun dan/atau pidana denda paling banyak Rp100.000.000,00 (seratus juta rupiah).',
+        'Setiap Orang yang dengan tanpa hak dan/atau tanpa izin Pencipta atau pemegang Hak Cipta melakukan pelanggaran hak ekonomi Pencipta sebagaimana dimaksud dalam Pasal 9 ayat (1) huruf c, huruf d, huruf f, dan/atau huruf h untuk Penggunaan Secara Komersial dipidana dengan pidana penjara paling lama 3 (tiga) tahun dan/atau pidana denda paling banyak Rp500.000.000,00 (lima ratus juta rupiah).',
+        'Setiap Orang yang dengan tanpa hak dan/atau tanpa izin Pencipta atau pemegang Hak Cipta melakukan pelanggaran hak ekonomi Pencipta sebagaimana dimaksud dalam Pasal 9 ayat (1) huruf a, huruf b, huruf e, dan/atau huruf g untuk Penggunaan Secara Komersial dipidana dengan pidana penjara paling lama 4 (empat) tahun dan/atau pidana denda paling banyak Rp1.000.000.000,00 (satu miliar rupiah).',
+        'Setiap Orang yang memenuhi unsur sebagaimana dimaksud pada ayat (3) yang dilakukan dalam bentuk pembajakan, dipidana dengan pidana penjara paling lama 10 (sepuluh) tahun dan/atau pidana denda paling banyak Rp4.000.000.000,00 (empat miliar rupiah).'] }
+    ],
+    catatan: 'Berdasarkan Putusan Mahkamah Konstitusi Nomor 28/PUU-XXIII/2025, frasa "huruf f" dalam Pasal 113 ayat (2) dimaknai: dalam penerapan sanksi pidana dilakukan dengan terlebih dahulu menerapkan prinsip restorative justice.'
+  };
   D.PALET_SAMPUL = [
     { nama: 'Navy dan emas', palet: ['#1f3a5f', '#c8a24a', '#e9eef4', '#5b7fa6'] },
     { nama: 'Hijau tua dan tembaga', palet: ['#1e4034', '#c7834a', '#eef2ec', '#6f9a86'] },
@@ -242,8 +256,20 @@ Perjanjian ini dibuat rangkap dua dan masing-masing pihak memperoleh satu salina
     { nama: 'Cokelat dan zaitun', palet: ['#4a3426', '#c2ab5a', '#f5efe6', '#8c6e55'] },
     { nama: 'Biru petrol dan koral', palet: ['#1c3d5a', '#e8735a', '#eef3f7', '#6d93b3'] },
     { nama: 'Hijau zamrud dan emas', palet: ['#0f4c3a', '#c9a227', '#f6f1e3', '#4f8f74'] },
-    { nama: 'Krem dan bata', palet: ['#efe6d4', '#9c3d2e', '#2a2626', '#c9b28f'] }
+    { nama: 'Krem dan bata', palet: ['#efe6d4', '#9c3d2e', '#2a2626', '#c9b28f'] },
+    { nama: 'Terakota senja', suasana: 'Hangat', palet: ['#7a3423', '#f2b45c', '#fbf1e4', '#c46a45'] },
+    { nama: 'Mustard dan cokelat', suasana: 'Hangat', palet: ['#3d2a1e', '#e0a92e', '#f7efdc', '#a9743a'] },
+    { nama: 'Biru laut dan es', suasana: 'Sejuk', palet: ['#0f3550', '#7cc6d9', '#eef7fa', '#3c7d9b'] },
+    { nama: 'Hutan pagi', suasana: 'Sejuk', palet: ['#18382f', '#9fd3b0', '#eef6f0', '#4f8b74'] },
+    { nama: 'Lavender dan persik', suasana: 'Pastel', palet: ['#5b4b7a', '#f4b9a1', '#f7f2fb', '#b7a6d6'] },
+    { nama: 'Mint dan salem', suasana: 'Pastel', palet: ['#2f5d57', '#f2a490', '#f1f8f5', '#9ccfc2'] },
+    { nama: 'Hitam dan kuning lemon', suasana: 'Kontras tinggi', palet: ['#121212', '#f5d31d', '#f4f4f0', '#5c5c5c'] },
+    { nama: 'Biru elektrik dan merah', suasana: 'Kontras tinggi', palet: ['#0b1f6b', '#ff4b3e', '#f2f4fb', '#4c6fff'] },
+    { nama: 'Abu grafit', suasana: 'Monokrom', palet: ['#26282b', '#b9bcc2', '#f3f3f2', '#6d7178'] },
+    { nama: 'Sepia', suasana: 'Monokrom', palet: ['#3b3128', '#c7a983', '#f6efe5', '#86705a'] }
   ];
+  D.CAHAYA_ARTWORK = ['cahaya pagi lembut', 'cahaya keemasan sore (golden hour)', 'cahaya dramatis dengan bayangan tegas', 'cahaya datar merata (tanpa bayangan)', 'cahaya malam dengan sumber lampu hangat'];
+  D.SUDUT_ARTWORK = ['tampak depan sejajar mata', 'dari atas (flat lay / bird\'s eye)', 'dari bawah (low angle, megah)', 'jarak dekat pada satu detail', 'lanskap luas dari kejauhan'];
   D.GENRE_NOVEL = [
     { id: 'romansa', nama: 'Romansa', bisac: 'FIC027000' }, { id: 'drama_keluarga', nama: 'Drama keluarga', bisac: 'FIC045000' },
     { id: 'misteri', nama: 'Misteri ringan', bisac: 'FIC022000' }, { id: 'religi', nama: 'Religi', bisac: 'FIC026000' },
@@ -251,7 +277,7 @@ Perjanjian ini dibuat rangkap dua dan masing-masing pihak memperoleh satu salina
     { id: 'thriller', nama: 'Thriller psikologis ringan', bisac: 'FIC031000' }, { id: 'petualangan', nama: 'Petualangan', bisac: 'FIC002000' },
     { id: 'sejarah', nama: 'Romansa sejarah', bisac: 'FIC014000' }, { id: 'awal_dewasa', nama: 'Awal dewasa', bisac: 'FIC043000' }, { id: 'umum', nama: 'Fiksi umum', bisac: 'FIC000000' }
   ];
-  D.GAYA_ARTWORK = ['ilustrasi editorial datar dengan tekstur kertas halus', 'cat air lembut', 'gouache dengan bidang warna tegas', 'kolase kertas', 'ilustrasi garis tipis dengan warna terbatas', 'fotografi konseptual minimal', 'isometrik lembut', 'cukil kayu modern'];
+  D.GAYA_ARTWORK = ['ilustrasi editorial datar dengan tekstur kertas halus', 'cat air lembut', 'gouache dengan bidang warna tegas', 'kolase kertas', 'ilustrasi garis tipis dengan warna terbatas', 'fotografi konseptual minimal', 'isometrik lembut', 'cukil kayu modern', 'fotografi realistis dengan cahaya alami', 'flat vector geometris', 'cetak risograf dua warna dengan butiran', 'potongan kertas berlapis (paper-cut)', 'lukisan minyak impresionis', 'gradien abstrak modern', 'motif tenun/ornamen Kalimantan yang disederhanakan'];
 
   // ------------------------------------------------------------------
   // Proofreading: pasangan tidak baku → baku (konsistensi istilah)

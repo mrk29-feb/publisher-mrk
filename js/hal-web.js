@@ -40,7 +40,7 @@
       { k: 'email', n: 'Email', re: /e-?mail|surel/i },
       { k: 'wa', n: 'WhatsApp', re: /whats|\bwa\b|hp|telepon|ponsel|nomor/i },
       { k: 'subtema', n: 'Subtema', re: /subtema|sub-tema|topik|tema/i, kecuali: /judul/i },
-      { k: 'judul', n: 'Judul bab', re: /judul\s*bab|judul\s*naskah|judul\s*tulisan|judul/i, kecuali: /buku/i, wajib: 1 },
+      { k: 'judul', n: 'Judul bab (kosong = nama subtema/bab)', re: /judul\s*bab|judul\s*naskah|judul\s*tulisan|judul/i, kecuali: /buku/i },
       { k: 'abstrak', n: 'Abstrak', re: /abstrak|abstract|ringkasan/i },
       { k: 'berkas', n: 'Tautan berkas', re: /unggah|upload|berkas|file|naskah/i, kecuali: /judul/i }
     ]
@@ -71,7 +71,7 @@
     const p = proyekId ? U.proyek(proyekId) : null;
     for (const r of rows.slice(1)) {
       const kunci = mode + ':' + (proyekId || '') + ':' + kunciBaris(r, m); if (sudah.has(kunci)) { lewat++; continue; }
-      const data = { email: ambil(r, 'email'), wa: ambil(r, 'wa'), afiliasi: ambil(r, 'afiliasi'), nidn: ambil(r, 'nidn') }; const nama = ambil(r, 'nama'); const judul = ambil(r, 'judul'); if (!nama || !judul) continue;
+      const data = { email: ambil(r, 'email'), wa: ambil(r, 'wa'), afiliasi: ambil(r, 'afiliasi'), nidn: ambil(r, 'nidn') }; const nama = ambil(r, 'nama'); const judul = ambil(r, 'judul') || (mode === 'cfc' ? ambil(r, 'subtema') : ''); if (!nama || !judul) continue;
       const o = await cariAtauBuatPenulis(nama, data); if (!o) continue;
       if (mode === 'naskah') {
         const jenis = jenisDari(ambil(r, 'jenis')); const pr = PB.proyekBaru({ judul, jenis }); pr.metadata.sinopsis = ambil(r, 'sinopsis'); pr.penulis = [{ penulis_id: o.id, peran: PB.bookChapter(pr) ? 'editor' : 'penulis', porsi: '' }];
@@ -85,6 +85,7 @@
       }
       sudah.add(kunci); n++;
     }
+    if (p && mode === 'cfc') p.cfc.respon_terbaca = Math.max(Number(p.cfc.respon_terbaca) || 0, rows.length - 1); // dipakai Google Form otomatis
     if (p) await U.simpanProyek(p, true);
     S.set.impor_form = Array.from(sudah); await U.simpanSet('impor_form'); U.tutupModal();
     U.toast(`${n} baris diimpor${lewat ? `, ${lewat} dilewati (sudah pernah diimpor)` : ''}.`, n ? 'ok' : 'peringatan'); U.renderTetap();
@@ -104,11 +105,158 @@
         <div class="grid3">${U.f.teks('Panjang naskah', 'pp:cfc.panjang', c.panjang)}${U.f.teks('Gaya sitasi', 'pp:cfc.sitasi', c.sitasi)}${U.f.teks('Bahasa', 'pp:cfc.bahasa', c.bahasa)}</div>
         ${U.f.area('Ketentuan tambahan (opsional)', 'pp:cfc.ketentuan', c.ketentuan, { baris: 2 })}</div>
       <div><h3>Jadwal</h3><div class="grid2">${U.f.tanggal('Batas abstrak', 'pp:cfc.jadwal.abstrak', c.jadwal.abstrak, { render: true })}${U.f.tanggal('Pengumuman abstrak', 'pp:cfc.jadwal.pengumuman', c.jadwal.pengumuman)}${U.f.tanggal('Batas naskah lengkap', 'pp:cfc.jadwal.naskah', c.jadwal.naskah)}${U.f.tanggal('Perkiraan terbit', 'pp:cfc.jadwal.terbit', c.jadwal.terbit)}</div>
-        ${U.f.teks('Tautan Google Form khusus judul ini', 'pp:cfc.form_url', c.form_url, { ket: 'pakai "Dapatkan link isian otomatis" di Google Form agar judul buku terisi' })}
+        ${HW.infoTenggat(p, sl)}
+        ${U.f.teks('Tautan Google Form khusus judul ini', 'pp:cfc.form_url', c.form_url, { ket: 'dibuat otomatis lewat tombol "Buat Google Form" di bawah' })}
+        <div class="aksi"><button class="kecil" data-aksi="cfc-form">📝 Buat Google Form</button><button class="kecil" data-aksi="cfc-kerangka">✨ Rancang kerangka bab (Gemini)</button></div>
         <p class="kecil">Halaman di website: ${url ? `<code>${esc(url)}</code>` : '<span class="kuning">isi domain di Pengaturan → Profil</span>'}</p></div></div>
       <h3>${c.model === 'tertutup' ? 'Judul bab yang ditawarkan' : 'Subtema & kuota'} <span class="kecil">· ${sl.terisi} dari ${sl.kuota} slot terisi${sl.tanpa_subtema ? ` · ${sl.tanpa_subtema} bab tanpa subtema` : ''}</span></h3>
-      <table class="tabel"><tr><th>${c.model === 'tertutup' ? 'Judul bab' : 'Subtema'}</th><th>Keterangan singkat</th><th>Kuota</th><th>Terisi</th><th></th></tr>${sl.subtema.map((s, i) => `<tr><td><input data-ikat="pp:cfc.subtema.${i}.nama" value="${esc(s.nama)}"></td><td><input data-ikat="pp:cfc.subtema.${i}.deskripsi" value="${esc(s.deskripsi || '')}"></td><td><input type="number" min="0" style="max-width:80px" data-ikat="pp:cfc.subtema.${i}.kuota" data-tipe="angka" data-render="1" value="${esc(s.kuota)}"></td><td>${s.terisi}${s.kuota && !s.sisa ? ' <span class="badge b-lunas">penuh</span>' : ''}</td><td><button class="kecil bahaya" data-aksi="cfc-hapus-sub" data-i="${i}">×</button></td></tr>`).join('') || '<tr><td colspan="5" class="kosong">Belum ada subtema.</td></tr>'}</table>
+      <table class="tabel"><tr><th>${c.model === 'tertutup' ? 'Judul bab' : 'Subtema'}</th><th>Keterangan singkat</th><th>Kuota</th><th>Diambil oleh</th><th></th></tr>${sl.subtema.map((s, i) => `<tr><td><input data-ikat="pp:cfc.subtema.${i}.nama" value="${esc(s.nama)}"></td><td><input data-ikat="pp:cfc.subtema.${i}.deskripsi" value="${esc(s.deskripsi || '')}"></td><td><input type="number" min="0" style="max-width:80px" data-ikat="pp:cfc.subtema.${i}.kuota" data-tipe="angka" data-render="1" value="${esc(s.kuota)}"></td><td>${HW.pengambil(p, s)}${s.sisa ? `<button class="kecil" data-aksi="cfc-tetapkan" data-id="${s.id}">+ Tetapkan penulis</button>` : ' <span class="badge b-lunas">penuh</span>'}</td><td><button class="kecil bahaya" data-aksi="cfc-hapus-sub" data-i="${i}">×</button></td></tr>`).join('') || '<tr><td colspan="5" class="kosong">Belum ada subtema.</td></tr>'}</table>
       <div class="aksi"><button class="kecil" data-aksi="cfc-tambah-sub">+ ${c.model === 'tertutup' ? 'Judul bab' : 'Subtema'}</button><label class="kecil" style="flex:0 0 auto">Impor pendaftar (CSV Google Form)<input type="file" accept=".csv,.txt" data-unggah="impor-cfc"></label><button class="kecil" data-aksi="nav" data-ke="#/proyek/${p.id}/promosi">Materi promosi call for chapter →</button></div></div>`;
+  };
+  // siapa yang mengambil setiap bab/subtema, dengan statusnya
+  HW.pengambil = (p, s) => { const k = U.kamus(); const bab = (p.bab_penulis || []).filter((b) => b.subtema_id === s.id && b.status !== 'ditolak'); return bab.map((b) => `<div class="kecil">${esc((b.penulis_ids || []).map((id) => (k[id] ? k[id].nama : '?')).join(', ') || '(tanpa nama)')} <span class="badge">${esc(HW.STATUS_BAB[b.status] || b.status)}</span></div>`).join(''); };
+  AKSI['cfc-tetapkan'] = (el) => {
+    const s = S.pk.cfc.subtema.find((x) => x.id === el.dataset.id); if (!s) return;
+    U.modal('Tetapkan penulis untuk bab', `<form data-kirim="cfc-tetapkan-simpan"><input type="hidden" name="sid" value="${esc(s.id)}"><p><b>${esc(s.nama || '(tanpa nama)')}</b></p>
+      <label>Penulis (Ctrl/⌘ untuk memilih lebih dari satu)<select name="penulis" multiple size="8" required>${U.opsiPenulis([])}</select></label>
+      <label>Judul bab<input name="judul" value="${esc(S.pk.cfc.model === 'tertutup' ? s.nama : '')}" placeholder="judul tulisan"></label>
+      <label>Status<select name="status">${Object.entries(HW.STATUS_BAB).filter(([v]) => v !== 'ditolak').map(([v, t]) => `<option value="${v}"${v === 'abstrak_ok' ? ' selected' : ''}>${t}</option>`).join('')}</select></label>
+      <p class="kecil">Penulis yang belum ada bisa ditambahkan dulu di menu Penulis.</p><div class="aksi"><button class="utama" type="submit">Simpan</button></div></form>`);
+  };
+  AKSI['cfc-tetapkan-simpan'] = async (f) => {
+    const d = U.dataForm(f); const ids = [].concat(d.penulis || []).filter(Boolean); if (!ids.length) return U.toast('Pilih minimal satu penulis.', 'peringatan'); const s = S.pk.cfc.subtema.find((x) => x.id === d.sid);
+    S.pk.bab_penulis.push({ id: PB.id('bab'), judul: (d.judul || '').trim() || (s ? s.nama : ''), penulis_ids: ids, korespondensi_id: ids[0], status: d.status || 'abstrak_ok', naskah: null, subtema_id: d.sid, abstrak: '', masuk: PB.hariIni() });
+    await U.simpanProyek(S.pk, true); U.tutupModal(); U.toast('Bab ditetapkan. Terbitkan website agar formulir dan halaman call for chapter ikut diperbarui.', 'ok'); U.renderTetap();
+  };
+  // ---------------- tenggat & perpanjangan ----------------
+  HW.infoTenggat = (p, sl) => {
+    const c = p.cfc; const pj = c.perpanjangan || []; const n = c.jadwal.abstrak ? PB.selisihHari(PB.hariIni(), c.jadwal.abstrak) : null;
+    const saran = n != null && n <= 7 && sl.kuota && sl.sisa / sl.kuota >= 0.3;
+    return `<div class="${saran || (n != null && n < 0 && sl.sisa) ? 'info kuning' : 'kecil'}" style="margin:6px 0">${pj.length ? `Diperpanjang ${pj.length}× (semula ${PB.tanggalID(pj[0].dari)}). ` : ''}${n == null ? '' : n < 0 ? `Batas abstrak sudah lewat ${-n} hari${sl.sisa ? `; ${sl.sisa} slot masih kosong` : ''}. ` : saran ? `Batas abstrak ${n === 0 ? 'hari ini' : n + ' hari lagi'}, ${sl.sisa} dari ${sl.kuota} slot masih kosong. Pertimbangkan perpanjangan. ` : ''}${c.jadwal.abstrak ? '<button class="kecil" data-aksi="cfc-perpanjang">⏳ Perpanjang batas abstrak</button>' : ''}</div>`;
+  };
+  AKSI['cfc-perpanjang'] = () => {
+    const c = S.pk.cfc; const usul = PB.iso(new Date(Math.max(PB.keTanggal(c.jadwal.abstrak), PB.keTanggal(PB.hariIni())) + 14 * 86400000));
+    U.modal('Perpanjang batas abstrak', `<form data-kirim="cfc-perpanjang-simpan"><p>Batas sekarang: <b>${PB.tanggalID(c.jadwal.abstrak)}</b></p><label>Batas baru<input type="date" name="ke" value="${usul}" required></label>
+      ${U.f.cek('Geser juga jadwal berikutnya (pengumuman, naskah lengkap, perkiraan terbit) sejumlah hari yang sama', 'tmp:geser_jadwal', true)}
+      <p class="kecil">Setelah disimpan, tekan <b>Terbitkan ke website</b>. Halaman call for chapter menampilkan "Diperpanjang hingga …", poster tenggat ikut berubah, dan Google Form yang sudah tertutup otomatis dibuka lagi dalam satu jam.</p>
+      <div class="aksi"><button class="utama" type="submit">Perpanjang</button></div></form>`);
+  };
+  AKSI['cfc-perpanjang-simpan'] = async (f) => {
+    const c = S.pk.cfc; const ke = U.dataForm(f).ke; if (!ke || ke <= c.jadwal.abstrak) return U.toast('Tanggal baru harus setelah batas sekarang.', 'peringatan');
+    const hari = PB.selisihHari(c.jadwal.abstrak, ke); (c.perpanjangan = c.perpanjangan || []).push({ dari: c.jadwal.abstrak, ke, dicatat: PB.hariIni() }); c.jadwal.abstrak = ke;
+    if (!(S.tmp && S.tmp.geser_jadwal === false)) ['pengumuman', 'naskah', 'terbit'].forEach((k) => { if (c.jadwal[k]) c.jadwal[k] = PB.iso(new Date(PB.keTanggal(c.jadwal[k]).getTime() + hari * 86400000)); });
+    await U.simpanProyek(S.pk, true); U.tutupModal(); U.toast(`Batas abstrak diperpanjang ${hari} hari, menjadi ${PB.tanggalID(ke)}.`, 'ok'); U.renderTetap();
+  };
+  // ---------------- rancang kerangka bab lewat Gemini ----------------
+  HW.promptKerangka = (p, o) => {
+    const bid = D.BIDANG.find((b) => b.id === p.bidang); const tema = p.cfc.tema || p.judul;
+    return [`Anda editor buku akademik bunga rampai (book chapter) di Indonesia.`, `Rancang kerangka buku berjudul "${tema}"${bid ? ` di bidang ${bid.nama}` : ''}.`, o.sasaran ? `Pembaca sasaran: ${o.sasaran}.` : 'Pembaca sasaran: dosen, mahasiswa, dan praktisi.', o.catatan ? `Catatan: ${o.catatan}.` : '',
+      `Buat tepat ${o.jumlah} judul bab yang berurutan logis (dari konsep dasar ke penerapan dan isu terkini), tidak tumpang tindih, dan masing-masing cukup untuk ditulis satu penulis sepanjang 4.000–7.000 kata.`,
+      'Gunakan bahasa Indonesia baku. Judul bab tanpa nomor, maksimal 12 kata.', '', 'Jawab HANYA dalam format berikut, tanpa teks lain:', 'DESKRIPSI: <2–3 kalimat tentang buku ini untuk calon penulis>', 'Judul bab pertama || deskripsi singkat 1–2 kalimat tentang cakupan bab', 'Judul bab kedua || deskripsi singkat', '(dan seterusnya, satu bab per baris)'].filter((x) => x !== null).join('\n');
+  };
+  AKSI['cfc-kerangka'] = () => {
+    const p = S.pk; const o = (S.tmp && S.tmp.kerangka) || { jumlah: 12, sasaran: '', catatan: '' };
+    U.modal('Rancang kerangka bab dengan Gemini', `<p class="kecil">1) Atur isian, 2) salin prompt ke Gemini, 3) tempel jawaban Gemini di kotak bawah, lalu klik Pakai.</p>
+      <div class="grid3">${U.f.angka('Jumlah bab', 'tmp:kerangka.jumlah', o.jumlah)}${U.f.teks('Pembaca sasaran', 'tmp:kerangka.sasaran', o.sasaran)}${U.f.teks('Catatan (opsional)', 'tmp:kerangka.catatan', o.catatan, { atr: { placeholder: 'mis. fokus Kalimantan Timur' } })}</div>
+      <div class="aksi"><button class="kecil" data-aksi="cfc-kerangka-prompt">Susun prompt</button></div><div id="kerangka-prompt"></div>
+      <form data-kirim="cfc-kerangka-pakai"><label>Jawaban Gemini<textarea name="hasil" rows="8" placeholder="DESKRIPSI: …&#10;Judul bab || deskripsi"></textarea></label>
+      <label class="cek"><input type="checkbox" name="ganti" checked><span>Ganti daftar bab yang ada (bab yang sudah diambil penulis tetap dipertahankan)</span></label>
+      <div class="aksi"><button class="utama" type="submit">Pakai</button></div></form>`, { lebar: true });
+    AKSI['cfc-kerangka-prompt']();
+  };
+  AKSI['cfc-kerangka-prompt'] = () => { const o = Object.assign({ jumlah: 12 }, (S.tmp && S.tmp.kerangka) || {}); o.jumlah = Math.max(3, Math.min(30, Number(o.jumlah) || 12)); const t = HW.promptKerangka(S.pk, o); const el = document.getElementById('kerangka-prompt'); if (el) el.innerHTML = `<pre style="max-height:200px;overflow:auto">${esc(t)}</pre>${salinTombol(t)}`; };
+  HW.uraiKerangka = (teks) => {
+    const out = { deskripsi: '', bab: [] };
+    String(teks || '').split(/\r?\n/).map((x) => x.replace(/\*\*/g, '').replace(/^\s*[-*•]\s*|^\s*\d+[.)]\s*/, '').trim()).filter(Boolean).forEach((x) => {
+      const d = x.match(/^deskripsi\s*:\s*(.+)$/i); if (d) { out.deskripsi = d[1].trim(); return; }
+      const m = x.split(/\s*(?:\|\||\|)\s*/); if (m.length >= 2 && m[0]) out.bab.push({ nama: m[0].replace(/^bab\s+\d+\s*[:.\-–]\s*/i, '').trim(), deskripsi: m.slice(1).join(' ').trim() });
+    });
+    return out;
+  };
+  AKSI['cfc-kerangka-pakai'] = async (f) => {
+    const d = U.dataForm(f); const k = HW.uraiKerangka(d.hasil); if (!k.bab.length) return U.toast('Tidak ada baris "Judul || deskripsi" yang terbaca.', 'peringatan');
+    const c = S.pk.cfc; const dipakai = new Set(S.pk.bab_penulis.filter((b) => b.status !== 'ditolak').map((b) => b.subtema_id));
+    if (d.ganti) c.subtema = c.subtema.filter((s) => dipakai.has(s.id));
+    k.bab.forEach((b) => c.subtema.push({ id: PB.id('st'), nama: b.nama, deskripsi: b.deskripsi, kuota: c.model === 'tertutup' ? 1 : 2 }));
+    if (k.deskripsi && !c.deskripsi) c.deskripsi = k.deskripsi;
+    await U.simpanProyek(S.pk, true); U.tutupModal(); U.toast(`${k.bab.length} bab ditambahkan.`, 'ok'); U.renderTetap();
+  };
+  // ---------------- Google Form otomatis (Apps Script) ----------------
+  AKSI['cfc-form'] = () => {
+    const p = S.pk; const url = PB.urlCfc(p, S.set.profil); if (!p.cfc.subtema.length) return U.toast('Isi dulu daftar bab/subtema.', 'peringatan');
+    const kode = HW.skripForm(p, S.set.profil);
+    U.modal('Buat Google Form otomatis', `<ol class="kecil"><li>Buka <a href="https://script.google.com/home/projects/create" target="_blank" rel="noopener">script.google.com → Proyek baru</a> (masuk dengan akun Google penerbit).</li><li>Hapus isi bawaan, tempel skrip di bawah, lalu simpan (Ctrl+S).</li><li>Pilih fungsi <b>buatFormulir</b> di bilah atas, klik <b>Jalankan</b>. Saat diminta izin: <i>Tinjau izin → pilih akun → Lanjutan → Buka proyek (tidak aman) → Izinkan</i>. Peringatan ini wajar untuk skrip buatan sendiri.</li><li>Buka <b>Log eksekusi</b>, salin <b>Tautan formulir</b>, lalu tempel di kolom "Tautan Google Form" di dashboard.</li><li>Tekan <b>Terbitkan ke website</b>. Selanjutnya formulir berjalan sendiri.</li></ol>
+      <div class="info kecil">Otomatis: bab hilang dari pilihan begitu ada pendaftar (siapa cepat dia dapat); setiap jam formulir membaca status bab dari ${url ? `<code>${esc(url)}slot.json</code>` : 'website'} sehingga bab yang Anda tolak di dashboard muncul lagi; formulir tertutup sendiri bila batas abstrak lewat atau semua bab terisi, dan terbuka lagi bila batas diperpanjang. Jawaban tersimpan di Google Sheets; unduh sebagai CSV lalu gunakan "Impor pendaftar".</div>
+      <pre style="max-height:260px;overflow:auto">${esc(kode)}</pre><div class="aksi">${salinTombol(kode)}</div>`, { lebar: true });
+  };
+  HW.skripForm = (p, pr) => {
+    const c = p.cfc; const tema = c.tema || p.judul; const url = PB.urlCfc(p, pr); let zona = 'Asia/Makassar'; try { zona = Intl.DateTimeFormat().resolvedOptions().timeZone || zona; } catch (e) { /* abaikan */ }
+    const konfig = { judul: tema, penerbit: pr.merek || '', deskripsi: c.deskripsi || '', model: c.model, bab: c.subtema.map((s) => ({ nama: s.nama, kuota: Number(s.kuota) || 1, deskripsi: s.deskripsi || '' })), batas: c.jadwal.abstrak || '', slotUrl: url ? url + 'slot.json' : '', halaman: url || '', panjang: c.panjang || '', sitasi: c.sitasi || '', zona };
+    return `/**
+ * Formulir call for chapter "${tema.replace(/\*\//g, '')}"
+ * Dibuat oleh Publisher Studio MRK pada ${PB.tanggalID(PB.hariIni())}.
+ * Jalankan fungsi buatFormulir() SEKALI. Setelah itu formulir memperbarui dirinya sendiri.
+ */
+const KONFIG = ${JSON.stringify(konfig, null, 2)};
+const JUDUL_PILIHAN = KONFIG.model === 'tertutup' ? 'Subtema (bab yang dipilih)' : 'Subtema yang dipilih';
+const PROP = PropertiesService.getScriptProperties();
+
+function buatFormulir() {
+  const form = FormApp.create('Call for Chapter: ' + KONFIG.judul);
+  form.setDescription(['Buku bunga rampai terbitan ' + KONFIG.penerbit + '.', KONFIG.deskripsi, KONFIG.batas ? 'Batas pengiriman abstrak: ' + tanggalID_(KONFIG.batas) + '.' : '', KONFIG.panjang ? 'Panjang naskah: ' + KONFIG.panjang + '. Sitasi: ' + KONFIG.sitasi + '.' : '', KONFIG.halaman ? 'Informasi lengkap: ' + KONFIG.halaman : ''].filter(String).join('\\n\\n'));
+  form.setConfirmationMessage('Terima kasih. Abstrak Anda kami terima dan akan ditinjau. Kabar selanjutnya dikirim melalui email/WhatsApp.');
+  form.setAllowResponseEdits(false); form.setLimitOneResponsePerUser(false);
+  form.addTextItem().setTitle('Nama penulis utama (lengkap dengan gelar)').setRequired(true);
+  form.addTextItem().setTitle('Penulis lain (opsional, pisahkan dengan titik koma)');
+  form.addTextItem().setTitle('Institusi/afiliasi').setRequired(true);
+  form.addTextItem().setTitle('Email').setRequired(true).setValidation(FormApp.createTextValidation().requireTextIsEmail().build());
+  form.addTextItem().setTitle('Nomor WhatsApp').setRequired(true);
+  form.addListItem().setTitle(JUDUL_PILIHAN).setRequired(true).setChoiceValues(['(memuat…)']);
+  form.addTextItem().setTitle(KONFIG.model === 'tertutup' ? 'Judul tulisan (opsional, kosongkan bila sama dengan bab)' : 'Judul bab yang diusulkan').setRequired(KONFIG.model !== 'tertutup');
+  form.addParagraphTextItem().setTitle('Abstrak (150–250 kata)').setRequired(true);
+  form.addCheckboxItem().setTitle('Persetujuan').setChoiceValues(['Naskah asli, belum pernah diterbitkan, dan saya bersedia mengikuti ketentuan penerbit.']).setRequired(true);
+  const ss = SpreadsheetApp.create('Jawaban: Call for Chapter ' + KONFIG.judul);
+  form.setDestination(FormApp.DestinationType.SPREADSHEET, ss.getId());
+  PROP.setProperty('FORM_ID', form.getId());
+  ScriptApp.getProjectTriggers().forEach(function (t) { ScriptApp.deleteTrigger(t); });
+  ScriptApp.newTrigger('saatDikirim').forForm(form).onFormSubmit().create();
+  ScriptApp.newTrigger('sinkron').timeBased().everyHours(1).create();
+  sinkron();
+  Logger.log('Tautan formulir: ' + form.getPublishedUrl());
+  Logger.log('Tautan edit: ' + form.getEditUrl());
+  Logger.log('Spreadsheet jawaban: ' + ss.getUrl());
+}
+
+// dipanggil otomatis setiap ada kiriman: bab yang baru diambil langsung hilang dari pilihan
+function saatDikirim() { perbarui_(bacaStatus_(false)); }
+// dipanggil otomatis setiap jam: membaca status bab dari website (hasil tombol "Terbitkan" di dashboard)
+function sinkron() { perbarui_(bacaStatus_(true)); }
+
+function bacaStatus_(ambilBaru) {
+  let s = null;
+  if (ambilBaru && KONFIG.slotUrl) {
+    try { const r = UrlFetchApp.fetch(KONFIG.slotUrl + '?t=' + Date.now(), { muteHttpExceptions: true }); if (r.getResponseCode() === 200) { s = JSON.parse(r.getContentText()); PROP.setProperty('STATUS', JSON.stringify(s)); } } catch (e) { Logger.log('Gagal membaca status: ' + e); }
+  }
+  if (!s) { const t = PROP.getProperty('STATUS'); if (t) s = JSON.parse(t); }
+  return s || { batas: KONFIG.batas, buka: true, respon_terbaca: 0, bab: KONFIG.bab.map(function (b) { return { nama: b.nama, kuota: b.kuota, terisi: 0 }; }) };
+}
+
+function perbarui_(s) {
+  const form = FormApp.openById(PROP.getProperty('FORM_ID'));
+  // kiriman yang belum diimpor ke dashboard ikut dihitung sebagai bab terisi
+  const tunda = {}; form.getResponses().slice(s.respon_terbaca || 0).forEach(function (r) { r.getItemResponses().forEach(function (ir) { if (ir.getItem().getTitle() === JUDUL_PILIHAN) { const v = String(ir.getResponse()); tunda[v] = (tunda[v] || 0) + 1; } }); });
+  const tersedia = s.bab.filter(function (b) { return (b.terisi || 0) + (tunda[b.nama] || 0) < (b.kuota || 1); }).map(function (b) { return b.nama; });
+  const hariIni = Utilities.formatDate(new Date(), KONFIG.zona, 'yyyy-MM-dd'); const batas = s.batas || KONFIG.batas;
+  const lewat = batas && hariIni > batas; const buka = s.buka !== false && !lewat && tersedia.length > 0;
+  const item = form.getItems(FormApp.ItemType.LIST).filter(function (i) { return i.getTitle() === JUDUL_PILIHAN; })[0];
+  if (item && tersedia.length) item.asListItem().setChoiceValues(tersedia);
+  if (batas) form.setDescription(form.getDescription().replace(/Batas pengiriman abstrak: [^\\n]*/, 'Batas pengiriman abstrak: ' + tanggalID_(batas) + (s.diperpanjang ? ' (diperpanjang)' : '') + '.'));
+  form.setAcceptingResponses(buka);
+  if (!buka) form.setCustomClosedFormMessage(lewat ? 'Terima kasih atas minat Anda. Batas pengiriman abstrak sudah lewat.' + (KONFIG.halaman ? ' Pantau informasi terbaru di ' + KONFIG.halaman : '') : 'Terima kasih atas minat Anda. Semua bab sudah memiliki penulis.' + (KONFIG.halaman ? ' Pantau call for chapter berikutnya di ' + KONFIG.halaman : ''));
+}
+
+function tanggalID_(iso) { const b = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember']; const p = String(iso).split('-'); return +p[2] + ' ' + b[+p[1] - 1] + ' ' + p[0]; }
+`;
   };
   AKSI['cfc-tambah-sub'] = async () => { S.pk.cfc.subtema.push({ id: PB.id('st'), nama: '', kuota: S.pk.cfc.model === 'tertutup' ? 1 : 3, deskripsi: '' }); await U.simpanProyek(S.pk, true); U.renderTetap(); };
   AKSI['cfc-hapus-sub'] = async (el) => { const s = S.pk.cfc.subtema[+el.dataset.i]; if (S.pk.bab_penulis.some((b) => b.subtema_id === s.id) && !U.konfirmasi('Subtema ini sudah dipakai bab. Tetap hapus?')) return; S.pk.cfc.subtema.splice(+el.dataset.i, 1); await U.simpanProyek(S.pk, true); U.renderTetap(); };
@@ -131,13 +279,13 @@
     const ukPilih = t.promo_uk || 'feed'; const cfcSeri = t.cfc_seri || 'buka';
     const url = PB.urlBuku(p, S.set.profil) || p.metadata.url_gplay;
     return `<div class="grid2"><div class="panel"><h2>Isi materi buku</h2>${root.PBHalSaran.tombol('promosi')}
-      ${U.f.pilih('Label pengumuman', 'pp:promosi.label', pr.label || 'SUDAH TERBIT', ['SUDAH TERBIT', 'BUKU BARU', 'PRA-PESAN'].map((x) => ({ v: x, t: x })), { render: false })}
+      ${U.f.pilih('Label pengumuman', 'pp:promosi.label', pr.label || 'SUDAH TERBIT', ['SUDAH TERBIT', 'SEGERA TERBIT', 'BUKU BARU', 'PRA-PESAN'].map((x) => ({ v: x, t: x })), { render: false })}
       ${U.f.area('Kutipan dari buku (satu kutipan per paragraf; kosongkan baris di antaranya)', 'pp:promosi.kutipan_teks', pr.kutipan_teks || '', { baris: 4, ket: 'kutipan pertama dipakai di kartu; semuanya bergantian di beranda website' })}
       ${U.f.area('Poin "untuk siapa buku ini" (satu per baris, untuk buku akademik)', 'pp:promosi.poin', (pr.poin || []).join('\n'), { tipeData: 'baris', baris: 4 })}
       <p class="kecil">Kode QR mengarah ke ${url ? `<code>${esc(url)}</code>` : '<span class="kuning">halaman buku (isi domain di Profil) atau tautan Google Play</span>'}.</p></div>
       <div class="panel"><h2>Caption</h2>${HW.panelCaption('buku')}</div></div>
       <div class="panel sorot"><div class="baris" style="align-items:center"><h2 style="flex:1">Materi buku</h2>${U.f.pilih('Pratinjau ukuran', 'tmp:promo_uk', ukPilih, UK.map((k) => ({ v: k, t: D.PROMO_UKURAN[k].nama })))}<button class="utama" data-aksi="promo-buat" data-seri="buku">Buat pratinjau</button><button class="emas" data-aksi="promo-zip" data-seri="buku">⬇ Paket lengkap (ZIP, 3 ukuran)</button></div>
-      <p class="kecil">Isi paket: segera terbit, sudah terbit, isi (kutipan/poin), carousel 5 slide (feed), dan mockup, dalam ukuran feed 4:5, story/status 9:16, dan grup WA 1:1, ditambah caption.txt.</p><div class="galeri" id="galeri-buku"></div></div>
+      <p class="kecil">Isi paket: segera terbit (selama buku belum tayang di Google Play; dengan hitung mundur bila tanggal terbit di masa depan), sudah terbit, isi (kutipan/poin), carousel 5 slide (feed), dan mockup, dalam ukuran feed 4:5, story/status 9:16, dan grup WA 1:1, ditambah caption.txt.</p><div class="galeri" id="galeri-buku"></div></div>
       ${bc ? `<div class="panel"><div class="baris" style="align-items:center"><h2 style="flex:1">Seri call for chapter</h2>${U.f.pilih('Materi', 'tmp:cfc_seri', cfcSeri, Object.entries(PR.CFC).map(([k, v]) => ({ v: k, t: v.nama })).concat([{ v: 'carousel', t: 'Carousel subtema (feed)' }]))}<button class="utama" data-aksi="promo-buat" data-seri="cfc">Buat pratinjau</button><button class="emas" data-aksi="promo-zip" data-seri="cfc">⬇ Materi ini (ZIP, 3 ukuran)</button></div>
         <p class="kecil">Urutan yang disarankan: <b>Pembukaan</b> → <b>Subtema yang masih terbuka</b> (pertengahan) → <b>Sisa slot</b> dan <b>Tenggat H-7/H-1</b> → <b>Pengumuman kontributor</b> → <b>Sudah terbit</b>. Angka slot dan hari diambil otomatis dari data proyek.${p.cfc.buka ? '' : ' <span class="kuning">Call for chapter belum ditandai "Dibuka" di tab Naskah.</span>'}</p>
         <div class="grid2"><div class="galeri" id="galeri-cfc"></div><div>${HW.panelCaption('cfc')}</div></div></div>` : ''}`;
@@ -147,7 +295,7 @@
   const ctxPromo = async (p) => { const c = U.ctx(p); const sp = await U.sampulData(p); return { c, sampul: sp.depan }; };
   const materiBuku = async (p, ukuran) => {
     const { c, sampul } = await ctxPromo(p); const d = await PR.dataBuku(p, c, sampul); const out = [];
-    for (const uk of ukuran) { let n = 1; for (const [k, v] of Object.entries(PR.BUKU)) { if (k === 'segera' && PB.sudahTerbit(p)) continue; out.push({ nama: `${uk}/${String(n++).padStart(2, '0')}-${k}.jpg`, c: await v.buat(d, uk), uk }); } }
+    for (const uk of ukuran) { let n = 1; for (const [k, v] of Object.entries(PR.BUKU)) { if (k === 'segera' && PB.sudahTerbit(p) && p.metadata.url_gplay) continue; out.push({ nama: `${uk}/${String(n++).padStart(2, '0')}-${k}.jpg`, c: await v.buat(d, uk), uk }); } }
     if (ukuran.includes('feed')) { (PR.carouselBuku(d)).forEach((cv, i) => out.push({ nama: `feed/carousel-${i + 1}.jpg`, c: cv, uk: 'feed' })); out.push({ nama: 'feed/mockup.jpg', c: await SP.mockup(p, c, sampul), uk: 'feed' }); }
     return { out, cap: PR.captionBuku(d) };
   };

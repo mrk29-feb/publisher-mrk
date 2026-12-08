@@ -19,6 +19,8 @@
     for (const k of KUNCI_SET) S.set[k] = await Store.ambil(k, null);
     if (!S.set.profil) S.set.profil = PB.profilBawaan(); else S.set.profil = Object.assign(PB.profilBawaan(), S.set.profil);
     if (!S.set.lini) S.set.lini = PB.salin(D.LINI_BAWAAN);
+    // v1.6: ukuran huruf dasar 10 pt untuk isi, bagian depan, dan daftar isi
+    if (S.set.lini.some((l) => !l._v16)) { S.set.lini.forEach((l) => { if (!l._v16 && Number(l.ukuran_isi) === 10.5) l.ukuran_isi = 10; l._v16 = true; }); await Store.simpan('lini', S.set.lini); }
     if (!S.set.harga) S.set.harga = { items: PB.salin(D.HARGA_BAWAAN), riwayat: [] };
     D.HARGA_BAWAAN.forEach((h) => { if (!S.set.harga.items.some((x) => x.id === h.id)) S.set.harga.items.push(PB.salin(h)); });
     S.set.harga.items.forEach((x) => { if (D.NAMA_HARGA_LAMA[x.id] && x.nama === D.NAMA_HARGA_LAMA[x.id]) x.nama = D.HARGA_BAWAAN.find((h) => h.id === x.id).nama; });
