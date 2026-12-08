@@ -360,7 +360,8 @@
         ${p.hki.pilih ? `<div class="grid3">${U.f.pilih('Status', 'pp:hki.status', p.hki.status, [{ v: 'belum', t: 'Belum' }, { v: 'diajukan', t: 'Diajukan' }, { v: 'tercatat', t: 'Tercatat' }])}${U.f.teks('Nomor pencatatan', 'pp:hki.nomor', p.hki.nomor)}${U.f.tanggal('Tanggal', 'pp:hki.tanggal', p.hki.tanggal)}</div>
         <div class="aksi">${para.map((o) => U.tombolFormat('dok', { jenis: 'kuasaHki', penulis: o.id }, 'Surat kuasa ' + esc(o.nama) + ':')).join(' ')}</div><div class="aksi">${U.tombolFormat('dok', { jenis: 'pernyataanHki' }, 'Surat pernyataan pencipta:')}</div><p class="kecil">Unggah di portal DJKI (e-Hak Cipta) bersama contoh ciptaan (PDF final).</p>` : ''}</div></div>
       <div><div class="panel sorot"><h2>Terbit</h2>
-        <div class="grid3">${U.f.tanggal('Tanggal terbit', 'pp:metadata.tanggal_terbit', p.metadata.tanggal_terbit, { render: true })}${U.f.angka('Harga jual Google Play (Rp)', 'pp:metadata.harga_jual', p.metadata.harga_jual)}${U.f.angka('Harga jual langsung/WA (Rp)', 'pp:metadata.harga_langsung', p.metadata.harga_langsung, { ket: 'kosong = sama' })}</div>
+        <div class="grid3">${U.f.tanggal('Tanggal terbit', 'pp:metadata.tanggal_terbit', p.metadata.tanggal_terbit, { render: true })}${U.f.angka('Harga jual Google Play (Rp)', 'pp:metadata.harga_jual', p.metadata.harga_jual, { render: true })}${U.f.angka('Harga jual langsung/WA (Rp)', 'pp:metadata.harga_langsung', p.metadata.harga_langsung, { ket: 'kosong = sama', render: true })}</div>
+        ${kalkulatorHarga(p)}
         ${U.f.teks('Tautan Google Play', 'pp:metadata.url_gplay', p.metadata.url_gplay)}
         <div class="panel" style="background:#f7f5ef"><b>Website</b>${U.f.cek('Tampilkan di website penerbit' + (PB.sudahTerbit(p) ? '' : ' (dengan label "Segera terbit")'), 'pp:web.tampil', p.web.tampil, { render: true, ket: 'Wajib dicentang sebelum ISBN diajukan: halaman katalog judul yang diajukan harus sudah ada di website.' })}
           <div class="grid2">${U.f.teks('Alamat halaman (slug)', 'pp:web.slug', p.web.slug, { ket: 'kosong = ' + PB.slug(p.judul), render: true })}${U.f.teks('Tautan khusus (opsional)', 'pp:metadata.url_web', p.metadata.url_web, { ket: 'kosong = otomatis' })}</div>
@@ -387,6 +388,20 @@
     }); if (b) { U.unduh(b, namaFile(p, 'berkas ISBN') + '.zip'); if (!p.isbn.diajukan) PB.setTahap(p, 'isbn', 'proses'); if (!p.web.tampil) { p.web.tampil = true; U.toast('Buku ditandai tampil di website (label "Segera terbit"). Perbarui website sebelum mengajukan ISBN.', 'peringatan'); } await U.simpanProyek(p, true); U.renderTetap(); }
   };
   // Paket Google Play Books: berkas buku + sampul + lembar isian berurutan sesuai formulir Pusat Partner + checklist
+  // Kalkulator: berapa yang diterima penerbit dan penulis per eksemplar terjual
+  const kalkulatorHarga = (p) => {
+    const h = Number(p.metadata.harga_jual) || 0; const hl = Number(p.metadata.harga_langsung) || h; if (!h && !hl) return '<p class="kecil redup">Isi harga untuk melihat perkiraan penerimaan per eksemplar.</p>';
+    const ppnTermasuk = !(S.tmp && S.tmp.kalk_ppn === false); const tarifPpn = 11; const persenR = BS.persenRoyalti(p, S.set);
+    const dasar = ppnTermasuk ? h / (1 + tarifPpn / 100) : h; const rp = (x) => 'Rp' + Math.round(x).toLocaleString('id-ID');
+    const kolom = [['Google Play 52%', dasar * 0.52], ['Google Play 70%', dasar * 0.7], ['Jual langsung', hl]].filter((x) => x[1] > 0);
+    return `<div class="panel" style="background:#f7f5ef"><b>Kalkulator harga (per eksemplar)</b>
+      ${U.f.cek(`Harga Google Play sudah termasuk PPN ${tarifPpn}% (dipungut Google untuk pembeli Indonesia)`, 'tmp:kalk_ppn', ppnTermasuk, { render: true })}
+      <table class="tabel"><tr><th></th>${kolom.map((k) => `<th>${k[0]}</th>`).join('')}</tr>
+      <tr><td>Diterima penerbit</td>${kolom.map((k) => `<td>${rp(k[1])}</td>`).join('')}</tr>
+      <tr><td>Royalti penulis (${String(persenR).replace('.', ',')}%, bruto)</td>${kolom.map((k) => `<td>${rp(k[1] * persenR / 100)}</td>`).join('')}</tr>
+      <tr><td><b>Sisa penerbit</b></td>${kolom.map((k) => `<td><b>${rp(k[1] * (1 - persenR / 100))}</b></td>`).join('')}</tr></table>
+      <p class="kecil">Bagi hasil Google Play: 52% untuk penerbit di sebagian besar negara; 70% hanya bila penjualan terjadi di negara yang memenuhi syarat (lihat Pusat Partner → Pembayaran). Indonesia saat ini tidak tampak dalam daftar 70%, jadi pakai kolom 52% sebagai patokan. Royalti dihitung dari penerimaan penerbit (sama dengan menu Royalti) dan masih dipotong PPh sesuai status penulis. Angka ini perkiraan: kurs, pajak negara pembeli, dan potongan harga Google bisa membuat penerimaan sebenarnya berbeda.</p></div>`;
+  };
   const metaBaris = (p) => {
     const k = U.kamus(); const o = PB.penulisProyek(p, k); const md = p.metadata; const h = p.layout || {}; const novel = p.lini === 'novel';
     const kontributor = PB.bookChapter(p) ? o.editor.map((x) => `${PB.namaLengkap(x)} [Editor]`).concat(o.penulis.map((x) => `${PB.namaLengkap(x)} [Kontributor]`)) : o.penulis.map((x) => `${PB.namaLengkap(x)} [Penulis]`).concat(o.editor.map((x) => `${PB.namaLengkap(x)} [Editor]`));
@@ -397,7 +412,7 @@
       ['Jumlah halaman', h.halaman_total || ''], ['Subjek (BISAC)', md.bisac || ''], ['Kata kunci', (md.kata_kunci || []).join(', ')],
       ['Deskripsi', md.sinopsis || ''], ['Edisi', md.edisi || 'Edisi pertama'], ['Seri / nomor seri', md.seri || ''],
       ['Konten dewasa', novel ? 'Periksa: tandai bila memuat konten dewasa' : 'Tidak'],
-      ['Harga (IDR)', md.harga_jual || ''], ['Wilayah jual', 'Seluruh dunia (atau Indonesia saja)'], ['Pratinjau', '20% (disarankan)'],
+      ['Harga (IDR)', md.harga_jual || ''], ['Wilayah jual', 'Seluruh dunia (atau Indonesia saja)'], ['Pratinjau', '20% (disarankan)'], ['Salin-tempel teks', '10–20% (pilihan di Setelan; Google menyarankan minimal 10%)'],
       ['Berkas', `${namaFile(p)}.pdf${U.lini(p.lini).epub ? ` dan ${namaFile(p)}.epub` : ''}; sampul: ${namaFile(p, 'sampul depan')}.jpg`]];
   };
   AKSI['gplay-lembar'] = async () => {
@@ -407,7 +422,7 @@
       const sp = await U.sampulData(p);
       if (U.lini(p.lini).epub) zip.file(`${namaFile(p)}.epub`, await T.epub(U.buku(p), S.set, { sampulDepan: sp.depan }));
       zip.file(`${namaFile(p, 'sampul depan')}.jpg`, await (await fetch(sp.depan)).blob());
-      const checklist = ['Masuk ke play.google.com/books/publish dengan akun penerbit.', 'Katalog buku → Tambah buku → isi Informasi buku sesuai lembar isian (urutan sama dengan formulir).', 'Konten: unggah PDF' + (U.lini(p.lini).epub ? ' dan EPUB' : '') + ' serta sampul depan (JPG). Google memeriksa berkas beberapa saat.', 'Harga: isi harga IDR. Periksa apakah harga di Pusat Partner sudah termasuk pajak sesuai setelan akun.', 'Setelan: wilayah jual, persentase pratinjau, dan perlindungan DRM (disarankan aktif).', 'Publikasikan. Setelah tayang, salin tautan Google Play ke dashboard (tab ISBN & Terbit) agar website dan materi promosi ikut memakainya.', p.isbn.pakai ? 'Bila ber-ISBN: setelah tayang, isi bukti terbit di isbn.perpusnas.go.id (tenggat ' + S.set.tenggat.terbit_setelah_isbn_hari_kerja + ' hari kerja sejak ISBN keluar).' : 'Tanpa ISBN: Google membuat ID buku sendiri.'];
+      const checklist = ['Masuk ke play.google.com/books/publish dengan akun penerbit.', 'Katalog buku → Tambah buku → isi Informasi buku sesuai lembar isian (urutan sama dengan formulir).', 'Konten: unggah PDF' + (U.lini(p.lini).epub ? ' dan EPUB' : '') + ' serta sampul depan (JPG). Google memeriksa berkas beberapa saat.', 'Harga: isi harga IDR. Buka tabel "Effective prices" (Harga efektif) di halaman Harga untuk memastikan harga yang tampil ke pembeli di tiap negara (termasuk pajak dan konversi kurs), lalu setujui Persyaratan Layanan terbaru bila diminta agar buku bisa dijual.', 'Setelan: wilayah jual, persentase pratinjau, salin-tempel 10–20%, dan perlindungan DRM (disarankan aktif).', 'Publikasikan. Setelah tayang, salin tautan Google Play ke dashboard (tab ISBN & Terbit) agar website dan materi promosi ikut memakainya.', p.isbn.pakai ? 'Bila ber-ISBN: setelah tayang, isi bukti terbit di isbn.perpusnas.go.id (tenggat ' + S.set.tenggat.terbit_setelah_isbn_hari_kerja + ' hari kerja sejak ISBN keluar).' : 'Tanpa ISBN: Google membuat ID buku sendiri.'];
       const teks = `PAKET GOOGLE PLAY BOOKS: ${p.judul}\n\nLEMBAR ISIAN (urutan mengikuti formulir Pusat Partner)\n\n${baris.map(([a, v]) => `${a}:\n${v == null ? '' : v}\n`).join('\n')}\n\nCHECKLIST PUBLIKASI\n${checklist.map((x, i) => `${i + 1}. ${x}`).join('\n')}\n`;
       zip.file('00 LEMBAR ISIAN & CHECKLIST.txt', teks); zip.file('metadata.csv', BS.csv([baris.map((x) => x[0]), baris.map((x) => x[1])]));
       return zip.generateAsync({ type: 'blob' });
@@ -421,7 +436,7 @@
       const pdf = await U.buatPdf(p, { sampul: o.sampul !== false, belakang: o.belakang !== false }); zip.file(`${namaFile(p)}.pdf`, pdf.blob);
       const sp = await U.sampulData(p); if (U.lini(p.lini).epub) zip.file(`${namaFile(p)}.epub`, await T.epub(U.buku(p), S.set, { sampulDepan: sp.depan }));
       zip.file(`${namaFile(p, 'sampul depan')}.jpg`, await (await fetch(sp.depan)).blob());
-      const baris = metaBaris(p).filter(([a]) => !/Harga|Wilayah|Pratinjau|Konten dewasa|Berkas/.test(a));
+      const baris = metaBaris(p).filter(([a]) => !/Harga|Wilayah|Pratinjau|Salin-tempel|Konten dewasa|Berkas/.test(a));
       baris.push(['KDT', p.isbn.kdt || ''], ['Tautan ketersediaan', p.isbn.tautan_terbit || PB.urlBuku(p, pr) || p.metadata.url_gplay || ''], ['Penerbit (badan hukum)', `${pr.nama_pt || ''}, ${[pr.alamat, pr.kota, pr.provinsi].filter(Boolean).join(', ')}`]);
       zip.file('00 METADATA & PETUNJUK.txt', `PAKET SERAH SIMPAN: ${p.judul}\n\n${baris.map(([a, v]) => `${a}: ${v == null ? '' : v}`).join('\n')}\n\nPETUNJUK\n1. Kewajiban serah simpan dihitung sejak bukti terbit diisi di situs ISBN.\n2. Serahkan karya rekam (PDF${U.lini(p.lini).epub ? '/EPUB' : ''}) kepada Perpustakaan Nasional dan Perpustakaan Provinsi Kalimantan Timur melalui kanal yang mereka tetapkan; simpan tanda terimanya.\n3. Catat tanggal penyerahan di dashboard (tab ISBN & Terbit).\n`);
       return zip.generateAsync({ type: 'blob' });

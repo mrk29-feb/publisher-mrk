@@ -10,7 +10,12 @@ threading.Thread(target=srv.serve_forever, daemon=True).start()
 GAGAL = []; GALAT = []
 def cek(nama, ok, info=''):
     print(('ok   ' if ok else 'GAGAL') + ' ' + nama + (f'  [{info}]' if info else '')); (None if ok else GAGAL.append(nama))
-KUNCI = "window.PB_GERBANG = Promise.resolve(true); window.PB_GERBANG_KELUAR = () => location.reload();"
+KUNCI = "window.PB_GERBANG = Promise.resolve(true); window.PB_GERBANG_KELUAR = () => location.reload(); window.PB_SANDI = () => 'sandi-uji';"
+EPUBCHECK = '/usr/local/lib/python3.13/site-packages/epubcheck/epubcheck.jar'
+def epubcheck(p):
+    if not os.path.exists(EPUBCHECK): return True, 'epubcheck tidak terpasang, dilewati'
+    r = subprocess.run(['java', '-jar', EPUBCHECK, p], capture_output=True, text=True); keluar = r.stdout + r.stderr
+    masalah = [x for x in keluar.splitlines() if x.startswith(('ERROR', 'FATAL', 'WARNING'))]; return (r.returncode == 0 and not masalah), '; '.join(masalah[:3])
 def unduh(page, pemicu, nama, timeout=180000):
     with page.expect_download(timeout=timeout) as d: pemicu()
     p = os.path.join(OUT, nama); d.value.save_as(p); return p
@@ -88,6 +93,11 @@ with sync_playwright() as pw:
     cek('laporan penyesuaian halaman tersedia', isinstance(L.get('penyesuaian'), list), str(L.get('penyesuaian')))
     epub = unduh(page, lambda: page.click('button[data-aksi="epub"]'), 'buku.epub')
     z = zipfile.ZipFile(epub); cek('epub valid', z.read('mimetype') == b'application/epub+zip' and 'OEBPS/content.opf' in z.namelist())
+    cek('EpubCheck buku: tanpa galat & peringatan', *epubcheck(epub))
+    import pypdf; ol = pypdf.PdfReader(pdf).outline; judul_ol = [x.title for x in ol if not isinstance(x, list)]
+    cek('PDF punya bookmark daftar isi', len(judul_ol) >= 5 and any('Daftar Isi' == t for t in judul_ol) and any(isinstance(x, list) for x in ol), str(judul_ol[:6]))
+    cek('bookmark menunjuk halaman benar', pypdf.PdfReader(pdf).get_destination_page_number(ol[1]) > 2)
+    cek('PDF lolos qpdf --check', subprocess.run(['qpdf', '--check', pdf], capture_output=True).returncode == 0)
     dummy = unduh(page, lambda: page.click('button[data-aksi="pdf"][data-mode="dummy"]'), 'dummy.pdf'); cek('dummy pdf', os.path.getsize(dummy) > 10000)
     cup = unduh(page, lambda: page.click('button[data-aksi="pdf"][data-mode="cuplikan"]'), 'cuplikan.pdf'); cek('cuplikan < 5MB', os.path.getsize(cup) < 5 * 1024 * 1024, str(os.path.getsize(cup) // 1024) + ' KB')
     page.screenshot(path=os.path.join(OUT, '04-layout.png'), full_page=True)
@@ -109,6 +119,7 @@ with sync_playwright() as pw:
     zi = zipfile.ZipFile(z); pre = [n for n in nm if 'preliminari' in n][0]; open(os.path.join(OUT, 'preliminari.pdf'), 'wb').write(zi.read(pre))
     tpre = subprocess.run(['pdftotext', os.path.join(OUT, 'preliminari.pdf'), '-'], capture_output=True, text=True).stdout; jpre = int(re.search(r'Pages:\s+(\d+)', subprocess.run(['pdfinfo', os.path.join(OUT, 'preliminari.pdf')], capture_output=True, text=True).stdout).group(1))
     cek('preliminari: daftar isi tanpa isi bab', 'Daftar Isi' in tpre and 'dalam proses pengajuan' in tpre and jpre <= 12 and 'NASKAH PENGAJUAN' not in tpre, f'{jpre} hal')
+    cek('kalkulator harga menunggu harga', 'Isi harga untuk melihat perkiraan' in page.content() or 'Kalkulator harga' in page.content())
     cek('panel bukti terbit muncul', 'Bukti terbit' in page.content() and 'zip-serah-simpan' in page.content())
     cek('ISBN otomatis tampil di website', page.evaluate('PBS.pk.web.tampil') is True)
     for k, v in [('metadata.tanggal_terbit', '2026-12-01'), ('metadata.harga_jual', '89000'), ('metadata.url_gplay', 'https://play.google.com/store/books/details?id=CONTOH123')]:
@@ -116,6 +127,8 @@ with sync_playwright() as pw:
     page.evaluate("PBS.pk.metadata.sinopsis='Buku ini membahas strategi bisnis internasional bagi perusahaan Indonesia yang ingin menembus pasar global. Pembahasan mencakup analisis lingkungan, strategi masuk pasar, dan manajemen risiko lintas negara. Setiap bab dilengkapi kasus dari Kalimantan Timur.'; PBS.pk.metadata.kata_kunci=['bisnis internasional','strategi','ekspor']; PBU.simpanProyek(PBS.pk,true)")
     g = unduh(page, lambda: page.click('button[data-aksi="gplay-lembar"]'), 'gplay.zip', timeout=300000); gn = zipfile.ZipFile(g).namelist(); print(gn)
     cek('paket Google Play Books', '00 LEMBAR ISIAN & CHECKLIST.txt' in gn and any(n.endswith('.pdf') for n in gn) and any(n.endswith('.jpg') for n in gn) and 'Google Play Books' in zipfile.ZipFile(g).read('00 LEMBAR ISIAN & CHECKLIST.txt').decode() if False else ('00 LEMBAR ISIAN & CHECKLIST.txt' in gn and any(n.endswith('.pdf') for n in gn) and any(n.endswith('.jpg') for n in gn)))
+    lembar = zipfile.ZipFile(g).read('00 LEMBAR ISIAN & CHECKLIST.txt').decode(); cek('lembar: salin-tempel & effective prices', 'Salin-tempel' in lembar and 'Effective prices' in lembar)
+    kal = page.evaluate("[...document.querySelectorAll('.panel')].find(e=>e.textContent.includes('Kalkulator harga')).innerText"); cek('kalkulator: 52% dari harga tanpa PPN', 'Rp41.694' in kal, kal[:200])
     gp = [n for n in gn if n.endswith('.pdf')][0]; open(os.path.join(OUT, 'gplay-final.pdf'), 'wb').write(zipfile.ZipFile(g).read(gp))
     imgs = subprocess.run(['pdfimages', '-list', '-f', '1', '-l', '6', os.path.join(OUT, 'gplay-final.pdf')], capture_output=True, text=True).stdout
     jgp = int(re.search(r'Pages:\s+(\d+)', subprocess.run(['pdfinfo', os.path.join(OUT, 'gplay-final.pdf')], capture_output=True, text=True).stdout).group(1))
@@ -277,6 +290,7 @@ with sync_playwright() as pw:
     page.goto(f'{B}#/proyek/{nid}/layout'); npdf = unduh(page, lambda: page.click('button[data-aksi="pdf"][data-mode="final"]'), 'novel.pdf'); tunggu_tenang(page)
     subprocess.run(['pdftoppm', '-r', '45', '-png', '-f', '1', '-l', '8', npdf, os.path.join(OUT, 'nv')])
     ep = unduh(page, lambda: page.click('button[data-aksi="epub"]'), 'novel.epub'); cek('epub novel', zipfile.ZipFile(ep).read('mimetype') == b'application/epub+zip')
+    cek('EpubCheck novel: tanpa galat & peringatan', *epubcheck(ep))
     # sampul jadi depan & belakang (seperti dari Novela Studio): logo LARAYA ditempel, dipakai di PDF
     page.goto(f'{B}#/proyek/{nid}/sampul'); page.set_input_files('input[data-unggah="sampul-jadi"]', os.path.join(FX, 'sampul-jadi-depan.jpg')); page.wait_for_timeout(800)
     page.set_input_files('input[data-unggah="sampul-jadi-belakang"]', os.path.join(FX, 'sampul-jadi-belakang.jpg')); page.wait_for_timeout(800)
@@ -333,6 +347,41 @@ with sync_playwright() as pw:
     cek('data pribadi penulis tidak bocor', 'rina@unmul.ac.id' not in teks_situs and '081211112222' not in teks_situs and '7123456789' not in teks_situs)
     cek('kalimat Google Play rancu tidak ada', 'dapat ditemukan melalui mesin pencari' not in teks_situs and 'Buku digital tersedia di Google Play Buku' not in teks_situs)
     cek('kabar manual tampil', 'Pelatihan menulis buku ajar' in open(os.path.join(situs, 'kabar', 'index.html')).read())
+    # ---- terbitkan langsung ke GitHub (API ditiru) ----
+    import hashlib
+    def sha_git(b): return hashlib.sha1(b'blob %d\0' % len(b) + b).hexdigest()
+    isi_lama = {'CNAME': b'rakitaksara.com\n', 'README.md': b'repo', 'halaman-lama.html': b'<p>lama</p>', 'index.html': b'beda', 'robots.txt': open(os.path.join(situs, 'robots.txt'), 'rb').read() if os.path.exists(os.path.join(situs, 'robots.txt')) else b'x'}
+    GHLOG = {'blob': 0, 'tree': None, 'commit': None, 'patch': None, 'auth': set()}
+    def gh(route):
+        rq = route.request; u = rq.url.split('api.github.com')[1]; GHLOG['auth'].add(rq.headers.get('authorization', ''))
+        js = lambda o, s=200: route.fulfill(status=s, content_type='application/json', body=json.dumps(o))
+        if rq.method == 'GET' and '/git/ref/heads/main' in u: return js({'object': {'sha': 'c0'}})
+        if rq.method == 'GET' and '/git/commits/c0' in u: return js({'tree': {'sha': 't0'}})
+        if rq.method == 'GET' and '/git/trees/t0' in u: return js({'truncated': False, 'tree': [{'path': k, 'type': 'blob', 'sha': sha_git(v)} for k, v in isi_lama.items()] + [{'path': 'assets', 'type': 'tree', 'sha': 'x'}]})
+        if rq.method == 'POST' and u.endswith('/git/blobs'): GHLOG['blob'] += 1; return js({'sha': 'b%d' % GHLOG['blob']}, 201)
+        if rq.method == 'POST' and u.endswith('/git/trees'): GHLOG['tree'] = json.loads(rq.post_data); return js({'sha': 't1'}, 201)
+        if rq.method == 'POST' and u.endswith('/git/commits'): GHLOG['commit'] = json.loads(rq.post_data); return js({'sha': 'c1'}, 201)
+        if rq.method == 'PATCH' and '/git/refs/heads/main' in u: GHLOG['patch'] = json.loads(rq.post_data); return js({'object': {'sha': 'c1'}})
+        return js({'message': 'Not Found'}, 404)
+    ctx.route('https://api.github.com/**', gh)
+    page.goto(f'{B}#/website/ekspor'); page.wait_for_selector('form[data-kirim="gh-token-simpan"]')
+    cek('panel terbit GitHub + repo bawaan', page.input_value('[data-ikat="set:web.github.repo"]') == 'laraya-mrk/laraya-mrk.github.io')
+    page.fill('[data-ikat="set:web.github.repo"]', 'rakit/rakit.github.io'); page.dispatch_event('[data-ikat="set:web.github.repo"]', 'change')
+    TOKEN = 'github_pat_11ABCDEFG0123456789_abcdefghijklmnopqrstuvwxyz'
+    page.fill('form[data-kirim="gh-token-simpan"] input[name=token]', TOKEN); page.fill('form[data-kirim="gh-token-simpan"] input[name=kedaluwarsa]', '2027-12-01'); page.click('form[data-kirim="gh-token-simpan"] button[type=submit]')
+    page.wait_for_selector('button[data-aksi="web-terbit"]:not([disabled])')
+    tok = page.evaluate('PBS.set.web.github.token'); cek('token tersimpan terenkripsi', tok and 'data' in tok and TOKEN not in json.dumps(page.evaluate('PBS.set.web')))
+    page.click('button[data-aksi="web-terbit"]'); page.wait_for_selector('button[data-aksi="web-terbit-jalan"]', timeout=400000)
+    ring = page.inner_text('#modal-isi'); print(ring[:160].replace('\n', ' '))
+    cek('ringkasan sebelum terbit', '<li>halaman-lama.html</li>' in page.inner_html('#modal-isi') and '<li>CNAME</li>' not in page.inner_html('#modal-isi') and '<li>README.md</li>' not in page.inner_html('#modal-isi'))
+    page.click('button[data-aksi="web-terbit-jalan"]'); tunggu_tenang(page); page.wait_for_timeout(500)
+    tr = GHLOG['tree'] or {'tree': []}; hapus = [x['path'] for x in tr['tree'] if x['sha'] is None]
+    cek('satu commit: hapus berkas lama saja', hapus == ['halaman-lama.html'] and tr.get('base_tree') == 't0', str(hapus))
+    cek('hanya berkas berubah diunggah', GHLOG['blob'] == len([x for x in tr['tree'] if x['sha']]) and GHLOG['blob'] == len(semua) - (1 if os.path.exists(os.path.join(situs, 'robots.txt')) else 0) - 1, f"{GHLOG['blob']} blob dari {len(semua)} berkas")
+    cek('commit & ref dimajukan', GHLOG['commit'] and GHLOG['commit']['parents'] == ['c0'] and GHLOG['patch'] == {'sha': 'c1', 'force': False} and 'Pembaruan website' in GHLOG['commit']['message'])
+    cek('token terkirim sebagai Bearer', GHLOG['auth'] == {'Bearer ' + TOKEN})
+    cek('catatan terbit terakhir', 'lihat commit' in page.content())
+    ctx.unroute('https://api.github.com/**')
     # lihat situs hasil ekspor seperti di GitHub Pages
     srv2 = http.server.ThreadingHTTPServer(('127.0.0.1', 8766), functools.partial(http.server.SimpleHTTPRequestHandler, directory=situs)); srv2.RequestHandlerClass.log_message = lambda *a: None
     threading.Thread(target=srv2.serve_forever, daemon=True).start()

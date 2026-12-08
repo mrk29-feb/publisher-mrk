@@ -11,6 +11,8 @@
   const HASH = '10f69f4b3c8a1d03f182b2ce99861e1fded7f2a03f3bcd0ec5444e81755ed116';
   const ULANGAN = 210000;
   const KUNCI_INGAT = 'pub_gerbang';
+  let sandiAktif = ''; // disimpan di memori selama tab terbuka: kunci enkripsi token GitHub
+  root.PB_SANDI = () => sandiAktif;
   const hex = (buf) => [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('');
   const dariHex = (s) => new Uint8Array(s.match(/../g).map((x) => parseInt(x, 16)));
   async function turunan(sandi) {
@@ -29,12 +31,12 @@
         e.preventDefault(); const btn = g.querySelector('button'); btn.disabled = true; btn.textContent = 'Memeriksa…';
         try {
           const h = await turunan(inp.value);
-          if (h === HASH) { try { if (g.querySelector('#gerbang-ingat').checked) localStorage.setItem(KUNCI_INGAT, inp.value); } catch (x) { /* abaikan */ } g.remove(); selesai(true); }
+          if (h === HASH) { sandiAktif = inp.value; try { if (g.querySelector('#gerbang-ingat').checked) localStorage.setItem(KUNCI_INGAT, inp.value); } catch (x) { /* abaikan */ } g.remove(); selesai(true); }
           else { g.querySelector('#gerbang-salah').textContent = 'Kata sandi salah.'; inp.select(); }
         } finally { btn.disabled = false; btn.textContent = 'Buka'; }
       });
     };
-    const mulai = () => { if (ingat) turunan(ingat).then((h) => (h === HASH ? selesai(true) : pasang())).catch(pasang); else pasang(); };
+    const mulai = () => { if (ingat) turunan(ingat).then((h) => { if (h === HASH) { sandiAktif = ingat; selesai(true); } else pasang(); }).catch(pasang); else pasang(); };
     if (document.body) mulai(); else document.addEventListener('DOMContentLoaded', mulai);
   });
   root.PB_GERBANG_KELUAR = () => { try { localStorage.removeItem(KUNCI_INGAT); } catch (e) { /* abaikan */ } location.reload(); };

@@ -202,7 +202,8 @@
         <p class="kecil">ZIP hanya berisi konten publik: sampul, sinopsis, cuplikan, profil penerbit, dan template naskah. Naskah lengkap, data penulis selain nama/afiliasi/biodata, dan keuangan tidak ikut.</p></div>
         <div class="panel ${cek.length ? 'peringatan' : ''}"><h2>Pemeriksaan sebelum unggah</h2>${cek.length ? `<ul>${cek.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : '<p class="hijau">Siap diunggah.</p>'}
         <p class="kecil">Syarat akun ISBN (Perpusnas 11/2025 Pasal 5): website aktif & rutin diperbarui, memakai domain sendiri, memuat identitas penerbit, menjadi katalog buku terbit, menautkan judul yang sedang diajukan ISBN (label "Segera terbit"), menyediakan akses distribusi, dan <b>tidak mempromosikan jasa penerbitan yang menawarkan ISBN</b>.</p></div></div>
-        <div class="panel"><h2>Cara unggah ke GitHub Pages</h2><pre>${esc(W.petunjuk(pr))}</pre></div>`;
+        ${HW.panelGitHub()}
+        <details class="panel"><summary><b>Cara unggah manual lewat ZIP (cadangan)</b></summary><pre>${esc(W.petunjuk(pr))}</pre></details>`;
     } else if (tab === 'buku') {
       const daftar = S.proyek.filter((p) => !['ditolak', 'arsip'].includes(p.status)).sort((a, b) => (b.diubah || '').localeCompare(a.diubah || ''));
       isi = `<p class="kecil">Centang buku yang tampil di website. Buku tanpa tanggal terbit (atau tanggalnya di masa depan) tampil dengan label "Segera terbit". Saat paket ISBN diunduh, buku otomatis dicentang karena halaman katalognya wajib ada saat pengajuan.</p><table class="tabel"><tr><th>Tampil</th><th>Buku</th><th>Status</th><th>Alamat halaman</th><th>Kelengkapan</th></tr>${daftar.map((p) => `<tr><td><input type="checkbox" data-web-tampil="${p.id}"${p.web.tampil ? ' checked' : ''}></td><td><a href="#/proyek/${p.id}/isbn">${esc(p.judul || '(tanpa judul)')}</a><div class="kecil">${esc(PB.jenis(p).nama)}</div></td><td>${PB.sudahTerbit(p) ? '<span class="badge b-selesai">Terbit</span>' : '<span class="badge b-peringatan">Segera terbit</span>'}</td><td class="kecil"><code>buku/${esc(PB.slugBuku(p))}/</code></td><td class="kecil">${[p.sampul.jadi || p.sampul.mini ? '' : 'sampul', p.metadata.sinopsis ? '' : 'sinopsis', PB.sudahTerbit(p) && !p.metadata.url_gplay ? 'tautan Google Play' : '', PB.sudahTerbit(p) && !p.metadata.harga_jual ? 'harga' : ''].filter(Boolean).map((x) => `<span class="kuning">${x}</span>`).join(', ') || '<span class="hijau">lengkap</span>'}</td></tr>`).join('') || '<tr><td colspan="5" class="kosong">Belum ada proyek.</td></tr>'}</table>`;
@@ -251,6 +252,64 @@
   AKSI['kabar-simpan'] = async (f) => { const d = U.dataForm(f); S.set.kabar.push({ id: PB.id('kb'), tanggal: d.tanggal, judul: d.judul.trim(), isi: (d.isi || '').trim(), tautan: (d.tautan || '').trim() }); await U.simpanSet('kabar'); U.renderTetap(); };
   AKSI['kabar-hapus'] = async (el) => { S.set.kabar = S.set.kabar.filter((k) => k.id !== el.dataset.id); await U.simpanSet('kabar'); U.renderTetap(); };
   const pakaiCuplikan = () => !(S.tmp && S.tmp.web_cuplikan === false);
+  // ---------------- Terbitkan langsung ke GitHub ----------------
+  const GH = root.PBGitHub; const REPO_BAWAAN = 'laraya-mrk/laraya-mrk.github.io';
+  const ghSet = () => { const w = S.set.web; if (!w.github) w.github = { repo: REPO_BAWAAN, cabang: 'main' }; return w.github; };
+  const tgl = (d) => (d ? new Date(d + (d.length === 10 ? 'T00:00:00' : '')).toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' }) : '');
+  HW.panelGitHub = () => {
+    const g = ghSet(); const sisa = GH.sisaHari(g.kedaluwarsa); const t = g.terakhir;
+    const status = !g.token ? '<span class="kuning">Token belum disimpan.</span>'
+      : sisa != null && sisa < 0 ? `<span class="merah">Token kedaluwarsa sejak ${tgl(g.kedaluwarsa)}. Buat token baru lalu simpan di sini.</span>`
+        : sisa != null && sisa <= 14 ? `<span class="kuning">Token tersimpan (terenkripsi), berakhir ${tgl(g.kedaluwarsa)}: tinggal ${sisa} hari. Siapkan token pengganti.</span>`
+          : `<span class="hijau">Token tersimpan (terenkripsi)${g.kedaluwarsa ? `, berlaku sampai ${tgl(g.kedaluwarsa)}` : ''}.</span>`;
+    return `<div class="panel" id="panel-github"><h2>Terbitkan langsung ke ${esc(PB.domain(pr0()) || 'website')}</h2>
+      <p class="kecil">Dashboard membangun website, membandingkannya dengan isi repo GitHub, lalu mengirim hanya berkas yang berubah dan menghapus berkas lama dalam <b>satu commit</b>. Sebelum dikirim, ringkasan perubahan ditampilkan untuk dikonfirmasi.</p>
+      <div class="grid2"><div>${U.f.teks('Repo website (pemilik/nama-repo)', 'set:web.github.repo', g.repo, { atr: { placeholder: REPO_BAWAAN } })}</div><div>${U.f.teks('Cabang', 'set:web.github.cabang', g.cabang || 'main')}</div></div>
+      <p>${status}${t ? `<br><span class="kecil">Terakhir terbit: ${tgl(t.tanggal.slice(0, 10))}, ${esc(t.ringkas || '')} · <a href="${esc(t.url)}" target="_blank" rel="noopener">lihat commit</a></span>` : ''}</p>
+      <form data-kirim="gh-token-simpan" class="baris" autocomplete="off"><label style="flex:2">Token GitHub (fine-grained)<input type="password" name="token" autocomplete="new-password" placeholder="github_pat_…" required></label><label>Berlaku sampai<input type="date" name="kedaluwarsa" value="${esc(g.kedaluwarsa || '')}"></label><button type="submit">${g.token ? 'Ganti token' : 'Simpan token'}</button>${g.token ? '<button type="button" class="kecil" data-aksi="gh-token-hapus">Hapus token</button>' : ''}</form>
+      <div class="aksi"><button class="emas" data-aksi="web-terbit"${g.token ? '' : ' disabled'}>🚀 Terbitkan ke ${esc(PB.domain(pr0()) || 'website')}</button></div>
+      <details><summary class="kecil">Cara membuat token (sekali, berlaku setahun)</summary><ol class="kecil"><li>Masuk GitHub sebagai pemilik repo website → foto profil → <b>Settings</b> → <b>Developer settings</b> → <b>Personal access tokens</b> → <b>Fine-grained tokens</b> → <b>Generate new token</b>.</li><li>Nama: <i>Dashboard ${esc(pr0().merek || 'penerbit')}</i>; Expiration: 1 tahun (catat tanggalnya di kolom "Berlaku sampai").</li><li>Resource owner: akun pemilik repo; Repository access: <b>Only select repositories</b> → pilih repo website saja.</li><li>Permissions → Repository permissions → <b>Contents: Read and write</b> (Metadata: Read-only ikut otomatis). Izin lain biarkan "No access".</li><li>Generate, salin token, tempel di kolom di atas, klik Simpan token. Token hanya tersimpan di browser ini, terenkripsi dengan kata sandi dashboard; jangan dikirim ke siapa pun.</li></ol></details></div>`;
+  };
+  const pr0 = () => S.set.profil || {};
+  let tungguSandi = null;
+  const mintaSandi = () => {
+    const ada = (root.PB_SANDI && root.PB_SANDI()) || (S.tmp && S.tmp.gh_sandi); if (ada) return Promise.resolve(ada);
+    return new Promise((ok) => { tungguSandi = ok; U.modal('Kata sandi untuk token', `<form data-kirim="gh-sandi"><p class="kecil">Token GitHub dikunci dengan kata sandi. Masukkan kata sandi dashboard (atau frasa sandi yang dipakai saat menyimpan token).</p><label>Kata sandi<input type="password" name="sandi" required autocomplete="current-password"></label><div class="aksi"><button class="utama" type="submit">Lanjut</button></div></form>`); });
+  };
+  AKSI['gh-sandi'] = (f) => { const s = U.dataForm(f).sandi; S.tmp = S.tmp || {}; S.tmp.gh_sandi = s; U.tutupModal(); if (tungguSandi) { const t = tungguSandi; tungguSandi = null; t(s); } };
+  AKSI['gh-token-simpan'] = async (f) => {
+    const d = U.dataForm(f); const token = (d.token || '').trim(); if (!/^(github_pat_|ghp_|gho_)[A-Za-z0-9_]{20,}$/.test(token)) { U.toast('Format token tidak dikenali. Token fine-grained diawali "github_pat_".', 'galat'); return; }
+    if (/^ghp_/.test(token)) U.toast('Ini token klasik. Lebih aman memakai token fine-grained yang dibatasi ke repo website saja.', 'peringatan');
+    const sandi = await mintaSandi(); const g = ghSet(); g.token = await GH.enkripsi(token, sandi); g.kedaluwarsa = d.kedaluwarsa || ''; g.disimpan = new Date().toISOString();
+    await U.simpanSet('web'); U.toast('Token disimpan terenkripsi di browser ini.', 'ok'); U.renderTetap();
+  };
+  AKSI['gh-token-hapus'] = async () => { if (!U.konfirmasi('Hapus token GitHub dari dashboard ini?')) return; const g = ghSet(); delete g.token; delete g.kedaluwarsa; await U.simpanSet('web'); U.renderTetap(); };
+  const daftarRingkas = (arr, f) => (arr.length ? `<ul class="kecil" style="max-height:160px;overflow:auto">${arr.slice(0, 200).map((x) => `<li>${esc(f(x))}</li>`).join('')}${arr.length > 200 ? `<li>… dan ${arr.length - 200} lagi</li>` : ''}</ul>` : '');
+  const kb = (n) => (n >= 1048576 ? (n / 1048576).toFixed(1).replace('.', ',') + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB');
+  AKSI['web-terbit'] = async () => {
+    const g = ghSet(); if (!g.token) { U.toast('Simpan token GitHub dulu.', 'peringatan'); return; }
+    const sisa = GH.sisaHari(g.kedaluwarsa); if (sisa != null && sisa < 0) { U.toast('Token sudah kedaluwarsa. Buat token baru lalu simpan.', 'galat'); return; }
+    const sandi = await mintaSandi(); let token;
+    try { token = await GH.dekripsi(g.token, sandi); } catch (e) { if (S.tmp) S.tmp.gh_sandi = null; U.toast(e.message, 'galat'); return; }
+    const hasil = await U.sibuk('Membangun website…', () => W.bangun(S, opsiWeb(pakaiCuplikan()))); if (!hasil) return;
+    const r = await U.sibuk('Membandingkan dengan repo…', () => GH.rencana({ repo: g.repo || REPO_BAWAAN, cabang: g.cabang || 'main', token, files: hasil.files, progres: (t) => { const el = document.querySelector('.memuat'); if (el) el.textContent = t; } })); if (!r) return;
+    if (r.kosong) { U.toast(`Website sudah sama persis dengan yang terbit (${r.sama} berkas). Tidak ada yang perlu dikirim.`, 'ok'); return; }
+    const ukuran = r.ubah.concat(r.baru).reduce((a, x) => a + x.ukuran, 0);
+    S.tmp = S.tmp || {}; S.tmp.gh_rencana = { r, token, buku: hasil.buku.length, peringatan: hasil.peringatan.length };
+    U.modal('Terbitkan perubahan website', `<p><b>${r.baru.length}</b> berkas baru · <b>${r.ubah.length}</b> diperbarui · <b>${r.hapus.length}</b> dihapus · ${r.sama} tidak berubah. Ukuran kiriman ${kb(ukuran)}.</p>
+      ${hasil.peringatan.length ? `<p class="kuning kecil">Ada ${hasil.peringatan.length} catatan pemeriksaan (lihat panel "Pemeriksaan sebelum unggah"). Tetap bisa diterbitkan.</p>` : ''}
+      ${r.terpotong ? '<p class="kuning kecil">Repo terlalu besar untuk dibaca utuh, jadi berkas lama tidak dihapus kali ini.</p>' : ''}
+      ${r.baru.length ? '<h3>Baru</h3>' + daftarRingkas(r.baru, (x) => x.path) : ''}${r.ubah.length ? '<h3>Diperbarui</h3>' + daftarRingkas(r.ubah, (x) => x.path) : ''}${r.hapus.length ? '<h3>Dihapus (tidak lagi dibuat dashboard)</h3>' + daftarRingkas(r.hapus, (x) => x) : ''}
+      <p class="kecil">Berkas CNAME, README, .nojekyll, dan berkas verifikasi Google tidak pernah dihapus. GitHub Pages biasanya memperbarui situs 1–3 menit setelah commit.</p>
+      <div class="aksi"><button class="emas" data-aksi="web-terbit-jalan">Terbitkan sekarang</button><button data-aksi="tutup-modal">Batal</button></div>`, { lebar: true });
+  };
+  AKSI['web-terbit-jalan'] = async () => {
+    const x = S.tmp && S.tmp.gh_rencana; if (!x) return; U.tutupModal();
+    const pesan = GH.pesanKomit(x.r, x.buku);
+    const k = await U.sibuk('Mengunggah…', () => GH.jalankan(x.r, { token: x.token, pesan, progres: (t) => { const el = document.querySelector('.memuat'); if (el) el.textContent = t; } })); S.tmp.gh_rencana = null; if (!k) return;
+    const g = ghSet(); g.terakhir = { tanggal: new Date().toISOString(), url: k.url, sha: k.sha, ringkas: pesan.split('\n')[0].replace(/^Pembaruan website [\d-]+: /, '') }; await U.simpanSet('web');
+    U.toast('Website diterbitkan. Perubahan tampil di situs dalam 1–3 menit.', 'ok'); U.renderTetap();
+  };
   AKSI['web-zip'] = async () => {
     const hasil = await U.sibuk('Membangun website…', () => W.bangun(S, opsiWeb(pakaiCuplikan()))); if (!hasil) return;
     const b = await U.sibuk('Membuat ZIP…', () => W.zip(hasil)); if (b) { U.unduh(b, `website-${PB.slug(S.set.profil.merek)}-${PB.hariIni()}.zip`); U.toast(`Website dibuat: ${Object.keys(hasil.files).length} berkas, ${hasil.buku.length} buku.${hasil.peringatan.length ? ' Ada ' + hasil.peringatan.length + ' catatan pemeriksaan.' : ''}`, hasil.peringatan.length ? 'peringatan' : 'ok'); }

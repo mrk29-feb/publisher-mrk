@@ -404,6 +404,7 @@
       });
     }
     isi.splice(tempatDaftar, 0, ...blokDaftar);
+    if (posisi) { const ekstra = [['daftar_isi', 'Daftar Isi'], ['daftar_tabel', 'Daftar Tabel'], ['daftar_gambar', 'Daftar Gambar']].filter(([k]) => posisi[k]).map(([id, teks]) => ({ id, teks, level: 0 })); T._penanda = ekstra.concat(daftarIsi.map((e) => ({ id: e.id, teks: [e.label, e.teks].filter(Boolean).join(' '), level: e.level ? 1 : 0 }))).map((x, i) => ({ ...x, i, hal: posisi[x.id] || 0 })).sort((a, b) => a.hal - b.hal || a.i - b.i); }
     // berkas preliminari (halaman judul, balik judul, prakata, daftar isi) untuk pengajuan ISBN: nomor halaman tetap dari naskah lengkap (lintasan 1)
     if (opsi.preliminari && posisi) isi.splice(awalIsi + blokDaftar.length);
     // nomor halaman & judul berjalan
@@ -464,9 +465,37 @@
     const awal2 = bk.length ? pos2[bk[0]] : 1; const belakang = Object.keys(pos2).filter((k) => /^bel_|^cuplikan$/.test(k)).map((k) => pos2[k]);
     const akhirInti = (belakang.length ? Math.min(...belakang) : (pos2.sampul_belakang || pos2._total + 1)) - 1;
     const rentangBab = bk.map((k, i) => ({ i: +k.slice(4), dari: pos2[k] - awal2 + 1, sampai: (i + 1 < bk.length ? pos2[bk[i + 1]] - 1 : akhirInti) - awal2 + 1 }));
-    return { blob, statistik: { halaman_total: pos2._total, halaman_romawi: Math.max(0, awal2 - 1), halaman_arab: Math.max(0, (pos2.sampul_belakang ? pos2.sampul_belakang - 1 : pos2._total) - awal2 + 1), halaman_inti: Math.max(0, akhirInti - awal2 + 1), rentang_bab: rentangBab, ukuran_kb: Math.round(blob.size / 1024), penyesuaian: (pos2._geser || []).map((g) => ({ hal: g.hal + 1 >= awal2 ? g.hal + 1 - awal2 + 1 : g.hal + 1, jenis: g.jenis })) } };
+    // penanda (bookmark) PDF: daftar isi otomatis di Google Play Books dan pembaca PDF
+    let blobAkhir = blob; try { if (T._penanda && T._penanda.length && !opsi.preliminari) blobAkhir = await T.tambahPenanda(blob, T._penanda); } catch (e) { console.warn('Penanda PDF dilewati:', e); } T._penanda = null;
+    return { blob: blobAkhir, statistik: { halaman_total: pos2._total, halaman_romawi: Math.max(0, awal2 - 1), halaman_arab: Math.max(0, (pos2.sampul_belakang ? pos2.sampul_belakang - 1 : pos2._total) - awal2 + 1), halaman_inti: Math.max(0, akhirInti - awal2 + 1), rentang_bab: rentangBab, ukuran_kb: Math.round(blob.size / 1024), penyesuaian: (pos2._geser || []).map((g) => ({ hal: g.hal + 1 >= awal2 ? g.hal + 1 - awal2 + 1 : g.hal + 1, jenis: g.jenis })) } };
   };
 
+  // Menambah outline (bookmark) ke PDF buatan pdfmake lewat pembaruan inkremental: objek outline baru + katalog yang
+  // diperbarui + tabel xref tambahan. Tujuan bookmark memakai named destination yang sudah dibuat pdfmake dari id node.
+  T.tambahPenanda = async (blob, item) => {
+    const buf = new Uint8Array(await blob.arrayBuffer()); let teks = ''; for (let i = 0; i < buf.length; i += 0x8000) teks += String.fromCharCode.apply(null, buf.subarray(i, i + 0x8000));
+    const ekor = teks.slice(-1200); const mSx = ekor.match(/startxref\s+(\d+)\s+%%EOF\s*$/); const mSize = ekor.match(/\/Size (\d+)/); const mRoot = ekor.match(/\/Root (\d+) (\d+) R/); if (!mSx || !mSize || !mRoot) return blob;
+    const mInfo = ekor.match(/\/Info (\d+ \d+ R)/); const mId = ekor.match(/\/ID \[[^\]]*\]/);
+    const adaDest = (id) => teks.indexOf('(' + id + ') [') >= 0; const daftar = item.filter((x) => adaDest(x.id)); if (!daftar.length) return blob;
+    const awalKat = teks.lastIndexOf(`\n${mRoot[1]} ${mRoot[2]} obj`); if (awalKat < 0) return blob; const isiKat = teks.slice(awalKat).match(/obj\s*<<([\s\S]*?)>>\s*endobj/); if (!isiKat || /\/Outlines/.test(isiKat[1])) return blob;
+    const hex = (s) => { let h = 'FEFF'; for (const ch of String(s)) { const c = ch.codePointAt(0); if (c > 0xffff) { const v = c - 0x10000; h += (0xd800 + (v >> 10)).toString(16).padStart(4, '0') + (0xdc00 + (v & 0x3ff)).toString(16).padStart(4, '0'); } else h += c.toString(16).padStart(4, '0'); } return '<' + h.toUpperCase() + '>'; };
+    let n = +mSize[1]; const akar = n++; const node = []; // {no, judul, id, induk, anak[]}
+    let terakhir0 = null; daftar.forEach((x) => { const o = { no: n++, judul: x.teks, id: x.id, anak: [] }; if (x.level && terakhir0) { o.induk = terakhir0.no; terakhir0.anak.push(o); } else { o.induk = akar; node.push(o); terakhir0 = o; } });
+    const obj = []; const tulis = (no, isi) => obj.push({ no, isi: `${no} 0 obj\n<<\n${isi}\n>>\nendobj\n` });
+    const saudara = (arr) => arr.forEach((o, i) => { let d = `/Title ${hex(o.judul)}\n/Parent ${o.induk} 0 R\n/Dest (${o.id})`; if (i > 0) d += `\n/Prev ${arr[i - 1].no} 0 R`; if (i < arr.length - 1) d += `\n/Next ${arr[i + 1].no} 0 R`; if (o.anak.length) { d += `\n/First ${o.anak[0].no} 0 R\n/Last ${o.anak[o.anak.length - 1].no} 0 R\n/Count -${o.anak.length}`; saudara(o.anak); } tulis(o.no, d); });
+    saudara(node); const total = daftar.length;
+    tulis(akar, `/Type /Outlines\n/First ${node[0].no} 0 R\n/Last ${node[node.length - 1].no} 0 R\n/Count ${total}`);
+    tulis(+mRoot[1], `${isiKat[1].trim()}\n/Outlines ${akar} 0 R\n/PageMode /UseOutlines`);
+    let pos = buf.length; let tambahan = '\n'; pos += 1; const ofs = {};
+    obj.forEach((o) => { ofs[o.no] = pos; tambahan += o.isi; pos += o.isi.length; });
+    const nomor = Object.keys(ofs).map(Number).sort((a, b) => a - b); let xref = 'xref\n'; let i = 0;
+    while (i < nomor.length) { let j = i; while (j + 1 < nomor.length && nomor[j + 1] === nomor[j] + 1) j++; xref += `${nomor[i]} ${j - i + 1}\n`; for (let k = i; k <= j; k++) xref += `${String(ofs[nomor[k]]).padStart(10, '0')} 00000 n \n`; i = j + 1; }
+    const posXref = pos; tambahan += xref + `trailer\n<<\n/Size ${n}\n/Root ${mRoot[1]} ${mRoot[2]} R${mInfo ? `\n/Info ${mInfo[1]}` : ''}${mId ? '\n' + mId[0] : ''}\n/Prev ${mSx[1]}\n>>\nstartxref\n${posXref}\n%%EOF\n`;
+    const ext = new Uint8Array(tambahan.length); for (let k = 0; k < tambahan.length; k++) ext[k] = tambahan.charCodeAt(k) & 0xff;
+    return new Blob([buf, ext], { type: 'application/pdf' });
+  };
+  // UUID tetap (format RFC 4122 versi 4) dari id proyek: identitas EPUB yang sah dan stabil antarversi
+  T.uuidDari = (s) => { const h = []; let a = 0x811c9dc5; for (let r = 0; r < 4; r++) { for (const ch of String(s) + '#' + r) { a ^= ch.charCodeAt(0); a = Math.imul(a, 0x01000193) >>> 0; } h.push(a.toString(16).padStart(8, '0')); } const x = h.join(''); return `${x.slice(0, 8)}-${x.slice(8, 12)}-4${x.slice(13, 16)}-${'89ab'[parseInt(x[16], 16) % 4]}${x.slice(17, 20)}-${x.slice(20, 32)}`; };
   // ---------------- EPUB 3 ----------------
   const CSS_EPUB = (ak) => `body{font-family:${ak ? '"Source Serif 4",Georgia,serif' : 'Georgia,serif'};line-height:1.6;margin:0 5%;}
 h1{font-size:1.45em;text-align:center;margin:2em 0 .2em;font-weight:${ak ? 'bold' : 'normal'};}
@@ -483,7 +512,7 @@ table{border-collapse:collapse;width:100%;font-size:.8em;margin:.5em 0 1em;} td,
   const xhtml = (judul, body, lang) => `<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE html>\n<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops" xml:lang="${lang}" lang="${lang}"><head><meta charset="UTF-8"/><title>${escX(judul)}</title><link rel="stylesheet" type="text/css" href="style.css"/></head><body>${body}</body></html>`;
   const runsHtml = (runs, catat) => (runs || []).map((r) => { if (r.fn) { catat.push(r.fn); return `<sup>${catat.length}</sup>`; } let s = escX(r.x).replace(/\n/g, '<br/>'); if (r.b) s = `<b>${s}</b>`; if (r.i) s = `<i>${s}</i>`; if (r.sup) s = `<sup>${s}</sup>`; if (r.sub) s = `<sub>${s}</sub>`; return s; }).join('');
   T.epub = async (B, set, opsi) => {
-    opsi = opsi || {}; const p = B.p; const zip = new root.JSZip(); const lang = p.bahasa || 'id'; const uid = 'urn:uuid:' + p.id;
+    opsi = opsi || {}; const p = B.p; const zip = new root.JSZip(); const lang = p.bahasa || 'id'; const uid = 'urn:uuid:' + T.uuidDari(p.id);
     zip.file('mimetype', 'application/epub+zip', { compression: 'STORE' });
     zip.file('META-INF/container.xml', '<?xml version="1.0" encoding="UTF-8"?><container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="OEBPS/content.opf" media-type="application/oebps-package+xml"/></rootfiles></container>');
     const O = zip.folder('OEBPS'); O.file('style.css', CSS_EPUB(B.akademik));
@@ -533,8 +562,8 @@ table{border-collapse:collapse;width:100%;font-size:.8em;margin:.5em 0 1em;} td,
     O.file('content.opf', `<?xml version="1.0" encoding="UTF-8"?>
 <package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="bookid" xml:lang="${lang}">
 <metadata xmlns:dc="http://purl.org/dc/elements/1.1/">
-<dc:identifier id="bookid">${p.isbn && p.isbn.nomor ? 'urn:isbn:' + PB.isbnDigit(p.isbn.nomor) : uid}</dc:identifier><dc:title>${escX(B.judul)}</dc:title>${penulisMeta}<dc:language>${lang}</dc:language><dc:publisher>${escX(B.profil.merek || '')}</dc:publisher>
-<dc:description>${escX(md.sinopsis || '')}</dc:description>${(md.kata_kunci || []).map((k) => `<dc:subject>${escX(k)}</dc:subject>`).join('')}
+<dc:identifier id="bookid">${p.isbn && p.isbn.pakai && PB.isbnSah(p.isbn.nomor) ? 'urn:isbn:' + PB.isbnDigit(p.isbn.nomor) : uid}</dc:identifier><dc:title>${escX(B.judul)}</dc:title>${penulisMeta}<dc:language>${lang}</dc:language><dc:publisher>${escX(B.profil.merek || '')}</dc:publisher>
+${md.sinopsis ? `<dc:description>${escX(md.sinopsis)}</dc:description>` : ''}${(md.kata_kunci || []).map((k) => `<dc:subject>${escX(k)}</dc:subject>`).join('')}
 <meta property="dcterms:modified">${kini}</meta>${opsi.sampulDepan ? '<meta name="cover" content="img-sampul"/>' : ''}
 </metadata>
 <manifest>

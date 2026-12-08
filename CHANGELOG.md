@@ -1,5 +1,12 @@
 # Changelog — Publisher Studio MRK
 
+## v1.5.0 (2026-12-08)
+- **Terbitkan langsung ke website** (Website → Ekspor): tombol "Terbitkan ke larayabooks.com" membangun website, membandingkannya dengan isi repo GitHub, menampilkan ringkasan (baru · diperbarui · dihapus) untuk dikonfirmasi, lalu mengirim **hanya berkas yang berubah** dan **menghapus berkas lama** dalam satu commit. CNAME, README, .nojekyll, dan berkas verifikasi Google tidak pernah dihapus. Token GitHub (fine-grained, satu repo, Contents: Read and write) disimpan **terenkripsi AES-GCM** dengan kata sandi dashboard; ada pengingat masa berlaku. Ekspor ZIP tetap tersedia sebagai cadangan.
+- **EPUB lolos EpubCheck 5** tanpa galat maupun peringatan: deskripsi kosong tidak lagi ditulis, dan pengenal buku memakai UUID sah (tetap sama antarversi) bila tanpa ISBN.
+- **Bookmark PDF**: daftar isi, bab, subbab, dan bagian depan/belakang masuk ke panel bookmark PDF, sehingga Google Play Books dan pembaca PDF bisa membangun daftar isi.
+- **Kalkulator harga** di tab ISBN & Terbit: penerimaan penerbit per eksemplar pada bagi hasil 52% dan 70% (harga dipisahkan dari PPN 11% bila dicentang), royalti penulis bruto sesuai persentase proyek, dan sisa penerbit; juga untuk jual langsung.
+- **Lembar isian Google Play Books**: ditambah setelan salin-tempel 10–20% dan pengingat memeriksa tabel *Effective prices* serta menyetujui Persyaratan Layanan terbaru.
+
 ## v1.4.1 (2026-12-08)
 - **Logo di sampul jadi menyesuaikan diri**: posisi bawaan "Otomatis" memilih area paling lengang (pojok/tepi bawah lebih diutamakan) agar tidak menabrak judul, nama penulis, bingkai, atau elemen lain; ukuran bawaan kecil dengan jarak tepi lebih lega; pilihan manual tetap tersedia. Pengaturan lama v1.4.0 otomatis beralih ke bawaan baru.
 - **Sampul belakang jadi**: logo penerbit kecil menyala secara bawaan (posisi otomatis), bisa dimatikan. Impor ZIP Novela membaca sampul belakang bila ada; bila tidak ada, dashboard mengingatkan untuk mengunggahnya di tab Sampul.
