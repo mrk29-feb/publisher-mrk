@@ -155,7 +155,7 @@
   };
 
   // ---------------- profil penerbit ----------------
-  PB.profilBawaan = () => ({ nama_pt: 'PT Contoh Penerbit', merek: 'Penerbit Contoh', singkatan: 'PNB', direktur: 'Nama Direktur', jabatan: 'Direktur', alamat: 'Jl. Contoh No. 1', kota: 'Samarinda', provinsi: 'Kalimantan Timur', kode_pos: '', telepon: '', wa: '', email: 'redaksi@contoh.id', email_naskah: '', website: 'www.contoh.id', instagram: '', nib: '', sertifikat_pt: '', npwp: '', rekening: { bank: '', nomor: '', atas_nama: '' }, logo: '', logo_putih: '', stempel: '', ttd: '', ikapi: '', dewan_redaksi: '', form_naskah: '', format_nomor: PB.FORMAT_NOMOR, data_contoh: true });
+  PB.profilBawaan = () => ({ nama_pt: 'PT Contoh Penerbit', merek: 'Penerbit Contoh', singkatan: 'PNB', direktur: 'Nama Direktur', jabatan: 'Direktur', alamat: 'Jl. Contoh No. 1', kota: 'Samarinda', provinsi: 'Kalimantan Timur', kode_pos: '', telepon: '', wa: '', email: 'redaksi@contoh.id', email_naskah: '', website: 'www.contoh.id', instagram: '', nib: '', sertifikat_pt: '', npwp: '', rekening: { bank: '', nomor: '', atas_nama: '' }, logo: '', logo_putih: '', ikon: '', identitas: '', tagline: '', stempel: '', ttd: '', ikapi: '', dewan_redaksi: '', form_naskah: '', format_nomor: PB.FORMAT_NOMOR, data_contoh: true });
 
   // ---------------- tautan & website ----------------
   // Nomor WA "0812-..." atau "+62 812..." → 62812...

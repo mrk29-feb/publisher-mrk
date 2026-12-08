@@ -12,9 +12,10 @@
 
   // ---------------- render PDF ----------------
   const kop = async (profil) => {
-    const logo = profil.logo ? await T.gambarSiap(profil.logo, 500) : null;
-    const teks = [{ text: profil.merek || '', fontSize: 15, bold: true, font: 'SourceSans' }, { text: profil.nama_pt || '', fontSize: 9.5, font: 'SourceSans' }, { text: [profil.alamat, profil.kota, profil.provinsi, profil.kode_pos].filter(Boolean).join(', '), fontSize: 8.5, font: 'SourceSans', color: '#333' }, { text: [profil.telepon ? 'Telp. ' + profil.telepon : '', profil.email, profil.website].filter(Boolean).join(' · '), fontSize: 8.5, font: 'SourceSans', color: '#333' }];
-    return [{ columns: logo ? [{ image: logo.data, fit: [70, 52], width: 78 }, { stack: teks, margin: [8, 2, 0, 0] }] : [{ stack: teks, alignment: 'center' }] }, { canvas: [{ type: 'line', x1: 0, y1: 6, x2: 483, y2: 6, lineWidth: 1.6 }, { type: 'line', x1: 0, y1: 9, x2: 483, y2: 9, lineWidth: 0.5 }], margin: [0, 0, 0, 14] }];
+    const lengkap = profil.logo ? await T.gambarSiap(profil.logo, 900) : null; const logo = lengkap || (profil.ikon ? await T.gambarSiap(profil.ikon, 400) : null);
+    const teks = [lengkap ? { text: '' } : { text: profil.merek || '', fontSize: 15, bold: true, font: 'SourceSans' }, { text: profil.nama_pt || '', fontSize: 9.5, font: 'SourceSans' }, { text: [profil.alamat, profil.kota, profil.provinsi, profil.kode_pos].filter(Boolean).join(', '), fontSize: 8.5, font: 'SourceSans', color: '#333' }, { text: [profil.telepon ? 'Telp. ' + profil.telepon : '', profil.email, profil.website].filter(Boolean).join(' · '), fontSize: 8.5, font: 'SourceSans', color: '#333' }];
+    // logo lengkap (memuat nama): logo di kiri, identitas badan usaha rata kanan; ikon/tanpa logo: susunan lama
+    return [{ columns: lengkap ? [{ image: lengkap.data, fit: [190, 42], width: 200 }, { stack: teks, alignment: 'right', margin: [0, 2, 0, 0] }] : logo ? [{ image: logo.data, fit: [70, 52], width: 78 }, { stack: teks, margin: [8, 2, 0, 0] }] : [{ stack: teks, alignment: 'center' }] }, { canvas: [{ type: 'line', x1: 0, y1: 6, x2: 483, y2: 6, lineWidth: 1.6 }, { type: 'line', x1: 0, y1: 9, x2: 483, y2: 9, lineWidth: 0.5 }], margin: [0, 0, 0, 14] }];
   };
   const ttdPdf = async (kolom) => {
     const sel = []; for (const k of kolom) {
@@ -52,9 +53,13 @@
   Dk.docx = async (dok, profil) => {
     const blok = [];
     if (dok.kop !== false) {
-      const teks = [{ x: (profil.merek || '') + '\n', b: 1, sz: 14 }, { x: (profil.nama_pt || '') + '\n', sz: 10 }, { x: [profil.alamat, profil.kota, profil.provinsi].filter(Boolean).join(', ') + '\n', sz: 9 }, { x: [profil.telepon ? 'Telp. ' + profil.telepon : '', profil.email, profil.website].filter(Boolean).join(' · '), sz: 9 }];
-      if (profil.logo && /^data:image\/(png|jpe?g)/.test(profil.logo)) blok.push({ t: 'tabel', tanpa_garis: true, lebar: [0.18, 0.82], baris: [[{ gambar: profil.logo, lebar_cm: 2.2, tinggi_cm: 1.6 }, { teks: '' }]] });
-      blok.push({ t: 'p', runs: teks, rata: profil.logo ? 'kiri' : 'tengah', sesudah: 0 }); blok.push({ t: 'garis' });
+      const ukuranGbr = (src) => new Promise((res) => { const i = new Image(); i.onload = () => res([i.width || 1, i.height || 1]); i.onerror = () => res([1, 1]); i.src = src; });
+      const lengkap = profil.logo && /^data:image\/(png|jpe?g)/.test(profil.logo) ? profil.logo : '';
+      const ikon = !lengkap && profil.ikon && /^data:image\/(png|jpe?g)/.test(profil.ikon) ? profil.ikon : '';
+      const teks = [lengkap ? null : { x: (profil.merek || '') + '\n', b: 1, sz: 14 }, { x: (profil.nama_pt || '') + '\n', sz: 10, b: lengkap ? 1 : 0 }, { x: [profil.alamat, profil.kota, profil.provinsi].filter(Boolean).join(', ') + '\n', sz: 9 }, { x: [profil.telepon ? 'Telp. ' + profil.telepon : '', profil.email, profil.website].filter(Boolean).join(' · '), sz: 9 }].filter(Boolean);
+      if (lengkap) { const [w, h] = await ukuranGbr(lengkap); const lb = Math.min(6.5, 1.5 * w / h); blok.push({ t: 'gambar', data: lengkap, lebar_cm: lb, tinggi_cm: lb * h / w, rata: 'kiri' }); }
+      else if (ikon) { const [w, h] = await ukuranGbr(ikon); const tg = 1.6; blok.push({ t: 'tabel', tanpa_garis: true, lebar: [0.18, 0.82], baris: [[{ gambar: ikon, lebar_cm: tg * w / h, tinggi_cm: tg }, { teks: '' }]] }); }
+      blok.push({ t: 'p', runs: teks, rata: (lengkap || ikon) ? 'kiri' : 'tengah', sesudah: 0 }); blok.push({ t: 'garis' });
     }
     for (const b of dok.blok) {
       if (b.t === 'judul') blok.push({ t: 'p', teks: b.teks, rata: 'tengah', tebal: true, ukuran: 13, sebelum: b.sebelum || 0, sesudah: 2 });

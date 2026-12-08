@@ -49,7 +49,7 @@
   U.salinTeks = async (t) => { try { await navigator.clipboard.writeText(t); U.toast('Disalin.', 'ok'); } catch (e) { const ta = document.createElement('textarea'); ta.value = t; document.body.appendChild(ta); ta.select(); document.execCommand('copy'); ta.remove(); U.toast('Disalin.', 'ok'); } };
   U.bacaBerkasData = (f) => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = rej; r.readAsDataURL(f); });
   U.bacaTeks = (f) => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = rej; r.readAsText(f); });
-  U.gambarKecil = (dataUrl, maks, kualitas) => new Promise((res) => { const i = new Image(); i.onload = () => { const s = Math.min(1, maks / Math.max(i.width, i.height)); const c = document.createElement('canvas'); c.width = Math.round(i.width * s); c.height = Math.round(i.height * s); const ctx = c.getContext('2d'); ctx.drawImage(i, 0, 0, c.width, c.height); res(c.toDataURL(/png/.test(dataUrl.slice(0, 30)) && !kualitas ? 'image/png' : 'image/jpeg', kualitas || 0.9)); }; i.onerror = () => res(dataUrl); i.src = dataUrl; });
+  U.gambarKecil = (dataUrl, maks, kualitas) => new Promise((res) => { const i = new Image(); i.onload = () => { const svg = /^data:image\/svg/.test(dataUrl); const iw = i.width || 1000, ih = i.height || 1000; const s = svg ? maks / Math.max(iw, ih) : Math.min(1, maks / Math.max(i.width, i.height)); const c = document.createElement('canvas'); c.width = Math.round((i.width || 1000) * s); c.height = Math.round((i.height || 1000) * s); const ctx = c.getContext('2d'); ctx.drawImage(i, 0, 0, c.width, c.height); res(c.toDataURL((svg || /png/.test(dataUrl.slice(0, 30))) && !kualitas ? 'image/png' : 'image/jpeg', kualitas || 0.9)); }; i.onerror = () => res(dataUrl); i.src = dataUrl; });
 
   U.modal = (judul, isi, opsi) => {
     U.tutupModal(); const el = document.createElement('div'); el.className = 'modal-latar'; el.id = 'modal';
@@ -110,7 +110,7 @@
   U.render = async () => {
     bacaRute(); const main = document.getElementById('main');
     document.getElementById('nav').innerHTML = U.NAV.map(([k, n]) => `<button class="navbtn${S.rute.hal === k ? ' aktif' : ''}" data-aksi="nav" data-ke="#/${k}">${n}</button>`).join('') + (root.PB_GERBANG_KELUAR ? '<button class="navbtn" data-aksi="kunci" title="Kunci dashboard">Kunci</button>' : '');
-    const lg = document.getElementById('logo-kecil'); if (lg) lg.innerHTML = S.set.profil.logo ? `<img src="${S.set.profil.logo}" alt="">` : 'P';
+    const lg = document.getElementById('logo-kecil'); if (lg) lg.innerHTML = (S.set.profil.ikon || S.set.profil.logo) ? `<img src="${S.set.profil.ikon || S.set.profil.logo}" alt="">` : 'P';
     const fn = HAL[S.rute.hal] || HAL.beranda;
     const y = window.scrollY; const fokus = document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.ikat : null;
     try { const html = await fn(S.rute); main.innerHTML = html; if (HAL[S.rute.hal + '_setelah']) await HAL[S.rute.hal + '_setelah'](S.rute); } catch (e) { console.error(e); main.innerHTML = `<div class="panel bahaya"><h2>Terjadi kesalahan</h2><pre>${U.esc(e && e.stack || e)}</pre></div>`; }

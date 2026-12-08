@@ -307,13 +307,13 @@
     if (opsi.sampul && opsi.sampulDepan) isi.push({ image: opsi.sampulDepan, width: W, height: H, absolutePosition: { x: 0, y: 0 }, id: tandai('sampul') });
     // 2. halaman judul
     const byline = B.book_chapter ? (B.editor.length ? 'Editor:\n' + B.editor.map(PB.namaLengkap).join('\n') : '') : B.penulis.map(PB.namaLengkap).join('\n');
-    const logo = profil.logo ? await T.gambarSiap(profil.logo, 600) : null;
+    const logo = profil.logo ? await T.gambarSiap(profil.logo, 900) : (profil.ikon ? await T.gambarSiap(profil.ikon, 400) : null); const logoLengkap = !!profil.logo;
     isi.push({ id: tandai('judul'), stack: [
       { text: B.judul, font: G.fj, bold: G.ak, fontSize: G.ak ? 21 : 24, alignment: 'center', lineHeight: 1.12, margin: [0, H * 0.16, 0, 8] },
       B.subjudul ? { text: B.subjudul, font: G.fi, italics: true, fontSize: 11.5, alignment: 'center', margin: [0, 0, 0, 0] } : { text: '' },
       { text: byline, font: G.ak ? 'SourceSans' : G.fi, fontSize: 10.5, alignment: 'center', lineHeight: 1.3, margin: [0, 34, 0, 0] },
-      logo ? { image: logo.data, fit: [90, 46], alignment: 'center', margin: [0, H * 0.2, 0, 6] } : { text: '', margin: [0, H * 0.24, 0, 0] },
-      { text: profil.merek || '', font: G.ak ? 'SourceSans' : G.fi, fontSize: 10, bold: true, alignment: 'center' },
+      logo ? { image: logo.data, fit: logoLengkap ? [160, 34] : [90, 46], alignment: 'center', margin: [0, H * 0.2, 0, 6] } : { text: '', margin: [0, H * 0.24, 0, 0] },
+      logoLengkap ? { text: '' } : { text: profil.merek || '', font: G.ak ? 'SourceSans' : G.fi, fontSize: 10, bold: true, alignment: 'center' },
       { text: `${profil.kota || ''} ${tahun}`.trim(), font: G.ak ? 'SourceSans' : G.fi, fontSize: 9, alignment: 'center', color: '#444' }
     ], pageBreak: opsi.sampul && opsi.sampulDepan ? 'before' : undefined });
     // 3. halaman hak cipta

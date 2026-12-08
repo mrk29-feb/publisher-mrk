@@ -1,5 +1,12 @@
 # Changelog — Publisher Studio MRK
 
+## v1.3.0 (2026-12-08)
+- **Identitas merek**: Profil kini punya tiga slot gambar, yaitu **logo lengkap** (simbol + nama), **logo lengkap versi putih**, dan **ikon** (simbol saja), serta isian **Identitas** dan **Tagline**. Logo bisa diunggah sebagai SVG (diubah otomatis menjadi PNG beresolusi tinggi).
+- Bila logo lengkap ada, nama penerbit **tidak dicetak ulang** di sampul depan/belakang, halaman judul, kop dokumen (PDF & Word), dan header website. Kop memakai logo lengkap di kiri dan data PT rata kanan; ukuran logo di Word mengikuti proporsi aslinya.
+- Ikon dipakai untuk favicon website, logo kecil dashboard, dan sampul bila logo lengkap belum ada.
+- **Tagline profil menjadi slogan utama**: judul beranda website, footer, gambar Open Graph, dan sampul belakang (di bawah logo). Label kecil di beranda memakai Identitas.
+- Panel "Prompt logo" disembunyikan setelah logo diunggah.
+
 ## v1.2.1 (2026-12-07)
 - **Daftar isi lebih rapat dan proporsional**: judul bab 9 pt, subbab 8,5 pt, spasi 1,15. Bila baris terakhir judul terlalu penuh, kata terakhir ikut turun bersama titik penuntun (tidak ada lagi baris berisi titik saja).
 - **Daftar pustaka benar-benar rata kanan-kiri**: baris disusun sendiri dengan pengukur font; hanya spasi antarkata yang dilebarkan; URL/DOI dipecah di "/" (lalu "." atau "-") tanpa celah; paragraf di bawah subjudul "Daftar Pustaka" dalam bab ikut diperlakukan sebagai entri pustaka.

@@ -50,7 +50,7 @@ p{margin:0 0 1em}.wadah{max-width:1160px;margin:0 auto;padding:0 22px}.redup{col
 .tombol-baris{display:flex;flex-wrap:wrap;gap:12px;margin-top:8px}
 header.situs{position:sticky;top:0;z-index:30;background:color-mix(in srgb,var(--latar) 90%,transparent);backdrop-filter:blur(10px);border-bottom:1px solid var(--garis)}
 header.situs .wadah{display:flex;align-items:center;justify-content:space-between;gap:18px;min-height:68px}
-.merek{display:flex;align-items:center;gap:12px;white-space:nowrap;text-decoration:none;color:var(--tinta);font-family:var(--serif);font-size:1.35rem}.merek img{height:40px;width:auto}
+.merek{display:flex;align-items:center;gap:12px;white-space:nowrap;text-decoration:none;color:var(--tinta);font-family:var(--serif);font-size:1.35rem}.merek img{height:46px;width:auto;max-width:62vw}
 nav.utama{display:flex;gap:4px;overflow-x:auto}nav.utama a{text-decoration:none;color:var(--tinta);font-weight:600;padding:8px 12px;border-radius:99px;white-space:nowrap}nav.utama a:hover,nav.utama a.aktif{background:rgba(0,0,0,.06);color:var(--utama)}
 nav.utama a.kirim{background:var(--utama);color:#fff}nav.utama a.kirim:hover{color:#fff;filter:brightness(1.1)}
 section{padding:72px 0}section.rapat{padding:44px 0}
@@ -143,7 +143,7 @@ ${o.meta || ''}
 <link rel="stylesheet" href="${akar}assets/gaya.css">
 </head>
 <body>
-<header class="situs"><div class="wadah"><a class="merek" href="${akar}">${C.adaLogo ? `<img src="${akar}assets/logo.png" alt="">` : ''}<span>${h(pr.merek)}</span></a><nav class="utama">${nav}${C.formNaskah ? `<a class="kirim" href="${h(C.formNaskah)}" target="_blank" rel="noopener">Kirim naskah</a>` : ''}</nav></div></header>
+<header class="situs"><div class="wadah"><a class="merek" href="${akar}">${C.adaLogo ? `<img src="${akar}assets/logo.png" alt="${h(pr.merek)}">` : `<span>${h(pr.merek)}</span>`}</a><nav class="utama">${nav}${C.formNaskah ? `<a class="kirim" href="${h(C.formNaskah)}" target="_blank" rel="noopener">Kirim naskah</a>` : ''}</nav></div></header>
 <main>
 ${o.isi}
 </main>
@@ -165,14 +165,15 @@ ${W.kaki(C, akar)}
   // ---------------- membangun seluruh situs ----------------
   // opsi: { sampul(p) → dataURL, cuplikan(p) → Blob|null, template(jenis) → Blob, progres(teks) }
   W.bangun = async (S, opsi) => {
-    opsi = opsi || {}; const prog = opsi.progres || (() => {}); const set = S.set; const pr = set.profil; const web = Object.assign({}, D.WEB_BAWAAN, set.web || {}); const tema = W.tema(set);
+    opsi = opsi || {}; const prog = opsi.progres || (() => {}); const set = S.set; const pr = set.profil; const web = Object.assign({}, D.WEB_BAWAAN, set.web || {}); if (pr.tagline) web.tagline = pr.tagline; const tema = W.tema(set);
     const kamus = Object.fromEntries(S.penulis.map((x) => [x.id, x])); const dasar = PB.urlDasar(pr);
     const files = {}; const tambah = (path, isi) => { files[path] = isi; };
     const C = { profil: pr, web, tema, dasar, set, adaLogo: !!pr.logo, formNaskah: pr.form_naskah || '' };
     const sitemap = [];
     // ---- aset ----
     tambah('assets/gaya.css', { teks: W.css(tema) }); tambah('assets/situs.js', { teks: W.js() });
-    if (pr.logo) { tambah('assets/logo.png', { data: await keDataPng(pr.logo, 400) }); tambah('assets/ikon.png', { data: await ikon(pr.logo, tema) }); } else tambah('assets/ikon.png', { data: await ikon('', tema, pr.merek) });
+    if (pr.logo) tambah('assets/logo.png', { data: await keDataPng(pr.logo, 900) });
+    tambah('assets/ikon.png', { data: pr.ikon ? await keDataPng(pr.ikon, 192) : await ikon(pr.logo || '', tema, pr.merek) });
     // ---- buku ----
     const daftar = S.proyek.filter(PB.diWebsite).sort((a, b) => (PB.sudahTerbit(a) === PB.sudahTerbit(b) ? (b.metadata.tanggal_terbit || b.dibuat || '').localeCompare(a.metadata.tanggal_terbit || a.dibuat || '') : PB.sudahTerbit(a) ? 1 : -1));
     const buku = [];
@@ -241,7 +242,7 @@ ${W.kaki(C, akar)}
     const akar = './'; const web = C.web; const tiga = buku.filter((b) => b.adaSampul).slice(0, 3);
     const jmlPenulis = new Set(); terbit.forEach((b) => (b.r.penulis.concat(b.r.editor)).forEach((o) => jmlPenulis.add(o.id)));
     const statistik = terbit.length >= (Number(web.ambang_statistik) || 10) ? `<div class="statistik"><div><b>${terbit.length}</b><span>judul terbit</span></div><div><b>${jmlPenulis.size}</b><span>penulis</span></div><div><b>${new Set(terbit.map((b) => b.p.lini === 'novel' ? 'n:' + b.p.genre : b.p.bidang)).size}</b><span>bidang & genre</span></div></div>` : '';
-    const isi = `<section class="hero"><span class="bulat" style="width:520px;height:520px;right:-140px;top:-160px;background:var(--aksen)"></span><div class="wadah"><div class="muncul"><span class="label">${h(C.profil.merek)}</span><h1>${h(web.tagline)}</h1><p class="misi">${h(web.misi)}</p><div class="tombol-baris"><a class="tombol" href="katalog/">Jelajahi katalog</a><a class="tombol garis" href="untuk-penulis/">Kirim naskah</a></div>${statistik}</div>
+    const isi = `<section class="hero"><span class="bulat" style="width:520px;height:520px;right:-140px;top:-160px;background:var(--aksen)"></span><div class="wadah"><div class="muncul"><span class="label">${h(C.profil.identitas || C.profil.merek)}</span><h1>${h(web.tagline)}</h1><p class="misi">${h(web.misi)}</p><div class="tombol-baris"><a class="tombol" href="katalog/">Jelajahi katalog</a><a class="tombol garis" href="untuk-penulis/">Kirim naskah</a></div>${statistik}</div>
 <div class="tumpukan muncul" aria-hidden="true">${tiga.length ? tiga.map((b) => `<img src="buku/${b.slug}/sampul.jpg" alt="">`).join('') : `<div class="hiasan-buku" style="background:var(--akademik)">Akademik</div><div class="hiasan-buku" style="background:var(--utama)">${h(C.profil.merek)}</div><div class="hiasan-buku" style="background:var(--novel)">Novel</div>`}</div></div></section>
 ${buku.length ? `<section class="rapat"><div class="wadah"><div style="display:flex;justify-content:space-between;align-items:end;gap:20px;flex-wrap:wrap"><div><span class="label">Rak terbaru</span><h2>Baru terbit${segera.length ? ' & segera terbit' : ''}</h2></div><a href="katalog/">Semua buku →</a></div><div class="rak">${segera.concat(terbit).slice(0, 12).map((b) => kartuBuku(C, b, akar)).join('')}</div></div></section>` : ''}
 <section><div class="wadah dua-lini"><a class="panel-lini akademik muncul" href="katalog/?lini=akademik" style="text-decoration:none"><span class="hiasan">A</span><span class="label" style="color:#fff;opacity:.8">Lini</span><h2>Akademik</h2><p>${h(web.lini_akademik)}</p><span style="color:#fff;font-weight:700">Lihat buku akademik →</span></a><a class="panel-lini novel muncul" href="katalog/?lini=novel" style="text-decoration:none"><span class="hiasan">N</span><span class="label" style="color:#fff;opacity:.8">Lini</span><h2>Novel</h2><p>${h(web.lini_novel)}</p><span style="color:#fff;font-weight:700">Lihat novel →</span></a></div></section>
