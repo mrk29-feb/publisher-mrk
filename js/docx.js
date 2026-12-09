@@ -223,6 +223,13 @@
       const b = B[i];
       if (b.t === 'judul') { if (!out.judul_buku) out.judul_buku = X.bersihJudul(X.teks(b.runs)); continue; }
       if (b.t === 'subjudul') { if (!out.subjudul) out.subjudul = X.bersihJudul(X.teks(b.runs)); continue; }
+      if (b.t === 'h1' && b.bagian) { // penanda eksplisit dari importer (mis. ZIP Novela Studio): tidak ditebak dari judul
+        const j = X.bersihJudul(X.teks(b.runs));
+        if (b.bagian === 'depan') { kini = { judul: j, jenis: b.jenis || 'pengantar', blok: [] }; out.depan.push(kini); }
+        else if (b.bagian === 'belakang') { kini = { judul: j, jenis: b.jenis || 'lain', blok: [] }; out.belakang.push(kini); }
+        else { kini = { judul: j, label_asli: '', tanpa_nomor: !!b.tanpa_nomor, blok: [], runs: b.runs }; out.bab.push(kini); }
+        continue;
+      }
       if (b.t === 'h1') {
         const t = X.bersihJudul(X.teks(b.runs));
         // "BAB I" lalu judul di baris berikutnya

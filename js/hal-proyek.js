@@ -126,7 +126,7 @@
         <div class="naskah">${b ? `<h1>${esc(b.judul)}</h1>${U.htmlBlok(b.blok, m.gambar, 400)}` : '<p class="kosong">Tidak ada bab.</p>'}</div></div>`;
     }
     return `<div class="panel sorot"><h2>Unggah naskah</h2><p class="kecil">Format .docx sesuai template penerbit. Unggah ulang kapan saja (misalnya naskah revisi); versi lama dicatat.</p>
-      <div class="baris"><label>Berkas naskah (.docx)<input type="file" accept=".docx" data-unggah="naskah"></label>${p.lini === 'novel' ? '<label>atau ZIP dari Novela Studio<input type="file" accept=".zip" data-unggah="zip-novela"></label>' : ''}</div>
+      <div class="baris"><label>Berkas naskah (.docx)<input type="file" accept=".docx" data-unggah="naskah"></label>${p.lini === 'novel' ? '<label>atau ZIP dari Novela Studio <span class="kecil">("Paket lengkap" disarankan)</span><input type="file" accept=".zip" data-unggah="zip-novela"></label>' : ''}</div>
       ${p.formulir && p.formulir.berkas ? `<div class="info">Masuk lewat Google Form${p.formulir.waktu ? ' (' + esc(p.formulir.waktu) + ')' : ''}. <a href="${esc(p.formulir.berkas)}" target="_blank" rel="noopener">Buka berkas di Google Drive</a>, unduh, lalu unggah di sini.</div>` : ''}
       ${p.naskah ? `<p>Naskah aktif: <b>${esc(p.naskah.nama_file)}</b> <span class="kecil">diunggah ${PB.tanggalID(p.naskah.diunggah)}</span></p>` : '<p class="kosong">Belum ada naskah.</p>'}
       ${p.versi_naskah.length ? `<details><summary>Riwayat versi (${p.versi_naskah.length})</summary><ul>${p.versi_naskah.map((v) => `<li>${esc(v.nama_file)} <span class="kecil">${PB.tanggalID(v.diunggah)} · ${(v.kata || 0).toLocaleString('id-ID')} kata</span></li>`).join('')}</ul></details>` : ''}
@@ -167,24 +167,68 @@
     await U.simpanProyek(p, true); U.toast(`Naskah terbaca: ${m.statistik.kata.toLocaleString('id-ID')} kata, ${m.temuan.length} catatan template.`, 'ok'); U.renderTetap();
   };
   // ZIP dari Novela Studio (paket platform): novelah/01-info-buku.txt, novelah/bab/NN.txt, sampul
+  // Novela Studio: ZIP paket lengkap (berisi .docx buku utuh) diutamakan; ZIP unggah platform (novelah/ + karyakarsa/) sebagai cadangan.
+  // ZIP di dalam ZIP (mis. unggah-platform.zip di dalam paket lengkap) dibuka otomatis.
+  const XMLE = (t) => t.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, '&');
+  HP.bacaDocxNovela = (xml) => {
+    // paragraf: { gaya, teks, putus } dari word/document.xml buatan Novela Studio
+    const par = []; (xml.match(/<w:p[ >][\s\S]*?<\/w:p>/g) || []).forEach((p) => { const g = (p.match(/<w:pStyle w:val="([^"]+)"/) || [])[1] || ''; const t = XMLE((p.match(/<w:t[^>]*>[\s\S]*?<\/w:t>/g) || []).map((x) => x.replace(/<[^>]+>/g, '')).join('')); par.push({ gaya: g, teks: t.trim(), putus: /<w:br w:type="page"\/>/.test(p) }); });
+    const blok = []; let kata = 0; let ai = ''; let persembahan = []; let halaman = 0; let lewati = false; let sudahIsi = false;
+    const jenisBelakang = (j) => (/catatan|author'?s note/i.test(j) ? 'catatan' : /^(tentang|about)\b/i.test(j) ? 'tentang' : /karya lain|more (stories )?by/i.test(j) ? 'karya' : 'lain');
+    for (let i = 0; i < par.length; i++) {
+      const x = par[i]; if (x.putus) { halaman++; lewati = false; continue; } if (!x.teks && x.gaya !== 'Pemisah') continue;
+      if (x.gaya === 'Heading1') {
+        if (/^(daftar isi|contents)$/i.test(x.teks)) { lewati = true; continue; }
+        const n = par[i + 1]; lewati = false;
+        if (persembahan.length && !blok.some((b) => b.jenis === 'persembahan')) { blok.push({ t: 'h1', runs: [{ x: 'Persembahan' }], bagian: 'depan', jenis: 'persembahan' }); persembahan.forEach((t) => blok.push({ t: 'p', runs: [{ x: t, i: true }] })); }
+        if (n && n.gaya === 'Heading2') { const ep = /^(epilog|epilogue|prolog|prologue)\b/i.test(x.teks); blok.push({ t: 'h1', runs: [{ x: ep ? x.teks.replace(/\s*[:·].*$/, '') : n.teks }], bagian: 'bab', tanpa_nomor: ep }); i++; sudahIsi = true; }
+        else blok.push({ t: 'h1', runs: [{ x: x.teks }], bagian: 'belakang', jenis: jenisBelakang(x.teks) });
+        continue;
+      }
+      if (lewati) continue;
+      if (!sudahIsi && !blok.length) { // halaman awal: judul, hak cipta, persembahan
+        if (x.gaya === 'Kecil') { if (/kecerdasan buatan|generative ai|\bAI\b|Gemini/i.test(x.teks)) ai = x.teks; continue; }
+        if (x.gaya === 'Subtitle' && halaman >= 2) { persembahan.push(x.teks); continue; }
+        continue;
+      }
+      if (x.gaya === 'Pemisah') { blok.push({ t: 'pemisah', runs: [{ x: '* * *' }] }); continue; }
+      kata += PB.jumlahKata(x.teks); blok.push({ t: 'p', runs: [{ x: x.teks }] });
+    }
+    return { blok, kata, ai };
+  };
+  const bukaZipNovela = async (zip) => { // kumpulkan berkas dari ZIP dan ZIP-di-dalamnya (satu tingkat)
+    const semua = [zip]; for (const z of zip.file(/\.zip$/i)) { try { semua.push(await root.JSZip.loadAsync(await z.async('uint8array'))); } catch (e) { /* bukan ZIP */ } }
+    const cari = (re) => { for (const z of semua) { const f = z.file(re); if (f.length) return f; } return []; };
+    return { cari };
+  };
   UNGGAH['zip-novela'] = async (f) => {
     const p = S.pk; const hasil = await U.sibuk('Membaca ZIP Novela…', async () => {
-      const zip = await root.JSZip.loadAsync(f); const info = zip.file(/novelah\/01-info-buku\.txt$/)[0]; const babF = zip.file(/novelah\/bab\/\d+\.txt$/).sort((a, b) => a.name.localeCompare(b.name));
-      if (!babF.length) throw new Error('Tidak menemukan folder novelah/bab/ di ZIP. Gunakan ZIP "paket KaryaKarsa & Novelah" dari Novela Studio.');
-      const blok = []; let judul = ''; let sinopsis = '';
-      if (info) { const t = await info.async('string'); const mj = t.match(/JUDUL:\s*\n(.+)/); if (mj) judul = mj[1].trim(); const ms = t.match(/SINOPSIS:\s*\n([\s\S]*?)\n\s*\n(?:TAGLINE|GENRE|TAG)/); if (ms) sinopsis = ms[1].trim(); }
-      let kata = 0;
-      for (const bf of babF) { const t = (await bf.async('string')).replace(/\r/g, ''); const [satu, ...sisa] = t.split('\n'); blok.push({ t: 'h1', runs: [{ x: satu.replace(/^(Bab|Chapter)\s+\d+\s*:\s*/i, '').trim() }] }); sisa.join('\n').split(/\n\s*\n/).map((x) => x.replace(/\s*\n\s*/g, ' ').trim()).filter(Boolean).forEach((par) => { kata += PB.jumlahKata(par); blok.push(/^(\*\s*){3}$/.test(par) ? { t: 'pemisah', runs: [{ x: '* * *' }] } : { t: 'p', runs: [{ x: par }] }); }); }
-      const sampul = zip.file(/novelah\/sampul-1600x2560\.jpg$/)[0]; const sampulB = zip.file(/novelah\/sampul-belakang[^/]*\.(jpe?g|png)$/i)[0];
-      return { model: { blok, gambar: {}, catatan: {}, temuan: [], statistik: { kata, paragraf: blok.length, gambar: 0, tabel: 0 } }, judul, sinopsis, sampul: sampul ? 'data:image/jpeg;base64,' + await sampul.async('base64') : '', belakang: sampulB ? `data:image/${/png$/i.test(sampulB.name) ? 'png' : 'jpeg'};base64,` + await sampulB.async('base64') : '' };
+      const Z = await bukaZipNovela(await root.JSZip.loadAsync(f)); let blok = []; let kata = 0; let judul = ''; let sinopsis = ''; let ai = ''; let sumber = '';
+      const docx = Z.cari(/^[^/]+\.docx$/i)[0];
+      if (docx) { const dz = await root.JSZip.loadAsync(await docx.async('uint8array')); const xml = dz.file('word/document.xml') ? await dz.file('word/document.xml').async('string') : ''; const r = HP.bacaDocxNovela(xml); if (r.blok.some((b) => b.bagian === 'bab')) { blok = r.blok; kata = r.kata; ai = r.ai; sumber = 'paket'; } }
+      if (!blok.length) {
+        const babF = Z.cari(/(^|\/)novelah\/bab\/\d+\.txt$/).sort((a, b) => a.name.localeCompare(b.name));
+        if (!babF.length) throw new Error('ZIP ini bukan ekspor Novela Studio. Gunakan "Paket lengkap" (disarankan) atau "Unggah platform" dari menu Ekspor Novela Studio.');
+        for (const bf of babF) { const t = (await bf.async('string')).replace(/\r/g, ''); const [satu, ...sisa] = t.split('\n'); blok.push({ t: 'h1', runs: [{ x: satu.replace(/^(Bab|Chapter)\s+\d+\s*:\s*/i, '').trim() }], bagian: 'bab' }); sisa.join('\n').split(/\n\s*\n/).map((x) => x.replace(/\s*\n\s*/g, ' ').trim()).filter(Boolean).forEach((par) => { kata += PB.jumlahKata(par); blok.push(/^(\*\s*){3}$/.test(par) ? { t: 'pemisah', runs: [{ x: '* * *' }] } : { t: 'p', runs: [{ x: par }] }); }); }
+        const ep = Z.cari(/(^|\/)karyakarsa\/bab\/\d*-?epilog-naskah\.txt$/i)[0];
+        if (ep) { blok.push({ t: 'h1', runs: [{ x: 'Epilog' }], bagian: 'bab', tanpa_nomor: true }); (await ep.async('string')).replace(/\r/g, '').split(/\n\s*\n/).map((x) => x.replace(/\s*\n\s*/g, ' ').trim()).filter(Boolean).forEach((par) => { kata += PB.jumlahKata(par); blok.push(/^(\*\s*){3}$/.test(par) ? { t: 'pemisah', runs: [{ x: '* * *' }] } : { t: 'p', runs: [{ x: par }] }); }); }
+        sumber = 'platform';
+      }
+      const info = Z.cari(/novelah\/01-info-buku\.txt$/)[0]; if (info) { const t = await info.async('string'); const mj = t.match(/JUDUL:\s*\n(.+)/); if (mj) judul = mj[1].trim(); const ms = t.match(/SINOPSIS:\s*\n([\s\S]*?)\n\s*\n(?:TAGLINE|GENRE|TAG)/); if (ms) sinopsis = ms[1].trim(); }
+      const meta = Z.cari(/^blurb-dan-metadata\.txt$/i)[0]; if (meta) { const t = (await meta.async('string')).replace(/\r/g, ''); const mj = t.match(/^JUDUL:\s*(.+)$/m); if (mj && !judul) judul = mj[1].trim(); const ms = t.match(/BLURB PANJANG:\s*\n([\s\S]*?)\n\s*\n[A-Z ()]+:/); if (ms) sinopsis = ms[1].trim(); }
+      const aiF = !ai && Z.cari(/^pernyataan-ai\.txt$/i)[0]; if (aiF) ai = (await aiF.async('string')).trim().split(/\n\s*\n/)[0];
+      const sampul = Z.cari(/(^|\/)sampul-1600x2560\.jpg$/)[0]; const sampulB = Z.cari(/(^|\/)sampul-belakang[^/]*\.(jpe?g|png)$/i)[0];
+      return { model: { blok, gambar: {}, catatan: {}, temuan: [], statistik: { kata, paragraf: blok.length, gambar: 0, tabel: 0 } }, judul, sinopsis, ai, sumber, sampul: sampul ? 'data:image/jpeg;base64,' + await sampul.async('base64') : '', belakang: sampulB ? `data:image/${/png$/i.test(sampulB.name) ? 'png' : 'jpeg'};base64,` + await sampulB.async('base64') : '' };
     });
     if (!hasil) return;
     if (p.naskah) p.versi_naskah.push({ nama_file: p.naskah.nama_file, diunggah: p.naskah.diunggah, kata: (p.naskah.model.statistik || {}).kata || 0 });
-    p.naskah = { nama_file: f.name, diunggah: new Date().toISOString(), model: hasil.model, sumber: 'novela' };
+    p.naskah = { nama_file: f.name, diunggah: new Date().toISOString(), model: hasil.model, sumber: 'novela', jenis_zip: hasil.sumber };
+    if (hasil.ai && !p.metadata.pernyataan_ai) p.metadata.pernyataan_ai = hasil.ai;
     if (hasil.judul && !p.judul) p.judul = hasil.judul; if (hasil.sinopsis && !p.metadata.sinopsis) p.metadata.sinopsis = hasil.sinopsis;
     if (hasil.sampul) { p.sampul.jadi = hasil.sampul; if (!p.sampul.jadi_logo) p.sampul.jadi_logo = Object.assign({}, SP.LOGO_JADI_BAWAAN); p.sampul.mini = await U.gambarKecil(hasil.sampul, 240, 0.8); }
     if (hasil.belakang) { p.sampul.jadi_belakang = hasil.belakang; if (!p.sampul.jadi_belakang_logo) p.sampul.jadi_belakang_logo = Object.assign({}, SP.LOGO_BELAKANG_BAWAAN); }
-    PB.setTahap(p, 'masuk', 'selesai'); PB.setTahap(p, 'template', 'selesai', 'Dari Novela Studio'); await U.simpanProyek(p, true); U.toast('Novel dari Novela Studio terbaca.' + (hasil.sampul ? ' Sampul Novela dipakai sebagai sampul jadi.' : '') + (hasil.sampul && !hasil.belakang ? ' ZIP Novela hanya memuat sampul depan: unggah sampul belakang di tab Sampul → Sampul jadi agar tidak dibuat otomatis.' : ''), hasil.sampul && !hasil.belakang ? 'peringatan' : 'ok'); U.renderTetap();
+    PB.setTahap(p, 'masuk', 'selesai'); PB.setTahap(p, 'template', 'selesai', 'Dari Novela Studio'); await U.simpanProyek(p, true); if (hasil.sumber === 'platform') U.toast('ZIP unggah platform tidak memuat persembahan, Catatan Penulis, Tentang penulis, dan Karya Lain. Unggah "Paket lengkap" dari Novela Studio agar halaman pelengkap ikut.', 'peringatan');
+    U.toast('Novel dari Novela Studio terbaca' + (hasil.sumber === 'paket' ? ' (paket lengkap, termasuk halaman pelengkap).' : '.') + (hasil.sampul ? ' Sampul Novela dipakai sebagai sampul jadi.' : '') + (hasil.sampul && !hasil.belakang ? ' ZIP Novela hanya memuat sampul depan: unggah sampul belakang di tab Sampul → Sampul jadi agar tidak dibuat otomatis.' : ''), hasil.sampul && !hasil.belakang ? 'peringatan' : 'ok'); U.renderTetap();
   };
 
   // book chapter

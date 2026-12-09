@@ -1,5 +1,11 @@
 # Changelog — Publisher Studio MRK
 
+## v1.7.2 (2026-12-09)
+- **Impor dari Novela Studio diperbaiki**: ZIP "Paket lengkap" kini dibaca utuh dari file .docx di dalamnya, termasuk **Persembahan, Epilog, Catatan Penulis, Tentang Penulis, dan Karya Lain**, serta sampul depan/belakang, blurb, dan pernyataan AI. ZIP di dalam ZIP (`unggah-platform.zip`) juga terbaca. ZIP "Unggah platform" tetap bisa dipakai (epilog diambil dari folder KaryaKarsa), dengan peringatan bahwa halaman pelengkap tidak ikut.
+- **Epilog** tampil sebagai bab tanpa nomor berjudul "Epilog" (label "Bonus Edisi Lengkap" dihapus), di PDF, daftar isi, dan EPUB.
+- **Halaman Karya Lain** diberi ajakan ke situs dan Instagram penerbit (mis. "Temukan buku LARAYA lainnya di larayabooks.com dan Instagram @larayabooks.").
+- **Halaman kutipan UU Hak Cipta** kini muat satu halaman pada ukuran novel.
+
 ## v1.7.1 (2026-12-09)
 - **Ruang e-meterai**: kotak "Meterai 10.000" tidak lagi dicetak di PDF final. Di pratinjau, ruang e-meterai tampil sebagai kotak oranye seukuran e-meterai di sebelah kiri tanda tangan, bisa digeser, dan dashboard memperingatkan bila tertimpa tanda tangan atau stempel. Berlaku untuk Surat Pernyataan keanggotaan dan kolom penulis pada SPKK.
 

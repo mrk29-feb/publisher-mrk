@@ -1,6 +1,6 @@
 # Uji alur penuh di browser (python3 tests/uji_browser.py) — butuh Playwright
 # Gerbang sandi dilewati dengan mengganti js/kunci.js saat uji; font Google diblokir (offline).
-import os, re, sys, base64, threading, http.server, functools, json, time, zipfile, subprocess
+import os, re, sys, base64, io, threading, http.server, functools, json, time, zipfile, subprocess
 from playwright.sync_api import sync_playwright
 AKAR = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); FX = os.path.join(AKAR, 'tests', 'fixture'); OUT = os.path.join(AKAR, 'tests', 'hasil'); os.makedirs(OUT, exist_ok=True)
 PORT = 8765
@@ -217,7 +217,7 @@ with sync_playwright() as pw:
         page.select_option('select[data-ikat="tmp:promo_uk"]', uk); page.wait_for_timeout(300); page.click('button[data-aksi="promo-buat"][data-seri="buku"]'); tunggu_tenang(page); page.wait_for_selector('#galeri-buku img')
         page.evaluate(f"(()=>{{const a=[...document.querySelectorAll('#galeri-buku img')];return a.length}})()")
         for i, src in enumerate(page.evaluate("[...document.querySelectorAll('#galeri-buku img')].map(i=>i.src)")[:8]):
-            import base64; open(os.path.join(OUT, f'promo-{uk}-{i}.jpg'), 'wb').write(base64.b64decode(src.split(',')[1]))
+            import base64, io; open(os.path.join(OUT, f'promo-{uk}-{i}.jpg'), 'wb').write(base64.b64decode(src.split(',')[1]))
     cek('caption promo', 'Google Play' in page.inner_text('#caption-buku'))
     pz = unduh(page, lambda: page.click('button[data-aksi="promo-zip"][data-seri="buku"]'), 'promo-buku.zip'); nm = zipfile.ZipFile(pz).namelist(); print(nm)
     cek('paket promo 3 ukuran + carousel + caption', any(n.startswith('story/') for n in nm) and any(n.startswith('wa/') for n in nm) and sum('carousel' in n for n in nm) == 5 and 'caption.txt' in nm)
@@ -361,6 +361,33 @@ with sync_playwright() as pw:
     page.screenshot(path=os.path.join(OUT, '08c-sampul-jadi.png'))
     page.evaluate("(async()=>{const d=await PBU.sampulData(PBS.pk); window._sj=d.depan;})()"); page.wait_for_timeout(1500)
     open(os.path.join(OUT, 'sampul-jadi-depan-hasil.jpg'), 'wb').write(base64.b64decode(page.evaluate('window._sj').split(',')[1]))
+    # ---- ZIP dari Novela Studio: paket lengkap (docx utuh + ZIP unggah platform di dalamnya) ----
+    def p_(t, g=''): return f'<w:p><w:pPr>{f"<w:pStyle w:val=\"{g}\"/>" if g else ""}</w:pPr><w:r><w:t xml:space="preserve">{t}</w:t></w:r></w:p>'
+    putus = '<w:p><w:r><w:br w:type="page"/></w:r></w:p>'
+    badan = [p_('Menghitung Pulang', 'Title'), p_('byLia', 'Subtitle'), putus, p_('Menghitung Pulang', 'Kecil'), p_('© 2026 byLia. Hak cipta dilindungi undang-undang.', 'Kecil'), p_('Karya ini dikembangkan dengan bantuan kecerdasan buatan (Gemini) di bawah arahan penulis.', 'Kecil'), putus, p_('Untuk Ibu.', 'Subtitle'), putus, p_('Daftar Isi', 'Heading1'), p_('Bab 1: Tamu Tak Terduga', 'AwalParagraf'), p_('Epilog: Bonus Edisi Lengkap', 'AwalParagraf')]
+    for n, jd in [(1, 'Tamu Tak Terduga'), (2, 'Tiga Puluh Hari'), (3, 'Tentang Hujan')]:
+        badan += [putus, p_(f'Bab {n}', 'Heading1'), p_(jd, 'Heading2'), p_(f'Paragraf pembuka bab {n} yang cukup panjang untuk dibaca.', 'AwalParagraf'), p_('* * *', 'Pemisah'), p_(f'Paragraf kedua bab {n}.')]
+    badan += [putus, p_('Epilog', 'Heading1'), p_('Bonus Edisi Lengkap', 'Heading2'), p_('Isi epilog yang menutup kisah dengan hangat.', 'AwalParagraf'), putus, p_('Catatan Penulis', 'Heading1'), p_('Terima kasih sudah membaca.', 'AwalParagraf'), putus, p_('Tentang byLia', 'Heading1'), p_('byLia menulis kisah keluarga.', 'AwalParagraf'), putus, p_('Karya Lain byLia', 'Heading1'), p_('Alamat yang Salah di Blok C', 'AwalParagraf'), p_('Temukan karya byLia lainnya di Instagram @littlefindsbylia', 'AwalParagraf')]
+    dbuf = io.BytesIO(); dz = zipfile.ZipFile(dbuf, 'w'); dz.writestr('[Content_Types].xml', '<Types/>'); dz.writestr('word/document.xml', '<?xml version="1.0"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>' + ''.join(badan) + '</w:body></w:document>'); dz.close()
+    pbuf = io.BytesIO(); pz = zipfile.ZipFile(pbuf, 'w'); pz.writestr('novelah/01-info-buku.txt', 'JUDUL:\nMenghitung Pulang\n\nSINOPSIS:\nSinopsis.\n\nTAGLINE: x'); pz.writestr('novelah/bab/01.txt', 'Bab 1: Tamu Tak Terduga\n\nIsi bab satu.'); pz.writestr('novelah/bab/02.txt', 'Bab 2: Tiga Puluh Hari\n\nIsi bab dua.'); pz.writestr('karyakarsa/bab/99-epilog-naskah.txt', 'Isi epilog platform.\n\nParagraf kedua epilog.'); pz.close()
+    sj = open(os.path.join(FX, 'sampul-jadi-depan.jpg'), 'rb').read()
+    with zipfile.ZipFile(os.path.join(OUT, 'novela-paket-lengkap.zip'), 'w') as z: z.writestr('Menghitung Pulang.docx', dbuf.getvalue()); z.writestr('unggah-platform.zip', pbuf.getvalue()); z.writestr('sampul-1600x2560.jpg', sj); z.writestr('sampul-belakang-1600x2560.jpg', sj); z.writestr('blurb-dan-metadata.txt', 'JUDUL: Menghitung Pulang\n\nBLURB PANJANG:\nBlurb panjang novel.\n\nSINOPSIS (untuk platform):\nx\n')
+    with zipfile.ZipFile(os.path.join(OUT, 'novela-platform-luar.zip'), 'w') as z: z.writestr('unggah-platform.zip', pbuf.getvalue())
+    page.evaluate("window._naskahLama = JSON.stringify(PBS.pk.naskah); window._sampulLama = JSON.stringify(PBS.pk.sampul); window._aiLama = PBS.pk.metadata.pernyataan_ai || ''")
+    page.goto(f'{B}#/proyek/{nid}/naskah'); page.set_input_files('input[data-unggah="zip-novela"]', os.path.join(OUT, 'novela-platform-luar.zip')); tunggu_tenang(page); page.wait_for_timeout(500)
+    sx = page.evaluate("(()=>{const s=PBDocx.susun(PBS.pk.naskah.model); return {bab:s.bab.map(b=>[b.judul,!!b.tanpa_nomor]), bel:s.belakang.length}})()")
+    cek('ZIP di dalam ZIP + epilog dari karyakarsa', sx['bab'] == [['Tamu Tak Terduga', False], ['Tiga Puluh Hari', False], ['Epilog', True]] and sx['bel'] == 0, json.dumps(sx))
+    page.set_input_files('input[data-unggah="zip-novela"]', os.path.join(OUT, 'novela-paket-lengkap.zip')); tunggu_tenang(page); page.wait_for_timeout(500)
+    sx = page.evaluate("(()=>{const s=PBDocx.susun(PBS.pk.naskah.model); return {depan:s.depan.map(d=>[d.judul,d.jenis]), bab:s.bab.map(b=>[b.judul,!!b.tanpa_nomor]), bel:s.belakang.map(d=>[d.judul,d.jenis]), ai:PBS.pk.metadata.pernyataan_ai}})()")
+    cek('paket lengkap Novela: persembahan, bab, epilog, halaman pelengkap', sx['depan'] == [['Persembahan', 'persembahan']] and sx['bab'] == [['Tamu Tak Terduga', False], ['Tiga Puluh Hari', False], ['Tentang Hujan', False], ['Epilog', True]] and sx['bel'] == [['Catatan Penulis', 'catatan'], ['Tentang byLia', 'tentang'], ['Karya Lain byLia', 'karya']], json.dumps(sx))
+    cek('pernyataan AI dari Novela', 'kecerdasan buatan' in (sx['ai'] or '') or bool(page.evaluate('window._aiLama')))
+    page.goto(f'{B}#/proyek/{nid}/layout'); npk = unduh(page, lambda: page.click('button[data-aksi="pdf"][data-mode="final"]'), 'novela-paket.pdf'); tunggu_tenang(page)
+    tn = ' '.join(subprocess.run(['pdftotext', npk, '-'], capture_output=True, text=True).stdout.split())
+    cek('PDF novel: epilog tanpa nomor bab, halaman pelengkap, ajakan LARAYA', 'BAB 3' in tn and 'BAB 4' not in tn and 'Epilog' in tn and 'Catatan Penulis' in tn and 'Karya Lain byLia' in tn and 'Instagram @' in tn and tn.count('Tentang Penulis') == 0, tn[:0])
+    nhal = int(re.search(r'Pages:\s+(\d+)', subprocess.run(['pdfinfo', npk], capture_output=True, text=True).stdout).group(1))
+    hal_uu = [' '.join(subprocess.run(['pdftotext', '-f', str(k), '-l', str(k), npk, '-'], capture_output=True, text=True).stdout.split()) for k in range(1, 7)]; hu = [t for t in hal_uu if 'Pasal 113' in t]
+    cek('halaman UU muat satu halaman (ukuran novel)', len(hu) == 1 and 'restorative justice' in hu[0])
+    page.evaluate("PBS.pk.naskah = JSON.parse(window._naskahLama); PBS.pk.sampul = JSON.parse(window._sampulLama); PBS.pk.metadata.pernyataan_ai = window._aiLama; PBU.simpanProyek(PBS.pk, true)")
     page.evaluate("PBS.pk.web.tampil=true; PBS.pk.metadata.sinopsis='Nadia salah mengantar paket ke Blok C dan bertemu tetangga yang ternyata menyimpan rahasia keluarganya.'; PBS.pk.promosi.kutipan_teks='Kadang alamat yang salah justru mengantar kita ke rumah yang benar.'; PBU.simpanProyek(PBS.pk,true)")
     # ---- impor Google Form kirim naskah ----
     csv2 = 'Timestamp,Nama lengkap dengan gelar,Institusi/afiliasi,Email,Nomor WhatsApp,Jenis buku,Judul naskah,Sinopsis atau ringkasan,Unggah naskah\n' + \
