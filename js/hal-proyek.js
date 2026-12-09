@@ -111,7 +111,7 @@
   const ringkasTemuan = (m) => { const t = (m && m.temuan) || []; const g = t.filter((x) => x.tingkat === 'galat').length, w = t.filter((x) => x.tingkat === 'peringatan').length; return g ? `<span class="badge b-galat">${g} galat</span>` : w ? `<span class="badge b-peringatan">${w} peringatan</span>` : '<span class="badge b-selesai">rapi</span>'; };
   const daftarTemuan = (m) => !m || !m.temuan.length ? '<p class="hijau">Tidak ada masalah template.</p>' : `<ul>${m.temuan.map((x) => `<li><span class="badge b-${x.tingkat}">${x.tingkat}</span> ${esc(x.pesan)}${x.jumlah > 1 ? ` <span class="kecil">(${x.jumlah}×)</span>` : ''}${x.contoh.length ? `<div class="kutip">${x.contoh.map(esc).join(' · ')}</div>` : ''}</li>`).join('')}</ul>`;
   const statistik = (m) => { const s = m.statistik || {}; return `<div class="kecil">${(s.kata || 0).toLocaleString('id-ID')} kata · ${s.paragraf || 0} paragraf · ${s.gambar || 0} gambar · ${s.tabel || 0} tabel${s.rumus ? ` · ${s.rumus} rumus` : ''}${s.catatan_kaki ? ` · ${s.catatan_kaki} catatan kaki` : ''}</div>`; };
-  U.htmlBlok = (blok, gambar, maks) => { let html = ''; let n = 0; for (const b of blok) { if (maks && n++ > maks) { html += '<p class="kecil">… (dipotong)</p>'; break; } if (b.t === 'tabel') html += `<table>${b.baris.slice(0, 8).map((r) => `<tr>${r.map((c) => `<td${c.colspan > 1 ? ` colspan="${c.colspan}"` : ''}>${esc(c.paragraf.map(teks).join(' '))}</td>`).join('')}</tr>`).join('')}</table>`; else if (b.t === 'gambar') html += gambar && gambar[b.rid] ? `<img src="${gambar[b.rid].data}" alt="">` : '<p class="merah">[gambar tidak terbaca]</p>'; else if (b.t === 'rumus') html += `<p><i>${esc(b.teks)}</i> <span class="badge b-peringatan">rumus</span></p>`; else if (b.t === 'pemisah') html += '<p style="text-align:center">* * *</p>'; else { const tag = { h1: 'h1', h2: 'h2', h3: 'h3', h4: 'h3' }[b.t] || 'p'; const isi = (b.runs || []).map((r) => { let s = esc(r.x); if (r.b) s = `<b>${s}</b>`; if (r.i) s = `<i>${s}</i>`; if (r.sup) s = `<sup>${s}</sup>`; return s; }).join(''); html += `<${tag}${b.t === 'caption' ? ' class="ket"' : ''}>${b.t === 'li' ? '• ' : ''}${isi}${b.kandidat_judul ? ' <span class="badge b-peringatan">judul tanpa Style?</span>' : ''}</${tag}>`; } } return html; };
+  U.htmlBlok = (blok, gambar, maks) => { let html = ''; let n = 0; for (const b of blok) { if (maks && n++ > maks) { html += '<p class="kecil">… (dipotong)</p>'; break; } if (b.t === 'karya') html += `<div style="display:flex;gap:12px;flex-wrap:wrap;justify-content:center">${b.daftar.map((x) => `<div style="text-align:center;width:140px">${gambar && x.rid && gambar[x.rid] ? `<img src="${gambar[x.rid].data}" alt="" style="width:100%">` : ''}<b>${esc(x.judul)}</b><br><i>${esc(x.tagline || '')}</i></div>`).join('')}</div>`; else if (b.t === 'tabel') html += `<table>${b.baris.slice(0, 8).map((r) => `<tr>${r.map((c) => `<td${c.colspan > 1 ? ` colspan="${c.colspan}"` : ''}>${esc(c.paragraf.map(teks).join(' '))}</td>`).join('')}</tr>`).join('')}</table>`; else if (b.t === 'gambar') html += gambar && gambar[b.rid] ? `<img src="${gambar[b.rid].data}" alt="">` : '<p class="merah">[gambar tidak terbaca]</p>'; else if (b.t === 'rumus') html += `<p><i>${esc(b.teks)}</i> <span class="badge b-peringatan">rumus</span></p>`; else if (b.t === 'pemisah') html += '<p style="text-align:center">* * *</p>'; else { const tag = { h1: 'h1', h2: 'h2', h3: 'h3', h4: 'h3' }[b.t] || 'p'; const isi = (b.runs || []).map((r) => { let s = esc(r.x); if (r.b) s = `<b>${s}</b>`; if (r.i) s = `<i>${s}</i>`; if (r.sup) s = `<sup>${s}</sup>`; return s; }).join(''); html += `<${tag}${b.t === 'caption' ? ' class="ket"' : ''}>${b.t === 'li' ? '• ' : ''}${isi}${b.kandidat_judul ? ' <span class="badge b-peringatan">judul tanpa Style?</span>' : ''}</${tag}>`; } } return html; };
   const templateTombol = (p) => { const daftar = p.lini === 'novel' ? ['novel'] : PB.bookChapter(p) ? ['book_chapter', 'akademik'] : ['akademik']; return daftar.map((j) => `<button class="kecil" data-aksi="unduh-template" data-jenis="${j}">⬇ ${esc(DX.TEMPLATE[j].nama)}</button>`).join(' '); };
   AKSI['unduh-template'] = async (el) => { const j = el.dataset.jenis; const b = await U.sibuk('Membuat template…', () => DX.buatTemplate(j, { lini: U.lini(DX.TEMPLATE[j].lini) })); if (b) U.unduh(b, DX.TEMPLATE[j].berkas); };
   TAB_FN.naskah = async (p) => {
@@ -173,7 +173,7 @@
   HP.bacaDocxNovela = (xml) => {
     // paragraf: { gaya, teks, putus } dari word/document.xml buatan Novela Studio
     const par = []; (xml.match(/<w:p[ >][\s\S]*?<\/w:p>/g) || []).forEach((p) => { const g = (p.match(/<w:pStyle w:val="([^"]+)"/) || [])[1] || ''; const t = XMLE((p.match(/<w:t[^>]*>[\s\S]*?<\/w:t>/g) || []).map((x) => x.replace(/<[^>]+>/g, '')).join('')); par.push({ gaya: g, teks: t.trim(), putus: /<w:br w:type="page"\/>/.test(p) }); });
-    const blok = []; let kata = 0; let ai = ''; let persembahan = []; let halaman = 0; let lewati = false; let sudahIsi = false;
+    const blok = []; let kata = 0; let ai = ''; let persembahan = []; let halaman = 0; let lewati = false; let sudahIsi = false; let jenisKini = '';
     const jenisBelakang = (j) => (/catatan|author'?s note/i.test(j) ? 'catatan' : /^(tentang|about)\b/i.test(j) ? 'tentang' : /karya lain|more (stories )?by/i.test(j) ? 'karya' : 'lain');
     for (let i = 0; i < par.length; i++) {
       const x = par[i]; if (x.putus) { halaman++; lewati = false; continue; } if (!x.teks && x.gaya !== 'Pemisah') continue;
@@ -183,6 +183,7 @@
         if (persembahan.length && !blok.some((b) => b.jenis === 'persembahan')) { blok.push({ t: 'h1', runs: [{ x: 'Persembahan' }], bagian: 'depan', jenis: 'persembahan' }); persembahan.forEach((t) => blok.push({ t: 'p', runs: [{ x: t, i: true }] })); }
         if (n && n.gaya === 'Heading2') { const ep = /^(epilog|epilogue|prolog|prologue)\b/i.test(x.teks); blok.push({ t: 'h1', runs: [{ x: ep ? x.teks.replace(/\s*[:·].*$/, '') : n.teks }], bagian: 'bab', tanpa_nomor: ep }); i++; sudahIsi = true; }
         else blok.push({ t: 'h1', runs: [{ x: x.teks }], bagian: 'belakang', jenis: jenisBelakang(x.teks) });
+        jenisKini = blok[blok.length - 1].jenis || '';
         continue;
       }
       if (lewati) continue;
@@ -192,9 +193,36 @@
         continue;
       }
       if (x.gaya === 'Pemisah') { blok.push({ t: 'pemisah', runs: [{ x: '* * *' }] }); continue; }
+      if (jenisKini === 'karya') { blok.push({ t: '_karya', x: x.teks }); continue; }
       kata += PB.jumlahKata(x.teks); blok.push({ t: 'p', runs: [{ x: x.teks }] });
     }
-    return { blok, kata, ai };
+    return { blok: HP.rakitKarya(blok), kata, ai };
+  };
+  // Baris "Karya Lain" (judul, tagline, ..., kalimat penutup) → satu blok kartu bergambar + penutup rata tengah
+  const RE_PENUTUP_KARYA = /^(temukan|find|discover|baca juga|ikuti)\b/i;
+  HP.rakitKarya = (blok) => {
+    const out = []; let baris = [];
+    const tutup = () => { if (!baris.length) return; const pen = baris.filter((t) => RE_PENUTUP_KARYA.test(t)); const isi = baris.filter((t) => !RE_PENUTUP_KARYA.test(t)); const daftar = [];
+      for (let i = 0; i < isi.length; i += 2) daftar.push({ judul: isi[i], tagline: isi[i + 1] || '' });
+      if (daftar.length) out.push({ t: 'karya', daftar }); pen.forEach((t) => out.push({ t: 'p', tengah: true, kecil: true, runs: [{ x: t, i: true }] })); baris = []; };
+    blok.forEach((b) => { if (b.t === '_karya') baris.push(b.x); else { tutup(); out.push(b); } }); tutup(); return out;
+  };
+  // Kartu Karya Lain dari EPUB Novela (judul, tagline, sampul mini): lebih tepat daripada teks .docx
+  HP.karyaDariEpub = async (zipEpub) => {
+    const f = zipEpub.file(/(^|\/)karya\.xhtml$/i)[0]; if (!f) return null; const html = await f.async('string'); const dir = f.name.replace(/[^/]*$/, ''); const daftar = [];
+    for (const m of html.matchAll(/<div class="karya[^"]*">([\s\S]*?)<\/div>/g)) {
+      const src = (m[1].match(/<img[^>]*src="([^"]+)"/) || [])[1]; const j = (m[1].match(/<p class="kj">([\s\S]*?)<\/p>/) || [])[1]; const t = (m[1].match(/<p class="kt">([\s\S]*?)<\/p>/) || [])[1];
+      if (!j) continue; let data = ''; const g = src && zipEpub.file(dir + src); if (g) data = `data:image/${/png$/i.test(src) ? 'png' : 'jpeg'};base64,` + await g.async('base64');
+      daftar.push({ judul: XMLE(j.replace(/<[^>]+>/g, '')).trim(), tagline: t ? XMLE(t.replace(/<[^>]+>/g, '')).trim() : '', data });
+    }
+    return daftar.length ? daftar : null;
+  };
+  // Pasang gambar sampul ke blok karya: dari EPUB bila ada, jika tidak dari proyek di dashboard yang judulnya sama
+  HP.pasangGambarKarya = (model, dariEpub) => {
+    const norm = (t) => String(t || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim(); let n = 0;
+    model.blok.forEach((b) => { if (b.t !== 'karya') return; if (dariEpub) b.daftar = dariEpub.map((x) => ({ judul: x.judul, tagline: x.tagline, data: x.data }));
+      b.daftar.forEach((x) => { let data = x.data; delete x.data; if (!data) { const pr = (S.proyek || []).find((q) => q.id !== (S.pk && S.pk.id) && norm(q.judul) === norm(x.judul) && q.sampul && (q.sampul.jadi || q.sampul.mini)); if (pr) data = pr.sampul.jadi || pr.sampul.mini; }
+        if (data) { const rid = 'karya' + (++n); model.gambar[rid] = { data, mime: /^data:image\/png/.test(data) ? 'image/png' : 'image/jpeg', nama: rid }; x.rid = rid; } }); });
   };
   const bukaZipNovela = async (zip) => { // kumpulkan berkas dari ZIP dan ZIP-di-dalamnya (satu tingkat)
     const semua = [zip]; for (const z of zip.file(/\.zip$/i)) { try { semua.push(await root.JSZip.loadAsync(await z.async('uint8array'))); } catch (e) { /* bukan ZIP */ } }
@@ -218,7 +246,10 @@
       const meta = Z.cari(/^blurb-dan-metadata\.txt$/i)[0]; if (meta) { const t = (await meta.async('string')).replace(/\r/g, ''); const mj = t.match(/^JUDUL:\s*(.+)$/m); if (mj && !judul) judul = mj[1].trim(); const ms = t.match(/BLURB PANJANG:\s*\n([\s\S]*?)\n\s*\n[A-Z ()]+:/); if (ms) sinopsis = ms[1].trim(); }
       const aiF = !ai && Z.cari(/^pernyataan-ai\.txt$/i)[0]; if (aiF) ai = (await aiF.async('string')).trim().split(/\n\s*\n/)[0];
       const sampul = Z.cari(/(^|\/)sampul-1600x2560\.jpg$/)[0]; const sampulB = Z.cari(/(^|\/)sampul-belakang[^/]*\.(jpe?g|png)$/i)[0];
-      return { model: { blok, gambar: {}, catatan: {}, temuan: [], statistik: { kata, paragraf: blok.length, gambar: 0, tabel: 0 } }, judul, sinopsis, ai, sumber, sampul: sampul ? 'data:image/jpeg;base64,' + await sampul.async('base64') : '', belakang: sampulB ? `data:image/${/png$/i.test(sampulB.name) ? 'png' : 'jpeg'};base64,` + await sampulB.async('base64') : '' };
+      const model = { blok, gambar: {}, catatan: {}, temuan: [], statistik: { kata, paragraf: blok.length, gambar: 0, tabel: 0 } };
+      let dariEpub = null; const epub = sumber === 'paket' && Z.cari(/^[^/]+\.epub$/i)[0]; if (epub) { try { dariEpub = await HP.karyaDariEpub(await root.JSZip.loadAsync(await epub.async('uint8array'))); } catch (e) { /* EPUB tidak terbaca: pakai teks .docx */ } }
+      HP.pasangGambarKarya(model, dariEpub);
+      return { model, judul, sinopsis, ai, sumber, sampul: sampul ? 'data:image/jpeg;base64,' + await sampul.async('base64') : '', belakang: sampulB ? `data:image/${/png$/i.test(sampulB.name) ? 'png' : 'jpeg'};base64,` + await sampulB.async('base64') : '' };
     });
     if (!hasil) return;
     if (p.naskah) p.versi_naskah.push({ nama_file: p.naskah.nama_file, diunggah: p.naskah.diunggah, kata: (p.naskah.model.statistik || {}).kata || 0 });

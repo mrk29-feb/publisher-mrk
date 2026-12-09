@@ -1,5 +1,9 @@
 # Changelog — Publisher Studio MRK
 
+## v1.7.3 (2026-12-09)
+- **Halaman Karya Lain bergambar** seperti di Novela Studio: kartu berisi sampul mini, judul tebal, dan tagline miring, rata tengah (satu karya tampil besar, dua karya atau lebih dua kolom). Sampul mini diambil dari EPUB di dalam paket lengkap Novela; bila tidak ada, dari sampul proyek di dashboard yang judulnya sama. Judul dan tagline tidak lagi tergabung dalam satu kalimat.
+- Kalimat penutup (ajakan penulis dan ajakan penerbit) kini rata tengah, miring, dan sedikit lebih kecil, di PDF maupun EPUB.
+
 ## v1.7.2 (2026-12-09)
 - **Impor dari Novela Studio diperbaiki**: ZIP "Paket lengkap" kini dibaca utuh dari file .docx di dalamnya, termasuk **Persembahan, Epilog, Catatan Penulis, Tentang Penulis, dan Karya Lain**, serta sampul depan/belakang, blurb, dan pernyataan AI. ZIP di dalam ZIP (`unggah-platform.zip`) juga terbaca. ZIP "Unggah platform" tetap bisa dipakai (epilog diambil dari folder KaryaKarsa), dengan peringatan bahwa halaman pelengkap tidak ikut.
 - **Epilog** tampil sebagai bab tanpa nomor berjudul "Epilog" (label "Bonus Edisi Lengkap" dihapus), di PDF, daftar isi, dan EPUB.
