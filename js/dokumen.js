@@ -56,9 +56,9 @@
   const KOSONG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=';
   const TINGGI_AREA = 68;
   Dk.posisiBawaan = (lebarKolom, materai) => (materai
-    ? { meterai: { x: lebarKolom / 2 - 78, y: 12, w: 60 }, ttd: { x: lebarKolom / 2 - 42, y: 6, w: 112 }, stempel: { x: lebarKolom / 2 - 104, y: -10, w: 74 } }
+    ? { meterai: { x: lebarKolom / 2 - 128, y: -2, w: 72 }, ttd: { x: lebarKolom / 2 - 34, y: 6, w: 108 }, stempel: { x: lebarKolom / 2 - 52, y: -10, w: 70 } }
     : { ttd: { x: lebarKolom / 2 - 56, y: 6, w: 112 }, stempel: { x: lebarKolom / 2 - 92, y: -10, w: 76 } });
-  Dk.posisi = (profil, jenis, kunci, lebarKolom, materai) => { const b = Dk.posisiBawaan(lebarKolom, materai); const s = ((profil.posisi_ttd || {})[jenis] || {})[kunci] || {}; return { meterai: b.meterai, ttd: Object.assign({}, b.ttd, s.ttd || {}), stempel: Object.assign({}, b.stempel, s.stempel || {}) }; };
+  Dk.posisi = (profil, jenis, kunci, lebarKolom, materai) => { const b = Dk.posisiBawaan(lebarKolom, materai); const s = ((profil.posisi_ttd || {})[jenis] || {})[kunci] || {}; return { meterai: b.meterai ? Object.assign({}, b.meterai, s.meterai || {}) : null, ttd: Object.assign({}, b.ttd, s.ttd || {}), stempel: Object.assign({}, b.stempel, s.stempel || {}) }; };
   const ttdPdf = async (kolom, kx) => {
     const sel = []; const lebar = 483 / kolom.length; const pratinjau = kx && kx.pratinjau; kx = kx || {}; Dk._kolom = Dk._kolom || {};
     for (let i = 0; i < kolom.length; i++) {
@@ -66,7 +66,7 @@
       const kunci = k.kunci || ('k' + i); const pos = Dk.posisi(kx.profil || {}, kx.jenis || 'umum', kunci, lebar, k.materai);
       const st = [{ text: k.atas || ' ', margin: [0, 0, 0, 2] }, { text: k.jabatan || ' ', margin: [0, 0, 0, 2] }, { canvas: [{ type: 'line', x1: 0, y1: TINGGI_AREA, x2: 1, y2: TINGGI_AREA, lineWidth: 0.1, lineColor: '#ffffff' }] }];
       const item = []; // ditempatkan relatif terhadap pojok kiri-atas area tanda tangan (setelah area dilewati)
-      if (k.materai) item.push({ table: { widths: [pos.meterai.w], body: [[{ text: 'Meterai\n10.000', fontSize: 6.5, alignment: 'center', color: '#9a9a9a', margin: [0, 7, 0, 7] }]] }, layout: { hLineStyle: () => ({ dash: { length: 2 } }), vLineStyle: () => ({ dash: { length: 2 } }), hLineColor: () => '#bbb', vLineColor: () => '#bbb' }, relativePosition: { x: pos.meterai.x, y: pos.meterai.y - TINGGI_AREA - 2 } });
+      if (k.materai && pratinjau) { const id = `pos__${kunci}__meterai`; Dk._kolom[id] = { kunci, jenis: 'meterai', w: pos.meterai.w, h: pos.meterai.w, ada: false }; item.push({ id, image: KOSONG, width: pos.meterai.w, height: pos.meterai.w, alignment: 'left', relativePosition: { x: pos.meterai.x, y: pos.meterai.y - TINGGI_AREA - 2 } }); }
       const pasang = async (jenis, src) => {
         const g = src ? await T.gambarSiap(src, 700) : null; if (!g && !pratinjau) return; const p = pos[jenis]; const rasio = g ? g.h / g.w : (jenis === 'stempel' ? 1 : 0.42);
         const id = `pos__${kunci}__${jenis}`; Dk._kolom[id] = { kunci, jenis, w: p.w, h: p.w * rasio, ada: !!g };

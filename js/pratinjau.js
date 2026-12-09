@@ -21,7 +21,7 @@
     U.modal('Pratinjau: ' + o.judul, `<div class="baris" style="align-items:center;gap:8px;flex-wrap:wrap"><span class="kecil" style="flex:1">Geser tanda tangan dan stempel dengan mouse. Klik salah satu lalu atur ukurannya. Posisi disimpan untuk semua surat sejenis.</span>
       <label class="kecil" style="flex:0 0 auto">Ukuran <input type="range" id="pv-ukuran" min="30" max="220" step="2" style="width:140px" disabled></label>
       <button class="kecil" data-aksi="pv-bawaan">Kembalikan ke bawaan</button><button class="utama" data-aksi="pv-unduh">⬇ Unduh PDF</button></div>
-      <div id="pv-halaman" style="display:flex;flex-direction:column;align-items:center;gap:14px;background:#e9e7e1;padding:14px;max-height:72vh;overflow:auto;margin-top:8px"><p class="memuat-lokal">Menyusun pratinjau…</p></div>`, { lebar: true });
+      <p id="pv-info" class="kecil" style="margin:6px 0 0"></p><div id="pv-halaman" style="display:flex;flex-direction:column;align-items:center;gap:14px;background:#e9e7e1;padding:14px;max-height:72vh;overflow:auto;margin-top:8px"><p class="memuat-lokal">Menyusun pratinjau…</p></div>`, { lebar: true });
     document.querySelector('#modal .modal').style.maxWidth = '980px';
     await gambar();
   };
@@ -41,11 +41,16 @@
       Object.entries(pos).filter(([, p]) => p.hal === n).forEach(([id, p]) => {
         const el = document.createElement('div'); el.className = 'pv-geser'; el.dataset.id = id;
         el.style.cssText = `position:absolute;left:${p.x * kini.skala}px;top:${p.y * kini.skala}px;width:${p.w * kini.skala}px;height:${p.h * kini.skala}px;cursor:move;outline:1px dashed rgba(31,58,138,.55);${p.ada ? '' : 'background:rgba(31,58,138,.06)'}`;
-        if (!p.ada) el.innerHTML = `<span class="kecil" style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#1f3a8a;text-align:center">${p.jenis === 'ttd' ? 'tanda tangan<br>(belum diunggah)' : 'stempel'}</span>`;
-        el.title = p.jenis === 'ttd' ? 'Tanda tangan' : 'Stempel'; kotak.appendChild(el); pasangGeser(el, p);
+        if (!p.ada) el.innerHTML = `<span class="kecil" style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:${p.jenis === 'meterai' ? '#b45309' : '#1f3a8a'};text-align:center">${p.jenis === 'ttd' ? 'tanda tangan<br>(belum diunggah)' : p.jenis === 'meterai' ? 'ruang<br>e-meterai' : 'stempel'}</span>`;
+        if (p.jenis === 'meterai') el.style.outline = '1.5px dashed #b45309';
+        el.title = p.jenis === 'ttd' ? 'Tanda tangan' : p.jenis === 'meterai' ? 'Ruang e-meterai (tidak dicetak; bubuhkan e-meterai di sini)' : 'Stempel'; kotak.appendChild(el); pasangGeser(el, p);
       });
       frag.appendChild(kotak);
     }
+    // ruang e-meterai tidak boleh tertimpa tanda tangan atau stempel
+    const kena = (a, b) => a.hal === b.hal && a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+    const ruang = Object.values(pos).filter((p) => p.jenis === 'meterai'); const tabrak = ruang.some((m) => Object.values(pos).some((p) => p.kunci === m.kunci && p.jenis !== 'meterai' && kena(m, p)));
+    const info = document.getElementById('pv-info'); if (info) info.innerHTML = ruang.length ? (tabrak ? '<span class="merah">Ruang e-meterai tertimpa tanda tangan atau stempel. Geser salah satunya agar e-meterai tidak menutupi tanda tangan.</span>' : '<span class="hijau">Ruang e-meterai (kotak oranye) bersih. Kotak ini tidak dicetak; bubuhkan e-meterai di posisi ini.</span>') : '';
     wadah.innerHTML = ''; wadah.appendChild(frag); kini.blobAkhir = await DK.pdf(dok, S.set.profil); kini.dok = dok;
   };
   const pasangGeser = (el, p) => {
@@ -60,7 +65,7 @@
     });
   };
   // posisi relatif (terhadap kolom tanda tangan) yang sedang berlaku untuk gambar ini
-  const posisiTersimpan = (p) => { const kol = (kini.dok && kini.dok.blok.find((b) => b.t === 'ttd')) || { kolom: [] }; const k = kol.kolom.find((x) => x.kunci === p.kunci) || {}; return DK.posisi(S.set.profil, kini.jenis, p.kunci, 483 / Math.max(1, kol.kolom.length), !!k.materai)[p.jenis]; };
+  const posisiTersimpan = (p) => { const kol = (kini.dok && kini.dok.blok.find((b) => b.t === 'ttd')) || { kolom: [] }; const k = kol.kolom.find((x) => x.kunci === p.kunci) || {}; return DK.posisi(S.set.profil, kini.jenis, p.kunci, 483 / Math.max(1, kol.kolom.length), !!k.materai)[p.jenis] || { x: 0, y: 0, w: p.w }; };
   AKSI['pv-bawaan'] = async () => { const pr = S.set.profil; if (pr.posisi_ttd && pr.posisi_ttd[kini.jenis]) { delete pr.posisi_ttd[kini.jenis]; await U.simpanSet('profil'); } await gambar(); };
   AKSI['pv-unduh'] = () => { if (kini && kini.blobAkhir) U.unduh(kini.blobAkhir, kini.nama || PB.namaBerkas((kini.dok && (kini.dok.judul_berkas || kini.dok.judul)) || 'dokumen') + '.pdf'); };
 })(window);

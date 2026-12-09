@@ -53,6 +53,8 @@ with sync_playwright() as pw:
     dt = unduh(page, lambda: page.click('button[data-aksi="dok-penerbit"][data-jenis="timPenilaian"][data-format="pdf"]'), 'tim.pdf'); cek('surat tim penilaian mandiri', 'B.536/3.2/BPP.01.00/III.2025' in subprocess.run(['pdftotext', dt, '-'], capture_output=True, text=True).stdout)
     page.click('button[data-aksi="dok-penerbit"][data-jenis="keanggotaanIsbn"][data-format="pratinjau"]'); page.wait_for_selector('.pv-geser', timeout=60000); page.wait_for_timeout(500)
     cek('pratinjau: tanda tangan & stempel bisa digeser', page.locator('.pv-geser').count() >= 2)
+    cek('ruang e-meterai di pratinjau, bersih dari tanda tangan', page.locator('.pv-geser[title^="Ruang e-meterai"]').count() == 1 and 'bersih' in page.inner_text('#pv-info'), page.inner_text('#pv-info'))
+    cek('PDF final tanpa kotak meterai', 'Meterai' not in ta)
     bx = page.locator('.pv-geser').first.bounding_box(); page.mouse.move(bx['x'] + 10, bx['y'] + 10); page.mouse.down(); page.mouse.move(bx['x'] + 50, bx['y'] + 30, steps=5); page.mouse.up(); page.wait_for_timeout(2500)
     pg = page.evaluate("JSON.stringify(PBS.set.profil.posisi_ttd || {})"); cek('posisi geser tersimpan per jenis surat', 'keanggotaanIsbn' in pg, pg[:120])
     page.screenshot(path=os.path.join(OUT, '00-pratinjau-surat.png'))

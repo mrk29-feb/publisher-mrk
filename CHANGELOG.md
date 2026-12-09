@@ -1,5 +1,8 @@
 # Changelog — Publisher Studio MRK
 
+## v1.7.1 (2026-12-09)
+- **Ruang e-meterai**: kotak "Meterai 10.000" tidak lagi dicetak di PDF final. Di pratinjau, ruang e-meterai tampil sebagai kotak oranye seukuran e-meterai di sebelah kiri tanda tangan, bisa digeser, dan dashboard memperingatkan bila tertimpa tanda tangan atau stempel. Berlaku untuk Surat Pernyataan keanggotaan dan kolom penulis pada SPKK.
+
 ## v1.7.0 (2026-12-09)
 - **Paket ISBN mengikuti format resmi Perpusnas**: `1 Lampiran (File Attachment).pdf` berisi satu PDF gabungan (surat permohonan, surat pernyataan keaslian karya, halaman judul, balik judul, kata pengantar, daftar isi), `2 Dummy` (naskah ber-watermark), `3 Cover`, dan **lembar isian formulir** Tambah Permohonan ISBN (kepengarangan, media, kelompok pembaca, jenis pustaka, perkiraan terbit, distributor, jumlah halaman, tinggi buku, URL). Berkas terpisah tetap disertakan.
 - **Tiga surat persis format resmi**: Surat Pernyataan keanggotaan (tanpa kop, pimpinan + meterai + stempel), Surat Permohonan (perihal ISBN/Barcode untuk ebook; Penerbit, Penanggung jawab, **Admin**; tautan halaman buku), dan SPKK (berkop; Nama/Alamat/NIK/HP; **satu penanda tangan**: penulis, penulis pertama, atau editor untuk bunga rampai; nama pena dalam kurung setelah nama KTP; kolom meterai; catatan kaki resmi).
