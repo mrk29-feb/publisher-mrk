@@ -168,7 +168,8 @@
   // Nomor WA "0812-..." atau "+62 812..." → 62812...
   PB.nomorWa = (n) => { let d = String(n || '').replace(/\D/g, ''); if (d.startsWith('0')) d = '62' + d.slice(1); else if (d.startsWith('8')) d = '62' + d; return d; };
   PB.waLink = (n, teks) => { const d = PB.nomorWa(n); return d ? `https://wa.me/${d}${teks ? '?text=' + encodeURIComponent(teks) : ''}` : ''; };
-  PB.slug = (t) => String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 70) || 'buku';
+  // alamat halaman: maksimal 60 karakter, dipotong di batas kata (tidak di tengah kata)
+  PB.slug = (t) => { const x = String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, ''); if (x.length <= 60) return x || 'buku'; const k = x.slice(0, 61).lastIndexOf('-'); return x.slice(0, k > 20 ? k : 60) || 'buku'; };
   PB.slugBuku = (p) => (p.web && p.web.slug) || PB.slug(p.judul);
   PB.domain = (profil) => String((profil && profil.website) || '').trim().replace(/^https?:\/\//, '').replace(/\/+$/, '');
   PB.urlDasar = (profil) => { const d = PB.domain(profil); return d ? `https://${d}/` : ''; };

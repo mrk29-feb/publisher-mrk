@@ -181,6 +181,37 @@
     if (k.deskripsi && !c.deskripsi) c.deskripsi = k.deskripsi;
     await U.simpanProyek(S.pk, true); U.tutupModal(); U.toast(`${k.bab.length} bab ditambahkan.`, 'ok'); U.renderTetap();
   };
+  // ---------------- Cari ide buku bunga rampai (sebelum proyek dibuat) ----------------
+  const ARAH_BR = ['isu kebijakan dan regulasi terkini', 'konteks lokal Kalimantan Timur dan IKN', 'tren dan teknologi terbaru', 'praktik terbaik dan studi kasus', 'bahan ajar untuk mata kuliah'];
+  HW.promptIdeBr = (o) => {
+    const bid = D.BIDANG.find((b) => b.id === o.bidang);
+    return [`Anda editor senior penerbit buku akademik di Indonesia yang merancang buku bunga rampai (book chapter) untuk ditulis bersama oleh dosen dari berbagai kampus.`,
+      `Bidang: ${bid ? bid.nama : o.bidang}.${o.tema ? ` Tema yang diminati: ${o.tema}.` : ''}`, `Pembaca sasaran: ${o.sasaran || 'dosen, mahasiswa, dan praktisi'}.`, (o.arah || []).length ? `Arah buku: ${o.arah.join('; ')}.` : '',
+      `Usulkan 3 alternatif buku yang berbeda sudut pandangnya. Setiap buku: judul yang menarik dan jelas (boleh dengan subjudul setelah titik dua), deskripsi 2–3 kalimat untuk calon penulis, lalu tepat ${o.jumlah} judul bab yang berurutan logis, tidak tumpang tindih, masing-masing cukup untuk ditulis satu penulis sepanjang 4.000–7.000 kata.`,
+      'Gunakan bahasa Indonesia baku. Judul bab tanpa nomor, maksimal 12 kata. Hindari judul yang terlalu umum.', '', 'Jawab HANYA dalam format berikut, tanpa teks lain:', 'IDE 1: <judul buku>', 'DESKRIPSI: <2–3 kalimat>', 'Judul bab || deskripsi singkat 1–2 kalimat', '(satu bab per baris)', '', 'IDE 2: <judul buku>', 'DESKRIPSI: …', 'Judul bab || …', '', 'IDE 3: <judul buku>', 'DESKRIPSI: …', 'Judul bab || …'].filter((x) => x !== '' || true).join('\n').replace(/\n{3,}/g, '\n\n');
+  };
+  HW.uraiIdeBr = (teks) => String(teks || '').split(/^\s*\**\s*IDE\s*\d+\s*\**\s*[:.\-–]\s*/im).slice(1).map((blok) => { const baris = blok.split(/\r?\n/); const judul = baris[0].replace(/\*\*/g, '').trim(); const k = HW.uraiKerangka(baris.slice(1).join('\n')); return { judul, deskripsi: k.deskripsi, bab: k.bab }; }).filter((x) => x.judul && x.bab.length);
+  AKSI['ide-br'] = () => {
+    const o = Object.assign({ bidang: 'ekonomi', tema: '', sasaran: '', jumlah: 12, arah: [] }, (S.tmp && S.tmp.ide_br) || {}); S.tmp = S.tmp || {}; S.tmp.ide_br = o;
+    U.modal('Cari ide buku bunga rampai', `<p class="kecil">1) Isi bidang dan tema, 2) salin prompt ke Gemini, 3) tempel jawabannya, 4) pilih satu ide untuk dijadikan proyek book chapter lengkap dengan daftar bab yang ditawarkan.</p>
+      <div class="grid3">${U.f.pilih('Bidang', 'tmp:ide_br.bidang', o.bidang, D.BIDANG.map((b) => ({ v: b.id, t: b.nama })), { render: false })}${U.f.teks('Tema (opsional)', 'tmp:ide_br.tema', o.tema, { atr: { placeholder: 'mis. ekonomi hijau' } })}${U.f.angka('Jumlah bab', 'tmp:ide_br.jumlah', o.jumlah)}</div>
+      ${U.f.teks('Pembaca sasaran', 'tmp:ide_br.sasaran', o.sasaran, { atr: { placeholder: 'dosen, mahasiswa, dan praktisi' } })}
+      <div class="baris">${ARAH_BR.map((a) => `<label class="cek" style="flex:0 0 auto"><input type="checkbox" data-arah-br value="${esc(a)}"${o.arah.includes(a) ? ' checked' : ''}><span class="kecil">${esc(a)}</span></label>`).join('')}</div>
+      <div class="aksi"><button class="kecil" data-aksi="ide-br-prompt">Susun prompt</button></div><div id="ide-br-prompt"></div>
+      <label>Jawaban Gemini<textarea id="ide-br-hasil" rows="7" placeholder="IDE 1: …&#10;DESKRIPSI: …&#10;Judul bab || deskripsi"></textarea></label><div class="aksi"><button class="utama" data-aksi="ide-br-baca">Baca ide</button></div><div id="ide-br-pilihan"></div>`, { lebar: true });
+    AKSI['ide-br-prompt']();
+  };
+  AKSI['ide-br-prompt'] = () => { const o = S.tmp.ide_br; o.arah = [...document.querySelectorAll('[data-arah-br]:checked')].map((x) => x.value); o.jumlah = Math.max(3, Math.min(30, Number(o.jumlah) || 12)); const t = HW.promptIdeBr(o); const el = document.getElementById('ide-br-prompt'); if (el) el.innerHTML = `<pre style="max-height:180px;overflow:auto">${esc(t)}</pre>${salinTombol(t)}`; };
+  AKSI['ide-br-baca'] = () => {
+    const ide = HW.uraiIdeBr(document.getElementById('ide-br-hasil').value); S.tmp.ide_br_hasil = ide; const el = document.getElementById('ide-br-pilihan');
+    el.innerHTML = ide.length ? ide.map((x, i) => `<div class="panel"><h3>${esc(x.judul)}</h3><p class="kecil">${esc(x.deskripsi)}</p><ol class="kecil">${x.bab.map((b) => `<li><b>${esc(b.nama)}</b>${b.deskripsi ? ' — ' + esc(b.deskripsi) : ''}</li>`).join('')}</ol><button class="utama" data-aksi="ide-br-pakai" data-i="${i}">Buat proyek dari ide ini</button></div>`).join('') : '<p class="kuning">Tidak ada ide yang terbaca. Pastikan jawabannya memakai format "IDE 1:" dan baris "Judul bab || deskripsi".</p>';
+  };
+  AKSI['ide-br-pakai'] = async (el) => {
+    const x = (S.tmp.ide_br_hasil || [])[+el.dataset.i]; if (!x) return; const [judul, ...sub] = x.judul.split(/\s*:\s*/);
+    const p = PB.proyekBaru({ judul: judul.trim(), subjudul: sub.join(': ').trim(), jenis: 'book_chapter' }); p.bidang = S.tmp.ide_br.bidang || p.bidang;
+    p.cfc.tema = x.judul; p.cfc.deskripsi = x.deskripsi; p.cfc.model = 'tertutup'; p.cfc.subtema = x.bab.map((b) => ({ id: PB.id('st'), nama: b.nama, deskripsi: b.deskripsi, kuota: 1 }));
+    PB.setTahap(p, 'masuk', 'proses'); S.proyek.push(p); await U.simpanProyek(p, true); U.tutupModal(); U.toast(`Proyek book chapter dibuat dengan ${x.bab.length} bab. Tambahkan editor, atur jadwal, lalu buka call for chapter.`, 'ok'); U.ke(`#/proyek/${p.id}/naskah`);
+  };
   // ---------------- Google Form otomatis (Apps Script) ----------------
   AKSI['cfc-form'] = () => {
     const p = S.pk; const url = PB.urlCfc(p, S.set.profil); if (!p.cfc.subtema.length) return U.toast('Isi dulu daftar bab/subtema.', 'peringatan');

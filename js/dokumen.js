@@ -17,20 +17,72 @@
     // logo lengkap (memuat nama): logo di kiri, identitas badan usaha rata kanan; ikon/tanpa logo: susunan lama
     return [{ columns: lengkap ? [{ image: lengkap.data, fit: [190, 42], width: 200 }, { stack: teks, alignment: 'right', margin: [0, 2, 0, 0] }] : logo ? [{ image: logo.data, fit: [70, 52], width: 78 }, { stack: teks, margin: [8, 2, 0, 0] }] : [{ stack: teks, alignment: 'center' }] }, { canvas: [{ type: 'line', x1: 0, y1: 6, x2: 483, y2: 6, lineWidth: 1.6 }, { type: 'line', x1: 0, y1: 9, x2: 483, y2: 9, lineWidth: 0.5 }], margin: [0, 0, 0, 14] }];
   };
-  const ttdPdf = async (kolom) => {
-    const sel = []; for (const k of kolom) {
-      if (!k.nama && !k.jabatan && !k.materai) { sel.push({ text: '' }); continue; }
-      const st = [{ text: k.atas || ' ', margin: [0, 0, 0, 2] }, { text: k.jabatan || ' ', margin: [0, 0, 0, 4] }];
-      if (k.materai) st.push({ table: { widths: [64], body: [[{ text: 'Meterai\n10.000', fontSize: 7, alignment: 'center', color: '#888', margin: [0, 10, 0, 10] }]] }, layout: { hLineStyle: () => ({ dash: { length: 2 } }), vLineStyle: () => ({ dash: { length: 2 } }), hLineColor: () => '#999', vLineColor: () => '#999' }, margin: [0, 0, 0, 4] });
-      else if (k.ttd || k.stempel) { const im = []; if (k.ttd) { const g = await T.gambarSiap(k.ttd, 500); if (g) im.push({ image: g.data, fit: [110, 46] }); } if (k.stempel) { const g = await T.gambarSiap(k.stempel, 500); if (g) im.push({ image: g.data, fit: [62, 62], absolutePosition: undefined, margin: [-40, -8, 0, 0] }); } st.push(im.length ? { columns: im.map((x) => Object.assign({ width: 'auto' }, x)), margin: [0, 0, 0, 2] } : { text: '\n\n\n' }); }
-      else st.push({ text: '\n\n\n' });
-      st.push({ text: k.nama || '(...........................)', bold: true, decoration: 'underline' }); if (k.ket) st.push({ text: k.ket, fontSize: 8.5 });
-      sel.push({ stack: st, alignment: 'center' });
-    }
-    return { columns: sel, margin: [0, 18, 0, 0] };
+  // ---------------- stempel otomatis dari ikon ----------------
+  // Stempel bulat satu warna (biru tua): nama PT melingkar di atas, kota kecil di bawah, ikon di tengah.
+  Dk.WARNA_STEMPEL = '#1f3a8a';
+  const muatGbr = (src) => new Promise((res) => { if (!src) return res(null); const i = new Image(); i.onload = () => res(i); i.onerror = () => res(null); i.src = src; });
+  const busur = (ctx, teks, cx, cy, r, tengah, ukuran, atas) => {
+    ctx.font = `700 ${ukuran}px "Source Sans 3", Arial, sans-serif`; const huruf = [...teks]; const jarak = ukuran * 0.12;
+    const lebar = huruf.map((h) => ctx.measureText(h).width + jarak); const total = lebar.reduce((a, x) => a + x, 0) - jarak; let sudut = tengah - (atas ? 1 : -1) * total / r / 2;
+    huruf.forEach((h, i) => { const w = lebar[i] - (i === huruf.length - 1 ? jarak : 0); const a = sudut + (atas ? 1 : -1) * (w / 2) / r; ctx.save(); ctx.translate(cx + r * Math.cos(a), cy + r * Math.sin(a)); ctx.rotate(a + (atas ? Math.PI / 2 : -Math.PI / 2)); ctx.fillText(h, -ctx.measureText(h).width / 2, 0); ctx.restore(); sudut += (atas ? 1 : -1) * lebar[i] / r; });
   };
-  Dk.pdf = async (dok, profil) => {
-    const pm = await T.muatPdfMake(); const isi = dok.kop !== false ? await kop(profil) : [];
+  Dk.stempelOtomatis = async (profil, warna) => {
+    const W = 720; const c = document.createElement('canvas'); c.width = W; c.height = W; const ctx = c.getContext('2d'); const cx = W / 2, cy = W / 2; const tinta = warna || Dk.WARNA_STEMPEL;
+    try { if (document.fonts && document.fonts.load) await document.fonts.load('700 40px "Source Sans 3"'); } catch (e) { /* abaikan */ }
+    ctx.strokeStyle = tinta; ctx.fillStyle = tinta; ctx.textBaseline = 'middle';
+    ctx.lineWidth = W * 0.016; ctx.beginPath(); ctx.arc(cx, cy, W * 0.47, 0, Math.PI * 2); ctx.stroke();
+    ctx.lineWidth = W * 0.006; ctx.beginPath(); ctx.arc(cx, cy, W * 0.435, 0, Math.PI * 2); ctx.stroke();
+    ctx.beginPath(); ctx.arc(cx, cy, W * 0.285, 0, Math.PI * 2); ctx.stroke();
+    const nama = String(profil.nama_pt || profil.merek || 'PENERBIT').toUpperCase(); const rTeks = W * 0.36;
+    let uk = W * 0.085; ctx.font = `700 ${uk}px "Source Sans 3", Arial, sans-serif`; while (uk > W * 0.045 && ([...nama].reduce((a, h) => a + ctx.measureText(h).width + uk * 0.12, 0)) / rTeks > Math.PI * 0.86) { uk -= 1; ctx.font = `700 ${uk}px "Source Sans 3", Arial, sans-serif`; }
+    busur(ctx, nama, cx, cy, rTeks, -Math.PI / 2, uk, true);
+    const kota = String(profil.kota || '').toUpperCase(); if (kota) busur(ctx, kota, cx, cy, W * 0.37, Math.PI / 2, W * 0.052, false);
+    // bintang pemisah kiri-kanan
+    [Math.PI, 0].forEach((a) => { const x = cx + W * 0.36 * Math.cos(a), y = cy + W * 0.36 * Math.sin(a); ctx.beginPath(); for (let i = 0; i < 10; i++) { const r = i % 2 ? W * 0.009 : W * 0.022; const t = -Math.PI / 2 + i * Math.PI / 5; ctx.lineTo(x + r * Math.cos(t), y + r * Math.sin(t)); } ctx.closePath(); ctx.fill(); });
+    // ikon diwarnai satu tinta
+    const ikon = await muatGbr(profil.ikon || profil.logo); const kotakIkon = W * 0.38;
+    if (ikon) { const t = document.createElement('canvas'); t.width = t.height = Math.round(kotakIkon); const tx = t.getContext('2d'); const s = Math.min(kotakIkon / ikon.width, kotakIkon / ikon.height); const iw = ikon.width * s, ih = ikon.height * s; tx.drawImage(ikon, (kotakIkon - iw) / 2, (kotakIkon - ih) / 2, iw, ih);
+      const d = tx.getImageData(0, 0, t.width, t.height); for (let i = 0; i < d.data.length; i += 4) { const r = d.data[i], g = d.data[i + 1], b = d.data[i + 2]; const terang = (r + g + b) / 3; const alfa = d.data[i + 3] * Math.max(0, Math.min(1, (245 - terang) / 120)); d.data[i + 3] = alfa; } tx.putImageData(d, 0, 0); tx.globalCompositeOperation = 'source-in'; tx.fillStyle = tinta; tx.fillRect(0, 0, t.width, t.height);
+      ctx.drawImage(t, cx - kotakIkon / 2, cy - kotakIkon / 2); }
+    else { ctx.font = `700 ${W * 0.12}px "Source Sans 3", Arial, sans-serif`; ctx.textAlign = 'center'; ctx.fillText(String(profil.singkatan || profil.merek || '').slice(0, 4).toUpperCase(), cx, cy); }
+    // tekstur tinta halus agar tidak terlihat seperti cetakan digital polos
+    const d = ctx.getImageData(0, 0, W, W); let benih = 7; const acak = () => { benih = (benih * 16807) % 2147483647; return benih / 2147483647; }; for (let i = 3; i < d.data.length; i += 4) if (d.data[i]) d.data[i] = Math.round(d.data[i] * (0.82 + acak() * 0.18)); ctx.putImageData(d, 0, 0);
+    return c.toDataURL('image/png');
+  };
+  let cacheStempel = { kunci: '', data: '' };
+  Dk.stempelAktif = async (profil) => { if (profil.stempel) return profil.stempel; const k = [profil.nama_pt, profil.kota, (profil.ikon || profil.logo || '').length].join('|'); if (cacheStempel.kunci !== k) cacheStempel = { kunci: k, data: await Dk.stempelOtomatis(profil) }; return cacheStempel.data; };
+
+  // ---------------- tanda tangan, stempel, meterai: posisi bisa digeser (disimpan per jenis surat) ----------------
+  const KOSONG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=';
+  const TINGGI_AREA = 68;
+  Dk.posisiBawaan = (lebarKolom, materai) => (materai
+    ? { meterai: { x: lebarKolom / 2 - 78, y: 12, w: 60 }, ttd: { x: lebarKolom / 2 - 42, y: 6, w: 112 }, stempel: { x: lebarKolom / 2 - 104, y: -10, w: 74 } }
+    : { ttd: { x: lebarKolom / 2 - 56, y: 6, w: 112 }, stempel: { x: lebarKolom / 2 - 92, y: -10, w: 76 } });
+  Dk.posisi = (profil, jenis, kunci, lebarKolom, materai) => { const b = Dk.posisiBawaan(lebarKolom, materai); const s = ((profil.posisi_ttd || {})[jenis] || {})[kunci] || {}; return { meterai: b.meterai, ttd: Object.assign({}, b.ttd, s.ttd || {}), stempel: Object.assign({}, b.stempel, s.stempel || {}) }; };
+  const ttdPdf = async (kolom, kx) => {
+    const sel = []; const lebar = 483 / kolom.length; const pratinjau = kx && kx.pratinjau; kx = kx || {}; Dk._kolom = Dk._kolom || {};
+    for (let i = 0; i < kolom.length; i++) {
+      const k = kolom[i]; if (!k.nama && !k.jabatan && !k.materai) { sel.push({ text: '' }); continue; }
+      const kunci = k.kunci || ('k' + i); const pos = Dk.posisi(kx.profil || {}, kx.jenis || 'umum', kunci, lebar, k.materai);
+      const st = [{ text: k.atas || ' ', margin: [0, 0, 0, 2] }, { text: k.jabatan || ' ', margin: [0, 0, 0, 2] }, { canvas: [{ type: 'line', x1: 0, y1: TINGGI_AREA, x2: 1, y2: TINGGI_AREA, lineWidth: 0.1, lineColor: '#ffffff' }] }];
+      const item = []; // ditempatkan relatif terhadap pojok kiri-atas area tanda tangan (setelah area dilewati)
+      if (k.materai) item.push({ table: { widths: [pos.meterai.w], body: [[{ text: 'Meterai\n10.000', fontSize: 6.5, alignment: 'center', color: '#9a9a9a', margin: [0, 7, 0, 7] }]] }, layout: { hLineStyle: () => ({ dash: { length: 2 } }), vLineStyle: () => ({ dash: { length: 2 } }), hLineColor: () => '#bbb', vLineColor: () => '#bbb' }, relativePosition: { x: pos.meterai.x, y: pos.meterai.y - TINGGI_AREA - 2 } });
+      const pasang = async (jenis, src) => {
+        const g = src ? await T.gambarSiap(src, 700) : null; if (!g && !pratinjau) return; const p = pos[jenis]; const rasio = g ? g.h / g.w : (jenis === 'stempel' ? 1 : 0.42);
+        const id = `pos__${kunci}__${jenis}`; Dk._kolom[id] = { kunci, jenis, w: p.w, h: p.w * rasio, ada: !!g };
+        item.push({ id, image: g ? g.data : KOSONG, width: p.w, height: p.w * rasio, alignment: 'left', relativePosition: { x: p.x, y: p.y - TINGGI_AREA - 2 } });
+      };
+      if (k.ttd !== undefined) await pasang('ttd', k.ttd);
+      if (k.stempel !== undefined) await pasang('stempel', k.stempel === true ? await Dk.stempelAktif(kx.profil || {}) : k.stempel);
+      st.push(...item);
+      st.push({ text: k.nama || '(...........................)', bold: true, decoration: k.garis_nama === false ? undefined : 'underline' }); if (k.ket) st.push({ text: k.ket, fontSize: 8.5 });
+      sel.push({ stack: st, alignment: k.rata || 'center' });
+    }
+    return { columns: sel, margin: [0, 14, 0, 0] };
+  };
+  // opsi.pratinjau: gambar kosong tetap dipasang agar posisinya tercatat; Dk.posTerakhir berisi posisi setiap gambar
+  Dk.pdf = async (dok, profil, opsi) => {
+    opsi = opsi || {}; const pm = await T.muatPdfMake(); const isi = dok.kop !== false ? await kop(profil) : []; Dk._kolom = {}; const posisi = {};
     for (const b of dok.blok) {
       if (b.t === 'judul') isi.push({ text: b.teks, bold: true, fontSize: 12.5, alignment: 'center', font: 'SourceSans', margin: [0, b.sebelum || 0, 0, 2], decoration: b.garis ? 'underline' : undefined });
       else if (b.t === 'nomor') isi.push({ text: b.teks, alignment: 'center', fontSize: 9.5, margin: [0, 0, 0, 12] });
@@ -41,12 +93,15 @@
       else if (b.t === 'tabel') {
         const kol = b.baris[0].length; const widths = b.lebar ? b.lebar.map((x) => (x === 'auto' ? 'auto' : `${Math.round(x * 100)}%`)) : Array(kol).fill('*');
         isi.push({ table: { headerRows: b.kepala ? 1 : 0, widths, body: b.baris.map((r, ri) => r.map((c) => { const s = typeof c === 'object' && c !== null ? c : { teks: c }; return { text: String(s.teks == null ? '' : s.teks), bold: s.tebal || (ri === 0 && b.kepala), alignment: s.rata === 'kanan' ? 'right' : s.rata === 'tengah' || (ri === 0 && b.kepala) ? 'center' : 'left', fillColor: ri === 0 && b.kepala && !b.tanpa_garis ? '#eef1f5' : undefined, colSpan: s.colspan }; })) }, layout: b.tanpa_garis ? 'noBorders' : { hLineWidth: () => 0.5, vLineWidth: () => 0.5, hLineColor: () => '#777', vLineColor: () => '#aaa', paddingTop: () => 3, paddingBottom: () => 3 }, fontSize: b.ukuran || 9.5, margin: [0, 2, 0, 10] });
-      } else if (b.t === 'ttd') isi.push(await ttdPdf(b.kolom));
+      } else if (b.t === 'ttd') isi.push(await ttdPdf(b.kolom, { profil, jenis: dok.jenis_pos || 'umum', pratinjau: opsi.pratinjau }));
+      else if (b.t === 'baris_kv') isi.push({ table: { widths: b.lebar || [110, 8, '*'], body: b.baris.map(([k, v]) => [{ text: k }, { text: ':' }, { text: v == null ? '' : String(v), bold: !!b.tebal_nilai }]) }, layout: 'noBorders', margin: [b.indent || 0, b.sebelum || 0, 0, b.sesudah != null ? b.sesudah : 6], fontSize: b.ukuran || 10.5 });
+      else if (b.t === 'kepala_surat') isi.push({ columns: [{ width: '*', table: { widths: [42, 8, '*'], body: b.kiri.map(([k, v]) => [k, ':', { text: v || '', bold: false }]) }, layout: 'noBorders' }, { width: 'auto', text: b.kanan || '', alignment: 'right' }], margin: [0, 0, 0, 10] });
       else if (b.t === 'kotak') isi.push({ table: { widths: ['*'], body: [[{ text: b.teks, fontSize: b.ukuran || 9, margin: [6, 4, 6, 4] }]] }, layout: { hLineWidth: () => 0.6, vLineWidth: () => 0.6 }, margin: [0, 4, 0, 10] });
     }
-    const dd = { pageSize: 'A4', pageMargins: [56, 46, 56, 56], defaultStyle: { font: 'SourceSerif', fontSize: 10.5, lineHeight: 1.3 }, info: { title: dok.judul_berkas || dok.judul || 'Dokumen', creator: profil.merek || 'Publisher Studio MRK' }, content: isi, footer: (c, n) => (n > 1 ? { text: `${c}/${n}`, alignment: 'right', fontSize: 8, color: '#888', margin: [0, 20, 56, 0] } : null) };
+    const dd = { pageSize: 'A4', pageMargins: [56, 46, 56, dok.catatan_kaki ? 78 : 56], defaultStyle: { font: dok.font || 'SourceSerif', fontSize: 10.5, lineHeight: 1.3 }, info: { title: dok.judul_berkas || dok.judul || 'Dokumen', creator: profil.merek || 'Publisher Studio MRK' }, content: isi, footer: (c, n) => (dok.catatan_kaki ? { text: dok.catatan_kaki, fontSize: 8, lineHeight: 1.2, color: '#333', margin: [56, 14, 56, 0] } : n > 1 ? { text: `${c}/${n}`, alignment: 'right', fontSize: 8, color: '#888', margin: [0, 20, 56, 0] } : null),
+      pageBreakBefore: (n) => { if (n.id && /^pos__/.test(n.id) && n.startPosition) posisi[n.id] = Object.assign({ hal: n.startPosition.pageNumber, x: n.startPosition.left, y: n.startPosition.top }, Dk._kolom[n.id] || {}); return false; } };
     if (dok.watermark) dd.watermark = { text: dok.watermark, opacity: 0.12, bold: true };
-    return T.keBlob(pm, dd);
+    const blob = await T.keBlob(pm, dd); Dk.posTerakhir = posisi; return blob;
   };
 
   // ---------------- render DOCX ----------------
@@ -70,61 +125,89 @@
       else if (b.t === 'daftar') b.item.forEach((x, i) => blok.push({ t: 'p', teks: (b.bernomor ? `${i + 1}. ` : '• ') + x, indent: 0.6, rata: 'kiri', ukuran: b.ukuran }));
       else if (b.t === 'tabel') blok.push({ t: 'tabel', baris: b.baris.map((r) => r.map((c) => (typeof c === 'object' && c !== null ? c : { teks: String(c == null ? '' : c) }))), lebar: b.lebar && b.lebar.every((x) => typeof x === 'number') ? b.lebar : null, kepala: b.kepala, tanpa_garis: b.tanpa_garis, ukuran: b.ukuran || 10 });
       else if (b.t === 'kotak') blok.push({ t: 'tabel', baris: [[{ teks: b.teks }]], lebar: [1], ukuran: b.ukuran || 9 });
+      else if (b.t === 'baris_kv') blok.push({ t: 'tabel', tanpa_garis: true, lebar: [0.3, 0.03, 0.67], baris: b.baris.map(([k, v]) => [{ teks: k.replace(/\n/g, ' ') }, { teks: ':' }, { teks: v == null ? '' : String(v) }]), ukuran: 10.5 });
+      else if (b.t === 'kepala_surat') blok.push({ t: 'tabel', tanpa_garis: true, lebar: [0.62, 0.38], baris: [[{ teks: b.kiri.map(([k, v]) => `${k}\t: ${v || ''}`).join('\n') }, { teks: b.kanan || '', rata: 'kanan' }]], ukuran: 10.5 });
       else if (b.t === 'ttd') blok.push({ t: 'tabel', tanpa_garis: true, lebar: b.kolom.map(() => 1 / b.kolom.length), baris: [b.kolom.map((k) => (!k.nama && !k.jabatan && !k.materai ? { teks: '' } : { teks: `${k.atas || ''}\n${k.jabatan || ''}\n${k.materai ? '[Meterai 10.000]' : ''}\n\n\n${k.nama || '(...........................)'}${k.ket ? '\n' + k.ket : ''}`, rata: 'tengah' }))] });
     }
+    if (dok.catatan_kaki) blok.push({ t: 'p', teks: dok.catatan_kaki, ukuran: 8.5, rata: 'kiri', sebelum: 12 });
     return root.PBDocx.buat({ judul: dok.judul_berkas || dok.judul, font: 'Times New Roman', ukuran: 11.5, margin_cm: [2, 2.2, 2, 2.2], blok });
   };
   PB.markup = (t) => root.PBDocx.markupKeRuns(t);
 
   // ---------------- data bantu ----------------
-  const ttdPenerbit = (profil, tanggal, pakaiGambar) => ({ atas: `${profil.kota || ''}, ${PB.tanggalID(tanggal || PB.hariIni())}`, jabatan: `${profil.jabatan || 'Direktur'} ${profil.merek || ''}`.trim(), nama: profil.direktur, ttd: pakaiGambar ? profil.ttd : '', stempel: pakaiGambar ? profil.stempel : '' });
+  const ttdPenerbit = (profil, tanggal, pakaiGambar) => ({ kunci: 'penerbit', atas: `${profil.kota || ''}, ${PB.tanggalID(tanggal || PB.hariIni())}`, jabatan: `${profil.jabatan || 'Direktur'} ${profil.merek || ''}`.trim(), nama: profil.direktur, ttd: pakaiGambar ? (profil.ttd || '') : undefined, stempel: pakaiGambar ? true : undefined });
   const judulLengkap = (p) => p.judul + (p.subjudul ? ': ' + p.subjudul : '');
   const identitas = (o) => [['Nama', PB.namaLengkap(o)], ['Institusi/afiliasi', o.afiliasi || '-'], ['Alamat', o.alamat || '-'], ['Email/WA', [o.email, o.wa].filter(Boolean).join(' / ') || '-']];
   const tabelId = (baris) => ({ t: 'tabel', tanpa_garis: true, lebar: [0.3, 0.7], baris: baris.map(([k, v]) => [k, ': ' + v]) });
 
-  // 1. Surat permohonan ISBN & KDT
+  // ---------------- Surat-surat ISBN: mengikuti format resmi Perpusnas (unduhan menu SURAT di isbn.perpusnas.go.id) ----------------
+  const alamatLengkap = (pr) => [pr.alamat, pr.kota, pr.provinsi, pr.kode_pos].filter(Boolean).join(', ');
+  const tglKota = (pr, t) => `${pr.kota || '..........'}, ${PB.tanggalID(t || PB.hariIni())}`;
+  // kepengarangan sesuai urutan di buku: penulis dulu; book chapter: editor
+  Dk.kepengarangan = (p, kamus) => { const r = PB.penulisProyek(p, kamus); return PB.bookChapter(p) ? r.editor.map((o) => `${PB.namaLengkap(o)} (editor)`).join('; ') : r.penulis.map(PB.namaLengkap).join('; ') + (r.editor.length ? '; ' + r.editor.map((o) => `${PB.namaLengkap(o)} (editor)`).join('; ') : ''); };
+  // penanda tangan SPKK (FAQ Perpusnas): karya perorangan = penulis; karya bersama = penulis pertama; bunga rampai = editor
+  Dk.penandaSpkk = (p, kamus) => { const r = PB.penulisProyek(p, kamus); return PB.bookChapter(p) ? (r.editor[0] || null) : (r.penulis[0] || r.editor[0] || null); };
+  // nama untuk surat: nama sesuai KTP, dengan nama pena dalam kurung bila berbeda
+  Dk.namaKtp = (o) => (o ? (o.nama_ktp && o.nama_ktp.trim() && o.nama_ktp.trim() !== o.nama ? `${o.nama_ktp.trim()} (${PB.namaLengkap(o)})` : PB.namaLengkap(o)) : '');
+  // 1. Surat permohonan ISBN
   Dk.suratIsbn = (p, c) => {
-    const { profil, kamus, nomor } = c; const orang = PB.penulisProyek(p, kamus); const pen = PB.bookChapter(p) ? 'Editor: ' + orang.editor.map(PB.namaLengkap).join(', ') : orang.penulis.map(PB.namaLengkap).join(', ');
-    return { judul: 'Surat Permohonan ISBN', judul_berkas: `Permohonan ISBN - ${p.judul}`, blok: [
-      { t: 'tabel', tanpa_garis: true, lebar: [0.18, 0.82], baris: [['Nomor', ': ' + nomor], ['Lampiran', ': 1 (satu) berkas'], ['Perihal', ': Permohonan ISBN, Barcode, dan KDT']] },
-      { t: 'p', teks: 'Kepada Yth.\nKepala Perpustakaan Nasional Republik Indonesia\nc.q. Kelompok Kerja ISBN/KDT\ndi Jakarta', rata: 'kiri', sebelum: 6 },
-      { t: 'p', teks: 'Dengan hormat,', sebelum: 6 },
-      { t: 'p', teks: `Bersama ini ${profil.merek} (${profil.nama_pt}) mengajukan permohonan ISBN, barcode, dan Katalog Dalam Terbitan (KDT) untuk terbitan berikut:` },
-      { t: 'tabel', kepala: true, lebar: [0.06, 0.44, 0.3, 0.2], baris: [['No.', 'Judul', 'Penulis/Editor', 'Jenis terbitan'], ['1', judulLengkap(p), pen, 'Buku elektronik (PDF' + (T.lini(p, c.set).epub ? '/EPUB' : '') + ')']] },
-      { t: 'p', teks: 'Sebagai kelengkapan, kami lampirkan halaman judul, halaman hak cipta, kata pengantar, daftar isi, naskah akhir, dan surat pernyataan keaslian karya. Terbitan ini ditujukan untuk umum dan akan tersedia di Google Play Books serta laman katalog penerbit.' },
-      { t: 'p', teks: 'Demikian permohonan ini kami sampaikan. Atas perhatian dan kerja samanya, kami ucapkan terima kasih.' },
-      { t: 'ttd', kolom: [{ atas: ' ' }, ttdPenerbit(profil, c.tanggal, c.pakai_ttd)] }
+    const { profil, kamus, nomor } = c; const url = PB.urlBuku(p, profil) || '';
+    return { judul: 'Surat Permohonan ISBN', judul_berkas: `Surat Permohonan ISBN - ${p.judul}`, jenis_pos: 'suratIsbn', blok: [
+      { t: 'kepala_surat', kiri: [['No.', nomor || '..........'], ['Lamp.', '1 (satu) berkas'], ['Perihal', 'Permohonan ISBN/Barcode untuk ebook']], kanan: tglKota(profil, c.tanggal) },
+      { t: 'p', teks: 'Kepada :\nYth. Kepala Pusat Bibliografi dan Pengolahan Bahan Perpustakaan\nPerpustakaan Nasional RI', rata: 'kiri', sebelum: 2, sesudah: 10 },
+      { t: 'p', teks: 'Kami atas nama,', sesudah: 2 },
+      { t: 'baris_kv', indent: 24, baris: [['Penerbit', profil.nama_pt || profil.merek || ''], ['Penanggung jawab', profil.direktur || ''], ['Admin', profil.admin_isbn || '']], sesudah: 10 },
+      { t: 'p', teks: 'Mengajukan permohonan ISBN untuk,', sesudah: 2 },
+      { t: 'baris_kv', indent: 24, baris: [['Judul', p.judul], p.subjudul ? ['Subjudul', p.subjudul] : null, ['Kepengarangan', Dk.kepengarangan(p, kamus)], ['Link/akses\nketersediaan buku', url]].filter(Boolean), sesudah: 10 },
+      { t: 'p', teks: 'Bersama ini kami lampirkan dummy buku dan surat pernyataan keaslian karya dari penulis.' },
+      { t: 'p', teks: 'Demikian permohonan ini kami ajukan, atas perhatian dan kerja samanya diucapkan terima kasih.' },
+      { t: 'ttd', kolom: [{ atas: ' ' }, { kunci: 'penerbit', atas: 'Hormat kami,', jabatan: ' ', nama: profil.direktur || '', ket: `${profil.jabatan || 'Direktur'} ${profil.nama_pt || ''}`.trim(), ttd: c.pakai_ttd ? (profil.ttd || '') : undefined, stempel: c.pakai_ttd ? true : undefined }] }
     ] };
   };
-  // 2. Pernyataan keaslian karya
-  // Surat pernyataan menjadi anggota ISBN Perpusnas (pendaftaran akun penerbit, Perpusnas 11/2025 Pasal 7).
-  // Format resmi ada di Lampiran I; teks ini disusun mengikuti kewajiban dalam peraturan dan perlu dicocokkan dengan format terbaru di situs ISBN.
+  // Surat pernyataan menjadi anggota ISBN (pendaftaran akun pemohon). Format resmi: tanpa kop, ditandatangani pimpinan, meterai + stempel.
   Dk.keanggotaanIsbn = (c) => {
-    const pr = c.profil; const alamat = [pr.alamat, pr.kota, pr.provinsi, pr.kode_pos].filter(Boolean).join(', ');
-    return { judul: 'Surat Pernyataan Keanggotaan ISBN', judul_berkas: `Surat Pernyataan Keanggotaan ISBN - ${pr.nama_pt || pr.merek}`, kop: true, blok: [
-      { t: 'judul', teks: 'SURAT PERNYATAAN', garis: true, sebelum: 4 }, { t: 'p', teks: 'Menjadi Anggota Layanan ISBN Perpustakaan Nasional Republik Indonesia', rata: 'tengah' }, { t: 'spasi' },
-      { t: 'p', teks: 'Yang bertanda tangan di bawah ini:' },
-      tabelId([['Nama', pr.direktur || '-'], ['Jabatan', pr.jabatan || 'Direktur'], ['Nama penerbit', `${pr.nama_pt || '-'}${pr.merek ? ` (merek: ${pr.merek})` : ''}`], ['Alamat', alamat || '-'], ['NIB', pr.nib || '-'], ['Situs web resmi', pr.website ? 'https://' + PB.domain(pr) : '-'], ['Email / telepon', [pr.email, pr.wa || pr.telepon].filter(Boolean).join(' / ') || '-']]),
-      { t: 'p', teks: 'dengan ini menyatakan bersedia menjadi anggota layanan ISBN Perpustakaan Nasional Republik Indonesia dan sanggup:' },
-      { t: 'daftar', bernomor: true, item: [
-        'menggunakan ISBN hanya untuk karya terbitan sendiri yang disebarluaskan kepada publik, serta tidak memperjualbelikan, memindahtangankan, atau menyalahgunakan ISBN;',
-        'menerbitkan karya dalam jangka waktu yang ditetapkan setelah ISBN diterima, lalu mengisi bukti terbit beserta tautan ketersediaan karya yang permanen dan dapat diakses publik;',
-        'tidak mengubah data bibliografis karya yang telah memperoleh ISBN;',
-        'melaksanakan serah simpan karya cetak dan karya rekam kepada Perpustakaan Nasional dan perpustakaan provinsi sesuai ketentuan peraturan perundang-undangan;',
-        'mengelola situs web resmi yang aktif, diperbarui secara berkala, memuat identitas penerbit dan katalog terbitan, serta tidak mempromosikan layanan penerbitan yang menawarkan pencantuman ISBN;',
-        'menerima sanksi sesuai Peraturan Perpustakaan Nasional tentang Layanan ISBN apabila tidak memenuhi kewajiban tersebut.'] },
-      { t: 'p', teks: 'Demikian surat pernyataan ini dibuat dengan sebenarnya untuk dipergunakan sebagaimana mestinya.' },
-      { t: 'ttd', kolom: [{ atas: ' ' }, { atas: `${pr.kota || ''}, ${PB.tanggalID(c.tanggal)}`, jabatan: `${pr.jabatan || 'Direktur'} ${pr.nama_pt || ''}`.trim(), nama: pr.direktur || '....................', materai: true, ttd: c.pakai_ttd ? pr.ttd : '', stempel: c.pakai_ttd ? pr.stempel : '' }] }
+    const pr = c.profil;
+    return { judul: 'Surat Pernyataan', judul_berkas: `Surat Pernyataan Keanggotaan ISBN - ${pr.nama_pt || pr.merek}`, kop: false, jenis_pos: 'keanggotaanIsbn', blok: [
+      { t: 'judul', teks: 'S U R A T   P E R N Y A T A A N', garis: true, sebelum: 30 }, { t: 'spasi', n: 2 },
+      { t: 'p', teks: 'Dengan ini menyatakan dengan sesungguhnya, bahwa:', sesudah: 4 },
+      { t: 'baris_kv', lebar: [110, 8, '*'], baris: [['Penerbit', pr.nama_pt || ''], ['Penanggung jawab', pr.direktur || ''], ['Alamat', alamatLengkap(pr)], ['Tel./Fax', pr.telepon || pr.wa || ''], ['E-mail', pr.email || ''], ['Website', pr.website ? 'https://' + PB.domain(pr) : '']] },
+      { t: 'p', teks: 'bersedia bergabung dalam keanggotaan International Standard Book Number (ISBN) melalui Perpustakaan Nasional RI yang telah ditunjuk secara resmi sebagai Badan ISBN Nasional untuk wilayah Negara Kesatuan Republik Indonesia serta menyanggupi dan bersedia mengikuti segala prosedur/ketentuan yang berlaku dengan segala pertanggungjawabannya.' },
+      { t: 'ttd', kolom: [{ atas: ' ' }, { kunci: 'penerbit', atas: tglKota(pr, c.tanggal), jabatan: 'Pimpinan penerbit,', nama: pr.direktur || '', materai: true, ttd: c.pakai_ttd ? (pr.ttd || '') : undefined, stempel: c.pakai_ttd ? true : undefined }] }
     ] };
   };
+  // 2. Surat pernyataan keaslian karya (SPKK): berkop, satu penanda tangan sesuai jenis karya, bermeterai
   Dk.keaslian = (p, c, o) => {
-    const ai = (p.metadata.pernyataan_ai_penulis || 'tidak ada / sebutkan bila ada');
-    return { judul: 'Surat Pernyataan Keaslian Karya', judul_berkas: `Pernyataan Keaslian - ${o.nama} - ${p.judul}`, kop: false, blok: [
-      { t: 'judul', teks: 'SURAT PERNYATAAN KEASLIAN KARYA', garis: true, sebelum: 10 }, { t: 'spasi' },
-      { t: 'p', teks: 'Yang bertanda tangan di bawah ini:' }, tabelId(identitas(o)),
-      { t: 'p', teks: PB.isi(c.set.teks_pola && c.set.teks_pola.keaslian || D.TEKS_POLA.keaslian, { judul: judulLengkap(p), ai, penerbit: c.profil.merek }) },
-      { t: 'p', teks: 'Demikian surat pernyataan ini saya buat dengan sebenarnya, dalam keadaan sadar dan tanpa paksaan dari pihak mana pun.' },
-      { t: 'ttd', kolom: [{ atas: ' ' }, { atas: `${c.profil.kota || ''}, ${PB.tanggalID(c.tanggal)}`, jabatan: 'Yang menyatakan,', nama: PB.namaLengkap(o), materai: true }] }
+    const pr = c.profil; const kamus = c.kamus || {}; o = o || Dk.penandaSpkk(p, kamus) || {}; const r = PB.penulisProyek(p, kamus); const bc = PB.bookChapter(p);
+    const semua = bc ? r.penulis.map(PB.namaLengkap).join(', ') || r.editor.map(PB.namaLengkap).join(', ') : r.penulis.map(PB.namaLengkap).join(', ');
+    return { judul: 'Surat Pernyataan Keaslian Karya', judul_berkas: `Surat Pernyataan Keaslian Karya - ${p.judul}`, kop: true, jenis_pos: 'keaslian',
+      catatan_kaki: 'Catatan :\n*   Cantumkan nama penulis pertama' + (bc ? ' (untuk bunga rampai: editor)' : '') + '\n** Cantumkan nama semua penulis', blok: [
+      { t: 'judul', teks: 'SURAT PERNYATAAN KEASLIAN KARYA', garis: true, sebelum: 6 }, { t: 'spasi' },
+      { t: 'p', teks: 'Yang bertandatangan di bawah ini :', sesudah: 2 },
+      { t: 'baris_kv', indent: 24, baris: [['Nama (*)', Dk.namaKtp(o)], ['Alamat', o.alamat || ''], ['NIK', o.nik || ''], ['Telp./HP', o.wa || o.telepon || '']], sesudah: 8 },
+      { t: 'p', teks: 'menyatakan dengan sesungguhnya, bahwa :', sesudah: 2 },
+      { t: 'baris_kv', indent: 24, baris: [['Judul', judulLengkap(p)], ['Penulis (**)', semua]], sesudah: 8 },
+      { t: 'p', teks: 'adalah benar merupakan karya asli yang dibuat untuk diterbitkan dan disebarluaskan secara umum, melalui :', sesudah: 2 },
+      { t: 'baris_kv', indent: 24, baris: [['Penerbit', pr.nama_pt || pr.merek || ''], ['Alamat', alamatLengkap(pr)]], sesudah: 8 },
+      { t: 'p', teks: 'Demikian surat ini dibuat dengan sebenar-benarnya serta akan menjadi pertanggungjawaban kami jika terdapat penyalahgunaan dan akibat yang ditimbulkannya.' },
+      { t: 'p', teks: tglKota(pr, c.tanggal), rata: 'kanan', sebelum: 8, sesudah: 0 },
+      { t: 'ttd', kolom: [
+        { kunci: 'penerbit', atas: ' ', jabatan: 'Penanggung jawab Penerbit,', nama: pr.direktur || '', ttd: c.pakai_ttd ? (pr.ttd || '') : undefined, stempel: c.pakai_ttd ? true : undefined },
+        { kunci: 'penulis', atas: ' ', jabatan: bc ? 'Editor,' : 'Penulis,', nama: Dk.namaKtp(o), materai: true, ttd: c.pakai_ttd ? (o.ttd || '') : undefined }] }
+    ] };
+  };
+  // Surat pemberitahuan Tim Penilaian Mandiri (menanggapi surat Perpusnas B.536/3.2/BPP.01.00/III.2025)
+  Dk.timPenilaian = (c) => {
+    const pr = c.profil; const tim = String(pr.tim_penilaian || '').split('\n').map((x) => x.split(/\s+[—–-]\s+/).map((y) => y.trim())).filter((x) => x[0]);
+    const anggota = tim.length ? tim : [[pr.direktur || '', 'Ketua (penanggung jawab penerbit)'], [pr.admin_isbn || '', 'Anggota (admin ISBN)']].filter((x) => x[0]);
+    return { judul: 'Pemberitahuan Tim Penilaian Mandiri', judul_berkas: `Pemberitahuan Tim Penilaian Mandiri ISBN - ${pr.nama_pt || pr.merek}`, jenis_pos: 'timPenilaian', blok: [
+      { t: 'kepala_surat', kiri: [['No.', c.nomor || '..........'], ['Lamp.', '1 (satu) lembar'], ['Perihal', 'Pemberitahuan Tim Penilaian Mandiri ISBN']], kanan: tglKota(pr, c.tanggal) },
+      { t: 'p', teks: 'Kepada :\nYth. Kepala Pusat Bibliografi dan Pengolahan Bahan Perpustakaan\nPerpustakaan Nasional RI\nmelalui isbn@mail.perpusnas.go.id', rata: 'kiri', sesudah: 10 },
+      { t: 'p', teks: `Menindaklanjuti surat Kepala Pusat Bibliografi dan Pengolahan Bahan Perpustakaan Nomor B.536/3.2/BPP.01.00/III.2025 tanggal 17 Maret 2025 perihal Pembentukan Tim Penilaian Mandiri Penerbit dalam rangka International Standard Book Number (ISBN), dengan ini ${pr.nama_pt || pr.merek} memberitahukan bahwa kami telah membentuk tim penilaian mandiri yang bertugas melakukan seleksi awal terhadap berkas sebelum diajukan ISBN-nya, dengan susunan sebagai berikut:`, rata: 'kiri' },
+      { t: 'tabel', kepala: true, lebar: [0.08, 0.46, 0.46], baris: [['No.', 'Nama', 'Peran dalam tim']].concat(anggota.map((x, i) => [String(i + 1), x[0], x[1] || 'Anggota'])) },
+      { t: 'p', teks: 'Tim memeriksa setiap berkas sebelum diajukan, meliputi: kesesuaian surat permohonan, surat pernyataan keaslian karya (identitas penulis, meterai, tanda tangan), halaman judul, balik halaman judul, kata pengantar, dan daftar isi; keseragaman judul serta urutan nama penulis di seluruh berkas; naskah akhir bermarkah tirta; dan tautan katalog buku pada website resmi penerbit.' },
+      { t: 'p', teks: `Tim ini menjadi narahubung untuk pemantauan dan pembinaan pengajuan ISBN ${pr.nama_pt || pr.merek}, melalui surel ${pr.email || '-'}${pr.wa || pr.telepon ? ' dan telepon/WhatsApp ' + (pr.wa || pr.telepon) : ''}.` },
+      { t: 'p', teks: 'Demikian pemberitahuan ini kami sampaikan. Atas perhatian dan kerja samanya, kami ucapkan terima kasih.' },
+      { t: 'ttd', kolom: [{ atas: ' ' }, { kunci: 'penerbit', atas: 'Hormat kami,', jabatan: ' ', nama: pr.direktur || '', ket: `${pr.jabatan || 'Direktur'} ${pr.nama_pt || ''}`.trim(), ttd: c.pakai_ttd ? (pr.ttd || '') : undefined, stempel: c.pakai_ttd ? true : undefined }] }
     ] };
   };
   // 3. Perjanjian penerbitan
@@ -133,7 +216,7 @@
     const tgl = PB.keTanggal(c.tanggal); const data = { nomor, penerbit: profil.merek, pt: profil.nama_pt, direktur: profil.direktur, alamat_penerbit: [profil.alamat, profil.kota].filter(Boolean).join(', '), penulis: PB.namaLengkap(o), alamat_penulis: o.alamat || '....................', judul: judulLengkap(p), jenis: PB.jenis(p).nama, masa: set.masa_lisensi || 5, royalti, tanggal: `${PB.HARI[tgl.getDay()]}, ${PB.tanggalID(tgl)}`, kota: profil.kota, harga: c.harga ? PB.rupiah(c.harga) + ' sesuai invoice' : (p.keu.model === 'kurasi' ? 'Rp0 (tanpa biaya, model kurasi)' : 'sebagaimana tercantum dalam invoice yang diterbitkan PENERBIT') };
     const teks = PB.isi(set.perjanjian || D.PERJANJIAN, data).split('\n');
     const blok = []; teks.forEach((ln, i) => { const s = ln.trim(); if (i === 0) blok.push({ t: 'judul', teks: s, sebelum: 4 }); else if (/^Nomor:/.test(s)) blok.push({ t: 'nomor', teks: s }); else if (/^Pasal \d+/.test(s)) blok.push({ t: 'p', teks: s, tebal: true, rata: 'tengah', sebelum: 6, sesudah: 2 }); else if (s) blok.push({ t: 'p', teks: s }); });
-    blok.push({ t: 'ttd', kolom: [{ atas: 'PENERBIT', jabatan: `${profil.jabatan || 'Direktur'} ${profil.nama_pt || ''}`, nama: profil.direktur, ttd: c.pakai_ttd ? profil.ttd : '', stempel: c.pakai_ttd ? profil.stempel : '' }, { atas: 'PENULIS', jabatan: ' ', nama: PB.namaLengkap(o), materai: true }] });
+    blok.push({ t: 'ttd', kolom: [{ atas: 'PENERBIT', jabatan: `${profil.jabatan || 'Direktur'} ${profil.nama_pt || ''}`, kunci: 'penerbit', nama: profil.direktur, ttd: c.pakai_ttd ? (profil.ttd || '') : undefined, stempel: c.pakai_ttd ? true : undefined }, { kunci: 'penulis', atas: 'PENULIS', jabatan: ' ', nama: PB.namaLengkap(o), materai: true }] });
     return { judul: 'Perjanjian Penerbitan', judul_berkas: `Perjanjian Penerbitan - ${o.nama} - ${p.judul}`, blok };
   };
   // 4. Surat keterangan terbit / diterima (LoA)

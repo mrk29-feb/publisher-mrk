@@ -1,5 +1,17 @@
 # Changelog — Publisher Studio MRK
 
+## v1.7.0 (2026-12-09)
+- **Paket ISBN mengikuti format resmi Perpusnas**: `1 Lampiran (File Attachment).pdf` berisi satu PDF gabungan (surat permohonan, surat pernyataan keaslian karya, halaman judul, balik judul, kata pengantar, daftar isi), `2 Dummy` (naskah ber-watermark), `3 Cover`, dan **lembar isian formulir** Tambah Permohonan ISBN (kepengarangan, media, kelompok pembaca, jenis pustaka, perkiraan terbit, distributor, jumlah halaman, tinggi buku, URL). Berkas terpisah tetap disertakan.
+- **Tiga surat persis format resmi**: Surat Pernyataan keanggotaan (tanpa kop, pimpinan + meterai + stempel), Surat Permohonan (perihal ISBN/Barcode untuk ebook; Penerbit, Penanggung jawab, **Admin**; tautan halaman buku), dan SPKK (berkop; Nama/Alamat/NIK/HP; **satu penanda tangan**: penulis, penulis pertama, atau editor untuk bunga rampai; nama pena dalam kurung setelah nama KTP; kolom meterai; catatan kaki resmi).
+- **Surat pemberitahuan Tim Penilaian Mandiri** (menanggapi surat Perpusnas B.536/3.2/BPP.01.00/III.2025) di Pengaturan → Profil.
+- **Tanda tangan & stempel digital**: tanda tangan direktur diunggah dari foto (latar dihapus otomatis); **stempel dibuat otomatis** dari ikon dan nama PT (biru tua, kota kecil di bawah; bisa diunduh PNG atau diganti pindaian stempel fisik). Penulis bisa mengunggah tanda tangan untuk SPKK.
+- **Pratinjau dokumen** (tombol 👁): tanda tangan dan stempel bisa digeser dan diubah ukurannya; posisi tersimpan per jenis surat dengan tombol kembali ke bawaan.
+- **Pemeriksaan sebelum pengajuan ISBN**: halaman katalog, alamat halaman, sampul, sinopsis, harga, naskah, kata pengantar, keseragaman judul dan urutan nama penulis, data penanda tangan SPKK, profil.
+- Data penulis: **NIK** dan **nama sesuai KTP** (untuk nama pena). Profil: **Admin ISBN** dan susunan tim penilaian.
+- **Halaman judul** buku memuat nama PT di bawah logo. **Website**: "ISBN: Dalam proses pengajuan" untuk buku yang diajukan, baris harga dan ketersediaan Google Play Books, penerbit ditulis "PT … (merek)", footer menyebut merek sebagai merek penerbitan PT. EPUB tidak lagi menandai ISBN sebagai "(EPUB)".
+- **Alamat halaman buku** maksimal 60 karakter dan dipotong di batas kata.
+- **💡 Ide bunga rampai** (halaman Proyek): prompt Gemini untuk 3 alternatif judul beserta kerangka bab dari bidang/tema; satu klik menjadikannya proyek book chapter dengan daftar bab yang ditawarkan.
+
 ## v1.6.0 (2026-12-09)
 - **Halaman balik judul (kolofon) baru**: blok judul; peran Penulis, Editor, dan Cover; penerbit dengan logo, kota–provinsi, dan kontak; kotak data buku (edisi, halaman, ukuran, ISBN, barcode) yang tetap tampil bersama KDT resmi; kotak hak cipta: *Hak cipta © pada Penulis/Para Penulis; hak penerbitan edisi digital pada penerbit*. Nama penulis yang banyak ditulis mengalir dan mengecil otomatis.
 - **Halaman kutipan UU 28/2014** (Pasal 4, Pasal 9 ayat 2–3, Pasal 113) selalu dipasang setelah kolofon, termasuk catatan Putusan MK 28/PUU-XXIII/2025; juga di EPUB.
