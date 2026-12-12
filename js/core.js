@@ -80,7 +80,9 @@
       layout: { halaman_total: 0, halaman_inti: 0, halaman_romawi: 0, posisi_bab: {}, tanggal: '' },
       sampul: { gaya: '', teks: {}, gambar: '', prompt: '', prompt_opsi: {}, belakang: {}, riwayat_prompt: [] },
       metadata: { sinopsis: '', kata_kunci: [], bisac: '', harga_jual: 0, tanggal_terbit: '', url_gplay: '', url_web: '', harga_langsung: 0, edisi: 'Edisi pertama', pernyataan_ai: '', penyunting: '', penata_letak: '', desain_sampul: '', anggota_ikapi: '' },
-      isbn: { pakai: true, nomor: '', tanggal_isbn: '', kdt: '', kdt_gambar: '', diajukan: '' },
+      isbn: { pakai: true, nomor: '', tanggal_isbn: '', kdt: '', kdt_gambar: '', diajukan: '', alur: {}, perbaikan: [] },
+      masuk: null, // antrean naskah masuk: { status, tanggal, catatan, riwayat[] } (null = sudah diterima / proyek lama)
+      revisi: [], // putaran revisi: [{ id, ke, tanggal, catatan_editor, dikirim, disetujui, catatan_penulis, final }]
       persetujuan: { tanggal: '', catatan: '' }, checklist: {},
       hki: { pilih: false, status: 'belum', nomor: '', tanggal: '' },
       serah_simpan: { tanggal: '' },
@@ -106,6 +108,9 @@
     if (!p.cfc._migrasi && (lama.tema || (lama.subtopik || []).length)) { if (!p.cfc.tema && lama.tema && lama.tema !== p.judul) p.cfc.tema = lama.tema; if (!p.cfc.subtema.length) p.cfc.subtema = (lama.subtopik || []).map((n) => ({ id: PB.id('st'), nama: n, kuota: 3, deskripsi: '' })); if (!p.cfc.kontak && lama.kontak) p.cfc.kontak = lama.kontak; if (!p.cfc.ketentuan && lama.tenggat) p.cfc.ketentuan = 'Batas naskah: ' + lama.tenggat; }
     p.cfc._migrasi = true;
     (p.bab_penulis || []).forEach((x) => { if (x.subtema_id === undefined) x.subtema_id = ''; if (x.abstrak === undefined) x.abstrak = ''; });
+    // v1.8: alur ISBN bertahap, berkas SPKK bertanda tangan penulis, putaran revisi, antrean naskah masuk
+    p.isbn = Object.assign({}, b.isbn, p.isbn || {}); p.isbn.alur = p.isbn.alur || {}; p.isbn.perbaikan = p.isbn.perbaikan || [];
+    p.revisi = p.revisi || []; if (p.masuk === undefined) p.masuk = null;
     return p;
   };
   PB.jenis = (p) => D.JENIS_BUKU[p.jenis] || { nama: p.jenis, lini: p.lini };
@@ -142,7 +147,11 @@
       const batas = PB.tambahHariKerja(p.isbn.tanggal_isbn, T.terbit_setelah_isbn_hari_kerja);
       out.push({ jenis: 'terbit', teks: `Terbitkan sebelum ${PB.tanggalID(batas)} (${T.terbit_setelah_isbn_hari_kerja} hari kerja setelah ISBN keluar).`, batas, sisa: PB.selisihHari(PB.hariIni(), batas) });
     }
-    if (p.metadata.tanggal_terbit && p.isbn && p.isbn.nomor && !(p.serah_simpan && p.serah_simpan.tanggal)) {
+    if (p.isbn && p.isbn.tanggal_isbn && !p.isbn.kdt && !p.isbn.kdt_gambar) {
+      const batas = PB.tambahHariKerja(p.isbn.tanggal_isbn, 3);
+      out.push({ jenis: 'kdt', teks: `KDT belum diterima. Bila belum ada sampai ${PB.tanggalID(batas)} (3 hari kerja setelah ISBN keluar), konfirmasi ke isbn@mail.perpusnas.go.id.`, batas, sisa: PB.selisihHari(PB.hariIni(), batas) });
+    }
+    if (p.metadata.tanggal_terbit && p.isbn && p.isbn.nomor && !(p.serah_simpan && p.serah_simpan.tanggal) && !p.isbn.serah_simpan) {
       const batas = PB.tambahHari(p.metadata.tanggal_terbit, T.serah_simpan_hari);
       out.push({ jenis: 'serah_simpan', teks: `Serah simpan ke Perpusnas dan perpustakaan provinsi sebelum ${PB.tanggalID(batas)}.`, batas, sisa: PB.selisihHari(PB.hariIni(), batas) });
     }
@@ -153,7 +162,11 @@
   // ---------------- penomoran dokumen ----------------
   // Format bawaan: {kode}/{nomor}/{penerbit}/{bulan_romawi}/{tahun}, contoh: INV/007/PNB/XII/2026
   PB.FORMAT_NOMOR = '{kode}/{nomor}/{singkatan}/{bulan_romawi}/{tahun}';
-  PB.KODE_DOK = { invoice: 'INV', penawaran: 'PNW', kuitansi: 'KW', perjanjian: 'PJ', isbn: 'ISBN', keterangan: 'SKT', kuasa: 'SK', royalti: 'RYL', jual: 'JL', umum: 'S' };
+  // antrean naskah masuk (sebelum kontrak dan invoice)
+  PB.STATUS_MASUK = [{ id: 'masuk', nama: 'Naskah diterima, belum dinilai' }, { id: 'penilaian', nama: 'Penilaian mandiri' }, { id: 'revisi', nama: 'Diminta revisi' }, { id: 'diterima', nama: 'Diterima untuk diterbitkan' }, { id: 'ditolak', nama: 'Ditolak' }];
+  PB.namaStatusMasuk = (id) => (PB.STATUS_MASUK.find((x) => x.id === id) || { nama: id || '-' }).nama;
+  PB.antreMasuk = (p) => !!(p.masuk && !['diterima', 'ditolak'].includes(p.masuk.status));
+  PB.KODE_DOK = { invoice: 'INV', sertifikat: 'SRT', hki: 'HKI', penawaran: 'PNW', kuitansi: 'KW', perjanjian: 'PJ', isbn: 'ISBN', keterangan: 'SKT', kuasa: 'SP', royalti: 'RYL', jual: 'JL', umum: 'S' };
   PB.nomorBerikut = (setNomor, jenis, profil, tanggal) => {
     const d = PB.keTanggal(tanggal) || new Date(); const th = d.getFullYear();
     const kunci = `${jenis}_${th}`; const n = ((setNomor && setNomor[kunci]) || 0) + 1;

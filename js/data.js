@@ -6,7 +6,7 @@
 (function (root) {
   'use strict';
   const D = {};
-  D.VERSI = '1.7.3';
+  D.VERSI = '1.8.0';
 
   // ------------------------------------------------------------------
   // Alur kerja satu buku. Tidak ada tahap yang mengunci tahap lain:
@@ -70,7 +70,8 @@
     { id: 'novel_berbayar', nama: 'Paket novel e-book (berbayar)', harga: 450000, satuan: 'judul', lini: 'novel' },
     { id: 'isbn_novel', nama: 'Administrasi penerbitan novel (jalur Perpusnas)', harga: 100000, satuan: 'judul', lini: 'novel' },
     { id: 'hki', nama: 'Pengurusan pencatatan hak cipta (HKI)', harga: 200000, satuan: 'judul', lini: '' },
-    { id: 'ekspres', nama: 'Proses ekspres', harga: 250000, satuan: 'judul', lini: '' }
+    { id: 'ekspres', nama: 'Proses ekspres', harga: 250000, satuan: 'judul', lini: '' },
+    { id: 'emeterai', nama: 'Pembubuhan e-meterai (surat pernyataan, perjanjian)', harga: 10000, satuan: 'dokumen', lini: '' }
   ];
   // Nama lama yang otomatis diganti saat dashboard dibuka (kata yang terkesan menjual ISBN)
   D.NAMA_HARGA_LAMA = { paket_akademik: 'Paket buku akademik e-book ber-ISBN (s.d. 200 halaman)', isbn_novel: 'Tambahan ISBN untuk novel' };
@@ -210,6 +211,7 @@ Perjanjian ini dibuat rangkap dua dan masing-masing pihak memperoleh satu salina
     keaslian: `Yang bertanda tangan di bawah ini menyatakan bahwa karya berjudul "{judul}" adalah karya asli saya/kami, ditulis sendiri, belum pernah diterbitkan dalam bentuk buku oleh pihak lain, tidak mengandung plagiat, dan tidak melanggar hak cipta pihak mana pun. Penggunaan kecerdasan buatan (AI) dalam penyusunan karya ini: {ai}. Apabila di kemudian hari terbukti pernyataan ini tidak benar, saya/kami bersedia menanggung segala akibat hukum yang timbul dan membebaskan penerbit dari segala tuntutan.`,
     persetujuan: `Saya/kami telah memeriksa berkas akhir buku berjudul "{judul}" (isi, tata letak, sampul, dan data di halaman hak cipta) dan menyetujuinya untuk diajukan ISBN dan diterbitkan oleh {penerbit}.`,
     keterangan_terbit: `Dengan ini {penerbit} menerangkan bahwa naskah berikut telah diterima dan {status_terbit}:`,
+    persetujuan_hki: `Dengan surat ini saya menyetujui dan memberi kewenangan kepada {penerbit} untuk mengurus permohonan pencatatan ciptaan berjudul "{judul}" ke Direktorat Jenderal Kekayaan Intelektual, Kementerian Hukum Republik Indonesia, melalui akun penerbit. Kewenangan ini meliputi mengisi formulir permohonan, mengunggah dokumen, menanggapi permintaan perbaikan, serta menerima surat pencatatan ciptaan untuk diteruskan kepada saya. Persetujuan ini tidak mengalihkan hak cipta: saya tetap tercatat sebagai pencipta dan pemegang hak cipta. Saya menyatakan data yang saya berikan benar, dan salinan KTP saya hanya dipakai untuk keperluan pencatatan ini.`,
     kuasa_hki: `Pemberi kuasa memberikan kuasa kepada penerima kuasa untuk mengajukan permohonan pencatatan ciptaan atas karya berjudul "{judul}" kepada Direktorat Jenderal Kekayaan Intelektual, termasuk mengisi formulir, mengunggah dokumen, dan menerima surat pencatatan ciptaan.`,
     pernyataan_hki: `Yang bertanda tangan di bawah ini menyatakan dengan sebenarnya bahwa ciptaan berjudul "{judul}" adalah asli ciptaan saya/kami, bukan merupakan ciptaan yang tidak dilindungi hak cipta, dan tidak sedang dalam sengketa. Apabila di kemudian hari terbukti tidak benar, saya/kami bersedia menerima pembatalan pencatatan dan bertanggung jawab atas segala akibatnya.`
   };

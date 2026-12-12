@@ -2,7 +2,7 @@
    PUBLISHER STUDIO MRK: DOKUMEN ADMINISTRASI (PDF dan .docx dari satu model)
    Surat permohonan ISBN, pernyataan keaslian, perjanjian penerbitan, surat
    keterangan terbit, lembar penilaian & telaah, laporan proofreading,
-   persetujuan akhir, surat kuasa & pernyataan HKI, invoice, penawaran,
+   persetujuan akhir, surat persetujuan & pernyataan HKI, invoice, penawaran,
    kuitansi, laporan royalti.
    ========================================================================== */
 (function (root) {
@@ -93,14 +93,29 @@
       else if (b.t === 'tabel') {
         const kol = b.baris[0].length; const widths = b.lebar ? b.lebar.map((x) => (x === 'auto' ? 'auto' : `${Math.round(x * 100)}%`)) : Array(kol).fill('*');
         isi.push({ table: { headerRows: b.kepala ? 1 : 0, widths, body: b.baris.map((r, ri) => r.map((c) => { const s = typeof c === 'object' && c !== null ? c : { teks: c }; return { text: String(s.teks == null ? '' : s.teks), bold: s.tebal || (ri === 0 && b.kepala), alignment: s.rata === 'kanan' ? 'right' : s.rata === 'tengah' || (ri === 0 && b.kepala) ? 'center' : 'left', fillColor: ri === 0 && b.kepala && !b.tanpa_garis ? '#eef1f5' : undefined, colSpan: s.colspan }; })) }, layout: b.tanpa_garis ? 'noBorders' : { hLineWidth: () => 0.5, vLineWidth: () => 0.5, hLineColor: () => '#777', vLineColor: () => '#aaa', paddingTop: () => 3, paddingBottom: () => 3 }, fontSize: b.ukuran || 9.5, margin: [0, 2, 0, 10] });
-      } else if (b.t === 'ttd') isi.push(await ttdPdf(b.kolom, { profil, jenis: dok.jenis_pos || 'umum', pratinjau: opsi.pratinjau }));
+      } else if (b.t === 'ttd') {
+        // blok tanda tangan tidak boleh terpotong ke halaman berikutnya; baris tempat/tanggal (atau "Hormat kami,")
+        // tepat di atasnya ikut dipindahkan bersama. geser_ttd: naik/turun per jenis surat (pt, negatif = naik).
+        const t = await ttdPdf(b.kolom, { profil, jenis: dok.jenis_pos || 'umum', pratinjau: opsi.pratinjau });
+        const geser = Number(((profil.geser_ttd || {})[dok.jenis_pos || 'umum']) || 0); t.margin = [0, Math.max(0, 14 + geser), 0, 0];
+        const sebelum = dok.blok[dok.blok.indexOf(b) - 1]; const ikut = [];
+        if (sebelum && sebelum.t === 'p' && String(sebelum.teks || '').length <= 120 && isi.length) ikut.push(isi.pop());
+        const tumpuk = { stack: ikut.concat([t]), unbreakable: true }; if (geser < -14) tumpuk.margin = [0, geser + 14, 0, 0]; isi.push(tumpuk);
+      }
       else if (b.t === 'baris_kv') isi.push({ table: { widths: b.lebar || [110, 8, '*'], body: b.baris.map(([k, v]) => [{ text: k }, { text: ':' }, { text: v == null ? '' : String(v), bold: !!b.tebal_nilai }]) }, layout: 'noBorders', margin: [b.indent || 0, b.sebelum || 0, 0, b.sesudah != null ? b.sesudah : 6], fontSize: b.ukuran || 10.5 });
       else if (b.t === 'kepala_surat') isi.push({ columns: [{ width: '*', table: { widths: [42, 8, '*'], body: b.kiri.map(([k, v]) => [k, ':', { text: v || '', bold: false }]) }, layout: 'noBorders' }, { width: 'auto', text: b.kanan || '', alignment: 'right' }], margin: [0, 0, 0, 10] });
       else if (b.t === 'kotak') isi.push({ table: { widths: ['*'], body: [[{ text: b.teks, fontSize: b.ukuran || 9, margin: [6, 4, 6, 4] }]] }, layout: { hLineWidth: () => 0.6, vLineWidth: () => 0.6 }, margin: [0, 4, 0, 10] });
+      else if (b.t === 'logo') { const lg = profil.logo && /^data:image\/(png|jpe?g)/.test(profil.logo) ? { image: profil.logo, fit: [170, 46], alignment: 'center', margin: [0, 0, 0, 6] } : profil.ikon && /^data:image\/(png|jpe?g)/.test(profil.ikon) ? { image: profil.ikon, fit: [46, 46], alignment: 'center', margin: [0, 0, 0, 4] } : null; if (lg) isi.push(lg); if (!lg || !profil.logo) isi.push({ text: profil.merek || '', alignment: 'center', bold: true, font: 'SourceSans', fontSize: 13, margin: [0, 0, 0, 2] }); isi.push({ text: profil.nama_pt || '', alignment: 'center', fontSize: 9, color: '#555', margin: [0, 0, 0, 4] }); }
     }
     const dd = { pageSize: 'A4', pageMargins: [56, 46, 56, dok.catatan_kaki ? 78 : 56], defaultStyle: { font: dok.font || 'SourceSerif', fontSize: 10.5, lineHeight: 1.3 }, info: { title: dok.judul_berkas || dok.judul || 'Dokumen', creator: profil.merek || 'Publisher Studio MRK' }, content: isi, footer: (c, n) => (dok.catatan_kaki ? { text: dok.catatan_kaki, fontSize: 8, lineHeight: 1.2, color: '#333', margin: [56, 14, 56, 0] } : n > 1 ? { text: `${c}/${n}`, alignment: 'right', fontSize: 8, color: '#888', margin: [0, 20, 56, 0] } : null),
       pageBreakBefore: (n) => { if (n.id && /^pos__/.test(n.id) && n.startPosition) posisi[n.id] = Object.assign({ hal: n.startPosition.pageNumber, x: n.startPosition.left, y: n.startPosition.top }, Dk._kolom[n.id] || {}); return false; } };
     if (dok.watermark) dd.watermark = { text: dok.watermark, opacity: 0.12, bold: true };
+    if (dok.orientasi === 'landscape') {
+      // lebar isi tetap 483 pt seperti A4 tegak, supaya blok tanda tangan dan posisinya sama
+      dd.pageOrientation = 'landscape'; dd.pageMargins = [179, 48, 179, 36]; dd.footer = null;
+      const w = (profil.warna && profil.warna.utama) || '#1f3a8a';
+      dd.background = (c, ukuran) => ({ canvas: [{ type: 'rect', x: 22, y: 22, w: ukuran.width - 44, h: ukuran.height - 44, lineWidth: 2.2, lineColor: w }, { type: 'rect', x: 30, y: 30, w: ukuran.width - 60, h: ukuran.height - 60, lineWidth: 0.7, lineColor: w }] });
+    }
     const blob = await T.keBlob(pm, dd); Dk.posTerakhir = posisi; return blob;
   };
 
@@ -192,9 +207,14 @@
       { t: 'p', teks: tglKota(pr, c.tanggal), rata: 'kanan', sebelum: 8, sesudah: 0 },
       { t: 'ttd', kolom: [
         { kunci: 'penerbit', atas: ' ', jabatan: 'Penanggung jawab Penerbit,', nama: pr.direktur || '', ttd: c.pakai_ttd ? (pr.ttd || '') : undefined, stempel: c.pakai_ttd ? true : undefined },
-        { kunci: 'penulis', atas: ' ', jabatan: bc ? 'Editor,' : 'Penulis,', nama: Dk.namaKtp(o), materai: true, ttd: c.pakai_ttd ? (o.ttd || '') : undefined }] }
-    ] };
+        { kunci: 'penulis', atas: ' ', jabatan: bc ? 'Editor,' : 'Penulis,', nama: Dk.namaKtp(o), materai: true }] }
+    ], watermark: c.mode_spkk === 'draf' ? 'DRAF - PERIKSA DATA' : undefined };
   };
+  // SPKK dibuat dalam dua mode (tanda tangan penulis TIDAK pernah ditempel otomatis):
+  //  - draf : tanpa tanda tangan siapa pun, bertanda DRAF, untuk dicek datanya oleh penulis
+  //  - final: tanda tangan + stempel penanggung jawab penerbit, ruang meterai penulis dikosongkan;
+  //           penulis menandatangani sendiri lalu mengirim balik PDF-nya; e-meterai dibubuhkan paling akhir.
+  Dk.spkk = (p, c, mode, o) => { const kx = Object.assign({}, c, { mode_spkk: mode }); if (mode === 'draf') kx.pakai_ttd = false; return Dk.keaslian(p, kx, o); };
   // Surat pemberitahuan Tim Penilaian Mandiri (menanggapi surat Perpusnas B.536/3.2/BPP.01.00/III.2025)
   Dk.timPenilaian = (c) => {
     const pr = c.profil; const tim = String(pr.tim_penilaian || '').split('\n').map((x) => x.split(/\s+[—–-]\s+/).map((y) => y.trim())).filter((x) => x[0]);
@@ -236,6 +256,23 @@
       { t: 'tabel', tanpa_garis: true, lebar: [0.3, 0.7], baris: baris.map(([k, v]) => [k, ': ' + v]) },
       { t: 'p', teks: 'Naskah telah melalui proses editorial penerbit (penilaian kelayakan, penyuntingan, dan pemeriksaan akhir). Surat keterangan ini dibuat untuk dipergunakan sebagaimana mestinya.' },
       { t: 'ttd', kolom: [{ atas: ' ' }, ttdPenerbit(profil, c.tanggal, c.pakai_ttd)] }
+    ] };
+  };
+  // Sertifikat penulis/editor untuk buku yang sudah ber-ISBN
+  Dk.sertifikat = (p, c, o, peran) => {
+    const { profil, nomor } = c; const terbit = p.metadata.tanggal_terbit; peran = peran || 'Penulis';
+    const kalimat = { Penulis: 'sebagai penulis buku', Editor: 'sebagai editor buku', 'Penulis bab': 'sebagai penulis bab dalam buku' }[peran] || 'sebagai penulis buku';
+    return { judul: 'Sertifikat ' + peran, judul_berkas: `Sertifikat ${peran} - ${PB.namaLengkap(o)} - ${p.judul}`, kop: false, orientasi: 'landscape', jenis_pos: 'sertifikat', blok: [
+      { t: 'logo' },
+      { t: 'p', teks: 'SERTIFIKAT', rata: 'tengah', tebal: true, ukuran: 26, sebelum: 4, sesudah: 0 },
+      { t: 'p', teks: 'Nomor: ' + (nomor || '-'), rata: 'tengah', ukuran: 9.5, sesudah: 10 },
+      { t: 'p', teks: 'diberikan kepada', rata: 'tengah', miring: true, sesudah: 2 },
+      { t: 'p', teks: PB.namaLengkap(o), rata: 'tengah', tebal: true, ukuran: 18, sesudah: 2 },
+      { t: 'p', teks: kalimat, rata: 'tengah', sesudah: 2 },
+      { t: 'p', teks: judulLengkap(p), rata: 'tengah', tebal: true, miring: true, ukuran: 13, sesudah: 4 },
+      { t: 'p', teks: `ISBN ${p.isbn.nomor}${terbit ? ' · terbit ' + PB.tanggalID(terbit) : ''}`, rata: 'tengah', ukuran: 10, sesudah: 2 },
+      { t: 'p', teks: `diterbitkan oleh ${profil.merek || ''}${profil.nama_pt ? ' (' + profil.nama_pt + ')' : ''}, atas kontribusinya dalam penerbitan buku tersebut.`, rata: 'tengah', ukuran: 10, sesudah: 0 },
+      { t: 'ttd', kolom: [ttdPenerbit(profil, c.tanggal, c.pakai_ttd)] }
     ] };
   };
   // 5. Lembar penilaian naskah
@@ -304,15 +341,18 @@
     { t: 'daftar', item: ['Isi naskah sesuai versi akhir yang saya serahkan', 'Tata letak dan sampul', 'Nama, gelar, dan afiliasi penulis', 'Data di halaman hak cipta'], ukuran: 10 },
     { t: 'ttd', kolom: [{ atas: ' ' }, { atas: `${c.profil.kota}, ${PB.tanggalID(c.tanggal)}`, jabatan: 'Penulis,', nama: PB.namaLengkap(o) }] }
   ] });
-  // 9. HKI: surat kuasa dan surat pernyataan pencipta
-  Dk.kuasaHki = (p, c, o) => ({ judul: 'Surat Kuasa', judul_berkas: `Surat Kuasa HKI - ${o.nama} - ${p.judul}`, kop: false, blok: [
-    { t: 'judul', teks: 'SURAT KUASA', garis: true, sebelum: 10 }, { t: 'nomor', teks: 'Nomor: ' + c.nomor },
-    { t: 'p', teks: 'Yang bertanda tangan di bawah ini (selanjutnya disebut Pemberi Kuasa):' }, tabelId(identitas(o)),
-    { t: 'p', teks: 'Dengan ini memberikan kuasa kepada (selanjutnya disebut Penerima Kuasa):' }, tabelId([['Nama', c.profil.direktur], ['Jabatan', `${c.profil.jabatan || 'Direktur'} ${c.profil.nama_pt}`], ['Alamat', [c.profil.alamat, c.profil.kota].filter(Boolean).join(', ')]]),
-    { t: 'p', teks: '**KHUSUS**', rata: 'tengah' },
-    { t: 'p', teks: PB.isi(c.set.teks_pola && c.set.teks_pola.kuasa_hki || D.TEKS_POLA.kuasa_hki, { judul: judulLengkap(p) }) },
-    { t: 'ttd', kolom: [{ atas: `${c.profil.kota}, ${PB.tanggalID(c.tanggal)}`, jabatan: 'Penerima Kuasa,', nama: c.profil.direktur }, { atas: ' ', jabatan: 'Pemberi Kuasa,', nama: PB.namaLengkap(o), materai: true }] }
+  // 9. HKI: surat persetujuan pengurusan dan surat pernyataan pencipta
+  // Surat persetujuan pengurusan pencatatan hak cipta: penulis/pencipta menyetujui penerbit mengurus permohonan
+  // melalui akun penerbit. Hak cipta tidak beralih; penulis tetap pencipta dan pemegang hak cipta.
+  Dk.persetujuanHki = (ciptaan, c, o) => ({ judul: 'Surat Persetujuan', judul_berkas: `Surat Persetujuan Pengurusan HKI - ${o.nama} - ${ciptaan.judul}`, kop: false, jenis_pos: 'persetujuanHki', blok: [
+    { t: 'judul', teks: 'SURAT PERSETUJUAN PENGURUSAN PENCATATAN HAK CIPTA', garis: true, sebelum: 10 }, { t: 'nomor', teks: 'Nomor: ' + (c.nomor || '-') },
+    { t: 'p', teks: 'Yang bertanda tangan di bawah ini, sebagai pencipta dan pemegang hak cipta:' }, tabelId([['Nama (sesuai KTP)', Dk.namaKtp(o)], ['NIK', o.nik || '-'], ['Alamat', o.alamat || '-'], ['Email/WA', [o.email, o.wa].filter(Boolean).join(' / ') || '-']]),
+    { t: 'p', teks: 'atas ciptaan:' }, tabelId([['Jenis ciptaan', ciptaan.jenis || 'Buku'], ['Judul ciptaan', ciptaan.judul]]),
+    { t: 'p', teks: PB.isi(c.set.teks_pola && c.set.teks_pola.persetujuan_hki || D.TEKS_POLA.persetujuan_hki, { judul: ciptaan.judul, penerbit: `${c.profil.nama_pt || c.profil.merek}${c.profil.nama_pt && c.profil.merek && c.profil.nama_pt !== c.profil.merek ? ' (' + c.profil.merek + ')' : ''}` }) },
+    { t: 'p', teks: 'Demikian surat persetujuan ini dibuat dengan sebenarnya tanpa paksaan dari pihak mana pun.' },
+    { t: 'ttd', kolom: [{ kunci: 'penerbit', atas: `${c.profil.kota || ''}, ${PB.tanggalID(c.tanggal)}`, jabatan: `Penerbit,\n${c.profil.jabatan || 'Direktur'}`, nama: c.profil.direktur, ttd: c.pakai_ttd ? (c.profil.ttd || '') : undefined, stempel: c.pakai_ttd ? true : undefined }, { kunci: 'pencipta', atas: ' ', jabatan: 'Pencipta dan pemegang hak cipta,', nama: Dk.namaKtp(o), materai: true }] }
   ] });
+  Dk.kuasaHki = (p, c, o) => Dk.persetujuanHki({ judul: judulLengkap(p), jenis: 'Buku' }, c, o);
   Dk.pernyataanHki = (p, c, para) => ({ judul: 'Surat Pernyataan', judul_berkas: `Pernyataan Pencipta HKI - ${p.judul}`, kop: false, blok: [
     { t: 'judul', teks: 'SURAT PERNYATAAN', garis: true, sebelum: 10 }, { t: 'spasi' },
     { t: 'p', teks: 'Yang bertanda tangan di bawah ini, pencipta/pemegang hak cipta:' },

@@ -1,5 +1,22 @@
 # Changelog — Publisher Studio MRK
 
+## v1.8.0 (2026-12-12)
+- **Kata sandi baru** dan diminta setiap kali dashboard dibuka (pilihan "ingat saya" dihapus). Token GitHub perlu disimpan ulang di tab Website.
+- **Cadangan terkunci sandi**: berkas cadangan dienkripsi dengan kata sandi dashboard; cadangan lama tetap bisa dipulihkan. Pindaian KTP tidak pernah ikut cadangan.
+- **Alur ISBN bertahap** di tab ISBN: penilaian, berkas, halaman katalog, pengajuan, perbaikan, diterima, KDT (pengingat 3 hari kerja, isbn@mail.perpusnas.go.id), kolofon, terbit, website, serah simpan; pengingat Bimbingan Edukasi.
+- **Satu PDF lampiran ISBN**: surat permohonan, SPKK bertanda tangan penulis, dan halaman awal digabung, dikecilkan sekitar 1,5 MB, peringatan bila lebih dari 2 MB. Unggah PDF yang sudah ber-e-meterai; berkas itu dipakai apa adanya.
+- **SPKK**: draf tanpa tanda tangan untuk dicek; final bertanda tangan dan stempel penerbit dengan ruang meterai kosong; penulis menandatangani sendiri lalu PDF-nya diunggah. Tanda tangan penulis tidak pernah ditempel dari gambar.
+- **Tanda tangan tidak terpisah dari paragrafnya** dan bisa dinaikkan/diturunkan di pratinjau.
+- **Sertifikat Penulis** (dan editor/kontributor) untuk buku ber-ISBN.
+- **BISAC**: pencarian dan saran kode dari judul, kata kunci, dan lini; tautan ke daftar resmi BISG; kode manual tetap bisa diisi.
+- **Catat ISBN** meminta tanggal terbit dan tautan Google Play, lalu tombol Perbarui website. Status "Segera terbit" hilang otomatis setelah tanggal terbit lewat.
+- **Website**: harga tampil juga untuk buku segera terbit (pembelian tetap lewat Google Play/WhatsApp, tanpa keranjang); tombol bagikan berlogo WhatsApp, Facebook, X, Threads, dan Instagram (di ponsel membuka menu bagikan, di komputer menyalin tautan).
+- **Antrean naskah masuk** dan **putaran revisi** (catatan revisi bisa diunduh PDF).
+- **Menu HKI** untuk buku LARAYA maupun karya lain: data ciptaan dan pencipta (bisa diambil dari proyek atau impor CSV Google Form), formulir, gabungan KTP ke PDF, surat pernyataan pemegang hak, surat persetujuan pengurusan (pengganti surat kuasa), status dan tenggat perbaikan.
+- **Rekap bulanan dan tahunan** di Laporan, royalti per penulis, dan pengingat rekap di beranda awal bulan.
+- **Layanan manual** di Harga & royalti (tambah/hapus), serta baris harga pembubuhan e-meterai.
+- Penyunting boleh orang yang sama dengan direktur.
+
 ## v1.7.3 (2026-12-09)
 - **Halaman Karya Lain bergambar** seperti di Novela Studio: kartu berisi sampul mini, judul tebal, dan tagline miring, rata tengah (satu karya tampil besar, dua karya atau lebih dua kolom). Sampul mini diambil dari EPUB di dalam paket lengkap Novela; bila tidak ada, dari sampul proyek di dashboard yang judulnya sama. Judul dan tagline tidak lagi tergabung dalam satu kalimat.
 - Kalimat penutup (ajakan penulis dan ajakan penerbit) kini rata tengah, miring, dan sedikit lebih kecil, di PDF maupun EPUB.

@@ -6,7 +6,7 @@
 (function (root) {
   'use strict';
   const PB = root.PB; const D = root.PB_DATA; const Store = root.PBStore;
-  const S = { proyek: [], penulis: [], keu: [], set: {}, rute: { hal: 'beranda' } };
+  const S = { proyek: [], penulis: [], keu: [], hki: [], set: {}, rute: { hal: 'beranda' } };
   const U = {}; const HAL = {}; const AKSI = {}; const UNGGAH = {};
   root.PBS = S; root.PBU = U; root.PBHal = HAL; root.PBAksi = AKSI; root.PBUnggah = UNGGAH;
 
@@ -15,7 +15,7 @@
   U.muat = async () => {
     await Store.buka();
     S.proyek = (await Store.semua('proyek')).map(PB.migrasi);
-    S.penulis = await Store.semua('penulis'); S.keu = await Store.semua('keu');
+    S.penulis = await Store.semua('penulis'); S.keu = await Store.semua('keu'); S.hki = await Store.semua('hki');
     for (const k of KUNCI_SET) S.set[k] = await Store.ambil(k, null);
     if (!S.set.profil) S.set.profil = PB.profilBawaan(); else S.set.profil = Object.assign(PB.profilBawaan(), S.set.profil);
     if (!S.set.lini) S.set.lini = PB.salin(D.LINI_BAWAAN);
@@ -96,6 +96,7 @@
     if (jenis === 'set') { const k = a.split('.')[0]; return { obj: S.set, jalur: a, simpan: () => U.simpanSet(k) }; }
     if (jenis === 'pn') { const o = S.penulis.find((x) => x.id === a); return { obj: o, jalur: b, simpan: () => U.simpan('penulis', o) }; }
     if (jenis === 'keu') { const o = S.keu.find((x) => x.id === a); return { obj: o, jalur: b, simpan: () => U.simpan('keu', o) }; }
+    if (jenis === 'hki') { const t = root.PBHki && root.PBHki.target(a); return t ? { obj: t.obj, jalur: b, simpan: t.simpan } : null; }
     if (jenis === 'tmp') return { obj: S.tmp || (S.tmp = {}), jalur: a, simpan: () => {} };
     return null;
   };
@@ -118,7 +119,7 @@
   };
 
   // ---------------- rute & navigasi ----------------
-  U.NAV = [['beranda', 'Beranda'], ['proyek', 'Proyek'], ['penulis', 'Penulis'], ['bisnis', 'Bisnis'], ['laporan', 'Laporan'], ['website', 'Website'], ['promosi', 'Promosi'], ['pengaturan', 'Pengaturan'], ['cadangan', 'Cadangan'], ['panduan', 'Panduan']];
+  U.NAV = [['beranda', 'Beranda'], ['proyek', 'Proyek'], ['penulis', 'Penulis'], ['bisnis', 'Bisnis'], ['hki', 'HKI'], ['laporan', 'Laporan'], ['website', 'Website'], ['promosi', 'Promosi'], ['pengaturan', 'Pengaturan'], ['cadangan', 'Cadangan'], ['panduan', 'Panduan']];
   U.ke = (hash) => { if (location.hash === hash) U.render(); else location.hash = hash; };
   const bacaRute = () => { const h = (location.hash || '#/beranda').replace(/^#\/?/, '').split('/'); S.rute = { hal: h[0] || 'beranda', id: h[1] ? decodeURIComponent(h[1]) : '', tab: h[2] || '' }; };
   U.render = async () => {

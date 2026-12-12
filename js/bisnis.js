@@ -114,10 +114,21 @@
     kas.keluar.filter((x) => dalam(x.tanggal) && x.pos === 'royalti_neto').forEach((x) => tambah(x.proyek_id, 'royalti', x.bruto));
     const daftarBuku = Object.values(perBuku).map((r) => Object.assign(r, { laba: r.jasa + r.ebook - r.biaya - r.royalti }));
     const perLini = {}; daftarBuku.forEach((r) => { const pr = (proyek || []).find((x) => x.id === r.proyek_id); const l = pr ? pr.lini : '_umum'; const t = perLini[l] || (perLini[l] = { lini: l, jasa: 0, ebook: 0, biaya: 0, royalti: 0, laba: 0 }); ['jasa', 'ebook', 'biaya', 'royalti', 'laba'].forEach((k) => { t[k] += r[k]; }); });
+    // Rekap per bulan dalam periode (laba rugi ringkas tiap bulan, cash basis)
+    const rekapBulan = []; if (dari && sampai) { let k = dari.slice(0, 7); const akhir = sampai.slice(0, 7); let jaga = 0;
+      while (k <= akhir && jaga++ < 120) { const diBulan = (t) => PB.iso(t).slice(0, 7) === k;
+        const r = { bulan: k, jasa: jumlah(kas.masuk, (x) => x.pos === 'jasa' && diBulan(x.tanggal)), ebook: jumlah(kas.masuk, (x) => ['ebook', 'langsung'].includes(x.pos) && diBulan(x.tanggal)), lain: jumlah(kas.masuk, (x) => x.pos === 'pendapatan_lain' && diBulan(x.tanggal)), beban: jumlah(kas.keluar, (x) => x.pos.startsWith('biaya_') && diBulan(x.tanggal)), royalti: kas.keluar.filter((x) => x.pos === 'royalti_neto' && diBulan(x.tanggal)).reduce((a, x) => a + x.bruto, 0) };
+        r.pendapatan = r.jasa + r.ebook + r.lain; r.laba = r.pendapatan - r.beban - r.royalti; rekapBulan.push(r);
+        const [y, m] = k.split('-').map(Number); k = m === 12 ? `${y + 1}-01` : `${y}-${String(m + 1).padStart(2, '0')}`; } }
+    // Royalti per penulis: dibayar dalam periode dan yang masih terutang per tanggal akhir
+    const perPenulis = {}; const pp = (id) => perPenulis[id] || (perPenulis[id] = { penulis_id: id, bruto: 0, pph: 0, neto: 0, terutang: 0, buku: new Set() });
+    kas.keluar.filter((x) => x.pos === 'royalti_neto' && dalam(x.tanggal)).forEach((x) => { const r = pp(x.penulis_id); r.bruto += x.bruto; r.pph += x.pph; r.neto += x.jumlah; const b = (proyek || []).find((q) => q.id === x.proyek_id); if (b) r.buku.add(b.judul); });
+    utangRoyalti.forEach((x) => { const r = pp(x.penulis_id); r.terutang += n(x.neto); if (x.proyek_judul) r.buku.add(x.proyek_judul); });
+    const royaltiPenulis = Object.values(perPenulis).map((r) => Object.assign(r, { buku: Array.from(r.buku) }));
     // Omzet tahun berjalan (pemantau batas PKP)
     const th = (sampai || PB.hariIni()).slice(0, 4);
     const omzetTahun = jumlah(kas.masuk, (x) => ['jasa', 'ebook', 'langsung'].includes(x.pos) && PB.iso(x.tanggal).slice(0, 4) === th);
-    return { dari, sampai, laba_rugi: { jasa, ebook, langsung, lain, pendapatan: pendapatanUsaha + lain, beban, royalti: royaltiBruto, total_beban: totalBeban, laba, pph_estimasi: Math.round(pph), ket_pph: ketPph, laba_bersih: Math.round(laba - pph) }, neraca, piutang, utang_royalti: utangRoyalti, arus, saldo_awal: saldoAwal, pph_masa: pphMasa, per_buku: daftarBuku, per_lini: Object.values(perLini), omzet_tahun: omzetTahun, batas_pkp: Number(pajak.batas_pkp), tahun: th };
+    return { dari, sampai, laba_rugi: { jasa, ebook, langsung, lain, pendapatan: pendapatanUsaha + lain, beban, royalti: royaltiBruto, total_beban: totalBeban, laba, pph_estimasi: Math.round(pph), ket_pph: ketPph, laba_bersih: Math.round(laba - pph) }, neraca, piutang, utang_royalti: utangRoyalti, arus, saldo_awal: saldoAwal, pph_masa: pphMasa, rekap_bulan: rekapBulan, royalti_penulis: royaltiPenulis, per_buku: daftarBuku, per_lini: Object.values(perLini), omzet_tahun: omzetTahun, batas_pkp: Number(pajak.batas_pkp), tahun: th };
   };
 
   // ---------------- CSV (pemisah titik koma; terbuka langsung di Excel Indonesia) ----------------

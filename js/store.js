@@ -1,17 +1,19 @@
 /* PUBLISHER STUDIO MRK: penyimpanan lokal (IndexedDB, cadangan localStorage)
-   Koleksi: proyek (buku), penulis (kontak), keu (transaksi keuangan), setelan (profil, harga, lini, dll.) */
+   Koleksi: proyek (buku), penulis (kontak), keu (transaksi keuangan), hki (berkas pencatatan hak cipta),
+   hki_ktp (PDF gabungan KTP pencipta: HANYA di perangkat ini, tidak ikut cadangan), setelan (profil, harga, lini, dll.) */
 (function (root) {
   'use strict';
   const NAMA_DB = 'publisher_studio_mrk';
-  const KOLEKSI = ['proyek', 'penulis', 'keu'];
+  const KOLEKSI = ['proyek', 'penulis', 'keu', 'hki']; // ikut cadangan
+  const KOLEKSI_LOKAL = ['hki_ktp']; // tidak pernah ikut cadangan, website, atau GitHub
   const Store = { db: null, mode: 'idb' };
 
   Store.buka = () => new Promise((resolve) => {
     try {
-      const req = indexedDB.open(NAMA_DB, 1);
+      const req = indexedDB.open(NAMA_DB, 2);
       req.onupgradeneeded = () => {
         const db = req.result;
-        KOLEKSI.forEach((k) => { if (!db.objectStoreNames.contains(k)) db.createObjectStore(k, { keyPath: 'id' }); });
+        KOLEKSI.concat(KOLEKSI_LOKAL).forEach((k) => { if (!db.objectStoreNames.contains(k)) db.createObjectStore(k, { keyPath: 'id' }); });
         if (!db.objectStoreNames.contains('setelan')) db.createObjectStore('setelan');
       };
       req.onsuccess = () => { Store.db = req.result; Store.mode = 'idb'; resolve(Store); };
@@ -55,7 +57,7 @@
     });
   };
 
-  // Cadangan lengkap: semua koleksi + setelan, satu berkas JSON
+  // Cadangan lengkap: semua koleksi + setelan, satu berkas JSON (KTP tidak ikut)
   Store.ekspor = async () => {
     const out = { aplikasi: 'publisher-studio-mrk', versi_data: 1, dibuat: new Date().toISOString(), setelan: await Store.semuaSetelan() };
     for (const k of KOLEKSI) out[k] = await Store.semua(k);
@@ -64,6 +66,7 @@
   // mode 'ganti' menghapus data lama; 'gabung' menimpa id yang sama dan mempertahankan sisanya
   Store.impor = async (data, mode) => {
     if (!data || data.aplikasi !== 'publisher-studio-mrk') throw new Error('Berkas ini bukan cadangan Publisher Studio MRK.');
+    if (data.terenkripsi) throw new Error('Cadangan masih terkunci. Buka dulu dengan kata sandi.');
     for (const k of KOLEKSI) {
       if (mode === 'ganti') for (const x of await Store.semua(k)) await Store.hapusItem(k, x.id);
       for (const x of data[k] || []) {
@@ -71,6 +74,17 @@
       }
     }
     for (const [k, v] of Object.entries(data.setelan || {})) await Store.simpan(k, v);
+  };
+
+  // Cadangan terkunci: isi JSON dienkripsi AES-GCM dengan kunci turunan PBKDF2 dari kata sandi dashboard
+  Store.kunciCadangan = async (data, sandi) => {
+    if (!sandi) throw new Error('Kata sandi dashboard belum tersedia. Kunci lalu buka lagi dashboard, kemudian ulangi.');
+    const isi = await root.PBGitHub.enkripsi(JSON.stringify(data), sandi);
+    return { aplikasi: 'publisher-studio-mrk', terenkripsi: true, versi_data: data.versi_data, dibuat: data.dibuat, ...isi };
+  };
+  Store.bukaCadangan = async (o, sandi) => {
+    try { return JSON.parse(await root.PBGitHub.dekripsi(o, sandi)); }
+    catch (e) { throw new Error('Cadangan tidak bisa dibuka dengan kata sandi ini.'); }
   };
 
   root.PBStore = Store;

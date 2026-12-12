@@ -1,4 +1,4 @@
-# Publisher Studio MRK (v1.2.0)
+# Publisher Studio MRK (v1.8.0)
 
 Dashboard penerbit buku digital untuk GitHub Pages, **tanpa AI**. Satu tempat untuk seluruh alur satu buku: naskah .docx → cek template → penilaian & telaah → pemeriksaan bahasa → layout PDF/EPUB → sampul & promosi → berkas ISBN → terbit (Google Play, website, Google Scholar) → pascaterbit (serah simpan, HKI, surat keterangan), ditambah modul bisnis dan laporan keuangan.
 
@@ -19,6 +19,8 @@ Lini awal: **Akademik** (buku ajar, buku referensi, monograf, book chapter) dan 
 | `js/sampul.js` | Sampul depan & belakang, barcode ISBN, prompt artwork, kartu promosi, mockup |
 | `js/dokumen.js` | Dokumen administrasi dalam PDF dan .docx |
 | `js/bisnis.js` | Harga, invoice, royalti, laporan keuangan cash basis |
+| `js/bisac.js` | Daftar kode subjek BISAC pilihan dan pencarian/saran kode |
+| `js/hal-hki.js` | Menu HKI: formulir data ciptaan, KTP, surat pernyataan, persetujuan, status pencatatan |
 | `js/ui.js`, `js/hal-*.js` | Antarmuka |
 | `js/kunci.js`, `alat/ganti-sandi.html` | Gerbang kata sandi dan alat ganti sandi |
 | `js/vendor/`, `fonts/` | pdfmake & JSZip (MIT), huruf Source Serif 4, Source Sans 3, Lora, DM Serif Display (SIL OFL) |
@@ -29,11 +31,11 @@ Menu **Website → Ekspor** membangun seluruh website statis (ZIP). Unggah isiny
 
 ## Kata sandi
 
-Kata sandi awal **sama dengan Novela Studio**. Untuk mengganti: buka `alat/ganti-sandi.html`, salin baris `GARAM` dan `HASH` ke `js/kunci.js`, lalu commit. Gerbang ini menghalangi pengunjung iseng; kode situs tetap publik.
+Kata sandi diminta setiap kali dashboard dibuka (tidak ada lagi pilihan "ingat saya"). Untuk mengganti: buka `alat/ganti-sandi.html`, salin baris `GARAM` dan `HASH` ke `js/kunci.js`, lalu commit. Gerbang ini menghalangi pengunjung iseng; kode situs tetap publik. Setelah sandi diganti, simpan ulang token GitHub di tab Website karena token dikunci dengan sandi lama.
 
 ## Data & cadangan
 
-Semua data (proyek, naskah, penulis, keuangan, pengaturan) tersimpan **di browser perangkat yang dipakai**, bukan di GitHub. Unduh cadangan dari menu **Cadangan** secara rutin (dashboard mengingatkan setiap 7 hari) dan pulihkan berkas itu bila berpindah perangkat.
+Semua data (proyek, naskah, penulis, keuangan, pengaturan) tersimpan **di browser perangkat yang dipakai**, bukan di GitHub. Unduh cadangan dari menu **Cadangan** secara rutin (dashboard mengingatkan setiap 7 hari) dan pulihkan berkas itu bila berpindah perangkat. Sejak v1.8.0 berkas cadangan dikunci dengan kata sandi dashboard (cadangan lama yang belum terkunci tetap bisa dipulihkan). Pindaian KTP untuk HKI tidak ikut cadangan dan hanya tersimpan di perangkat.
 
 ## Batas yang perlu diketahui
 

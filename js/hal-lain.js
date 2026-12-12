@@ -11,10 +11,22 @@
   document.addEventListener('change', (e) => { const el = e.target; if (el.dataset && el.dataset.ikat === 'pp:jenis' && S.pk) { const j = D.JENIS_BUKU[el.value]; if (j) { S.pk.lini = j.lini; if (j.lini === 'novel') S.pk.isbn.pakai = false; else S.pk.isbn.pakai = true; U.simpanProyek(S.pk); } } }, true);
 
   // ---------------- Beranda ----------------
+  // pengingat rekap keuangan: 10 hari pertama setiap bulan (rekap bulan lalu); Januari juga rekap tahunan
+  HL.pengingatRekap = () => {
+    const d = new Date(); if (d.getDate() > 10) return null; const b = new Date(d.getFullYear(), d.getMonth() - 1, 1); const periode = PB.iso(b).slice(0, 7);
+    const sudah = (S.set.profil.rekap_dilihat || '') >= periode; if (sudah) return null;
+    return d.getMonth() === 0 ? { periode, mode: 'tahun', judul: `Rekap keuangan ${b.getFullYear()} siap.`, teks: 'Laba rugi, neraca, rekap per bulan, dan royalti per penulis untuk tutup tahun.' } : { periode, mode: 'bulan', judul: `Rekap keuangan ${PB.bulanID(periode)} siap.`, teks: 'Ringkasan pemasukan, pengeluaran, dan royalti bulan lalu.' };
+  };
+  AKSI['rekap-buka'] = async (el) => { const r = HL.pengingatRekap(); S.set.profil.rekap_dilihat = el.dataset.periode; await U.simpanSet('profil'); S.tmp = S.tmp || {}; const b = el.dataset.periode.split('-'); if (r && r.mode === 'tahun') { S.tmp.lap_mode = 'tahun'; S.tmp.lap_tahun = b[0]; } else { S.tmp.lap_mode = 'bulan'; S.tmp.lap_tahun = b[0]; S.tmp.lap_bulan = b[1]; } U.ke('#/laporan'); };
+  AKSI['rekap-tutup'] = async (el) => { S.set.profil.rekap_dilihat = el.dataset.periode; await U.simpanSet('profil'); U.renderTetap(); };
   HAL.beranda = async () => {
     S.pk = null; const aktif = S.proyek.filter((p) => p.status === 'aktif'); const kamus = U.kamus();
     const perTahap = D.TAHAPAN.map((t) => ({ t, n: aktif.filter((p) => { const a = PB.tahapAktif(p); return a && a.id === t.id; }).length }));
-    const tenggat = [].concat(...S.proyek.filter((p) => p.status !== 'arsip').map((p) => PB.tenggat(p, S.set).map((x) => Object.assign({ p }, x)))).sort((a, b) => a.sisa - b.sisa);
+    const tenggat = [].concat(...S.proyek.filter((p) => p.status !== 'arsip').map((p) => PB.tenggat(p, S.set).map((x) => Object.assign({ p, ke: `#/proyek/${p.id}/isbn`, nama: p.judul }, x))));
+    if (root.PBHki) { await root.PBHki.tandai(); root.PBHki.pengingat().forEach((x) => tenggat.push(Object.assign({ nama: 'HKI' }, x))); }
+    tenggat.sort((a, b) => a.sisa - b.sisa);
+    const masuk = S.proyek.filter((p) => p.masuk && !['diterima', 'ditolak'].includes(p.masuk.status));
+    const rekap = HL.pengingatRekap();
     const inv = S.keu.filter((x) => x.jenis === 'invoice' && ['belum', 'sebagian'].includes(BS.status(x, S.keu)));
     const piutang = inv.reduce((s, x) => s + x.total - BS.terbayar(x, S.keu), 0);
     const L = BS.laporan(S.keu, `${new Date().getFullYear()}-01-01`, PB.hariIni(), S.set, S.proyek);
@@ -22,12 +34,14 @@
     const royaltiUtang = L.utang_royalti.reduce((s, x) => s + x.neto, 0);
     return `${S.set.profil.data_contoh ? '<div class="panel peringatan"><b>Profil penerbit masih data contoh.</b> Isi nama PT, merek, alamat, dan logo di <a href="#/pengaturan/profil">Pengaturan → Profil</a> sebelum membuat dokumen resmi. Dashboard tetap bisa dicoba dengan data contoh.</div>' : ''}
       ${hariCad == null || hariCad >= S.set.tenggat.cadangan_hari ? `<div class="panel peringatan"><b>Cadangan data.</b> ${cad ? `Cadangan terakhir ${hariCad} hari lalu.` : 'Belum pernah mencadangkan.'} Data hanya tersimpan di peramban perangkat ini. <button class="kecil utama" data-aksi="cadangan-unduh">Unduh cadangan sekarang</button></div>` : ''}
+      ${rekap ? `<div class="panel"><b>${esc(rekap.judul)}</b> ${esc(rekap.teks)} <button class="kecil utama" data-aksi="rekap-buka" data-periode="${rekap.periode}">Lihat rekap</button> <button class="kecil" data-aksi="rekap-tutup" data-periode="${rekap.periode}">Nanti saja</button></div>` : ''}
+      ${masuk.length ? `<div class="panel"><b>Naskah masuk menunggu keputusan: ${masuk.length}.</b> ${masuk.slice(0, 4).map((p) => `<a href="#/proyek/${p.id}/ringkasan">${esc(p.judul)}</a> (${esc(PB.namaStatusMasuk(p.masuk.status))})`).join(', ')}</div>` : ''}
       <h1>${esc(S.set.profil.merek || 'Beranda')}</h1>
       <div class="grid4"><div class="panel klik kartu" data-aksi="nav" data-ke="#/proyek"><div class="kecil">Proyek aktif</div><div class="angka-besar">${aktif.length}</div><div class="kecil">${S.proyek.filter((p) => p.status === 'terbit').length} sudah terbit</div></div>
       <div class="panel kartu klik" data-aksi="nav" data-ke="#/bisnis/invoice"><div class="kecil">Piutang</div><div class="angka-besar">${rp(piutang)}</div><div class="kecil">${inv.length} invoice belum lunas</div></div>
       <div class="panel kartu klik" data-aksi="nav" data-ke="#/laporan"><div class="kecil">Pendapatan ${new Date().getFullYear()}</div><div class="angka-besar">${rp(L.laba_rugi.pendapatan)}</div><div class="kecil">laba ${rp(L.laba_rugi.laba)}</div></div>
       <div class="panel kartu klik" data-aksi="nav" data-ke="#/bisnis/royalti"><div class="kecil">Royalti terutang</div><div class="angka-besar">${rp(royaltiUtang)}</div><div class="kecil">${L.utang_royalti.length} baris</div></div></div>
-      <div class="grid2"><div class="panel"><h2>Tenggat</h2>${tenggat.length ? `<ul>${tenggat.slice(0, 10).map((x) => `<li class="${x.sisa < 0 ? 'merah' : x.sisa <= 3 ? 'kuning' : ''}"><a href="#/proyek/${x.p.id}/isbn"><b>${esc(x.p.judul)}</b></a>: ${esc(x.teks)} ${x.sisa < 0 ? `(lewat ${-x.sisa} hari)` : `(${x.sisa} hari lagi)`}</li>`).join('')}</ul>` : '<p class="kosong">Tidak ada tenggat terbuka.</p>'}
+      <div class="grid2"><div class="panel"><h2>Tenggat</h2>${tenggat.length ? `<ul>${tenggat.slice(0, 10).map((x) => `<li class="${x.sisa < 0 ? 'merah' : x.sisa <= 3 ? 'kuning' : ''}"><a href="${x.ke}"><b>${esc(x.nama)}</b></a>: ${esc(x.teks)} ${!x.batas ? '' : x.sisa < 0 ? `(lewat ${-x.sisa} hari)` : `(${x.sisa} hari lagi)`}</li>`).join('')}</ul>` : '<p class="kosong">Tidak ada tenggat terbuka.</p>'}
         <h3>Batas PKP ${L.tahun}</h3><p class="kecil">${rp(L.omzet_tahun)} dari ${rp(L.batas_pkp)}</p>${U.batang(L.omzet_tahun, L.batas_pkp, L.omzet_tahun / L.batas_pkp > 0.9 ? 'bahaya' : L.omzet_tahun / L.batas_pkp > 0.7 ? 'awas' : '')}</div>
       <div class="panel"><h2>Proyek aktif per tahap</h2><table class="tabel">${perTahap.filter((x) => x.n).map((x) => `<tr><td>${esc(x.t.nama)}</td><td class="kanan">${x.n}</td></tr>`).join('') || '<tr><td class="kosong">Belum ada proyek aktif.</td></tr>'}</table>
         <div class="aksi"><button class="utama" data-aksi="proyek-baru">+ Proyek baru</button><button data-aksi="penulis-ubah">+ Penulis baru</button></div></div></div>
@@ -97,7 +111,7 @@
       isi = `<p class="kecil">Placeholder dalam kurung kurawal diisi otomatis. Perjanjian: {nomor} {tanggal} {kota} {direktur} {pt} {alamat_penerbit} {penerbit} {penulis} {alamat_penulis} {judul} {jenis} {masa} {royalti} {harga}.</p>
         ${U.f.angka('Masa lisensi bawaan (tahun)', 'set:masa_lisensi', S.set.masa_lisensi)}
         ${U.f.area('Perjanjian penerbitan', 'set:perjanjian', S.set.perjanjian || D.PERJANJIAN, { baris: 18, kode: true })}<button class="kecil" data-aksi="reset-teks" data-k="perjanjian">Kembalikan teks bawaan</button>
-        ${Object.entries({ keaslian: 'Pernyataan keaslian ({judul} {ai})', persetujuan: 'Persetujuan akhir ({judul} {penerbit})', keterangan_terbit: 'Pembuka surat keterangan ({penerbit} {status_terbit})', kuasa_hki: 'Isi surat kuasa HKI ({judul})', pernyataan_hki: 'Pernyataan pencipta HKI ({judul})' }).map(([k, l]) => U.f.area(l, `set:teks_pola.${k}`, S.set.teks_pola[k], { baris: 4 })).join('')}`;
+        ${Object.entries({ keaslian: 'Pernyataan keaslian ({judul} {ai})', persetujuan: 'Persetujuan akhir ({judul} {penerbit})', keterangan_terbit: 'Pembuka surat keterangan ({penerbit} {status_terbit})', persetujuan_hki: 'Isi surat persetujuan pengurusan HKI ({judul} {penerbit})', pernyataan_hki: 'Pernyataan pencipta HKI ({judul})' }).map(([k, l]) => U.f.area(l, `set:teks_pola.${k}`, S.set.teks_pola[k], { baris: 4 })).join('')}`;
     } else if (tab === 'checklist') isi = ['akademik', 'novel'].map((l) => `<h2>Lini ${l}</h2><label>Satu butir per baris<textarea data-checklist="${l}" rows="8">${esc((S.set.checklist[l] || []).map((c) => c.teks).join('\n'))}</textarea></label>`).join('') + '<p class="kecil">Simpan otomatis saat kolom ditinggalkan.</p>';
     else if (tab === 'kamus') isi = `<p class="kecil">Kata yang dianggap benar oleh pemeriksa ejaan untuk semua buku (istilah bidang, nama tempat, serapan). Satu kata per baris.</p>${U.f.area('Kamus penerbit', 'set:kamus', S.set.kamus.join('\n'), { baris: 16, tipeData: 'baris' })}`;
     else if (tab === 'tenggat') isi = `<div class="grid3">${U.f.angka('Batas terbit setelah ISBN keluar (hari kerja)', 'set:tenggat.terbit_setelah_isbn_hari_kerja', S.set.tenggat.terbit_setelah_isbn_hari_kerja)}${U.f.angka('Batas serah simpan setelah terbit (hari)', 'set:tenggat.serah_simpan_hari', S.set.tenggat.serah_simpan_hari, { ket: 'periksa ketentuan yang berlaku' })}${U.f.angka('Pengingat cadangan (hari)', 'set:tenggat.cadangan_hari', S.set.tenggat.cadangan_hari)}</div>`;
@@ -118,9 +132,23 @@
   HL.panelHarga = () => {
     const h = S.set.harga;
     return `<p class="kecil">Ubah harga kapan saja. Invoice yang sudah dibuat menyimpan harga saat dibuat, jadi tidak ikut berubah.</p>
-      <table class="tabel"><tr><th>Layanan</th><th>Satuan</th><th>Lini</th><th class="kanan">Harga (Rp)</th></tr>${h.items.map((x) => `<tr><td>${esc(x.nama)}</td><td>${esc(x.satuan)}</td><td>${esc(x.lini || 'semua')}</td><td class="kanan"><input type="number" data-harga="${x.id}" value="${x.harga}" style="max-width:140px;text-align:right"></td></tr>`).join('')}</table>
+      <table class="tabel"><tr><th>Layanan</th><th>Satuan</th><th>Lini</th><th class="kanan">Harga (Rp)</th><th></th></tr>${h.items.map((x) => `<tr><td>${esc(x.nama)}${x.manual ? ' <span class="kecil">(tambahan)</span>' : ''}</td><td>${esc(x.satuan)}</td><td>${esc(x.lini || 'semua')}</td><td class="kanan"><input type="number" data-harga="${x.id}" value="${x.harga}" style="max-width:140px;text-align:right"></td><td>${x.manual ? `<button class="kecil" data-aksi="harga-hapus" data-id="${x.id}">Hapus</button>` : ''}</td></tr>`).join('')}</table>
+      <form data-kirim="harga-tambah" class="baris"><label>Layanan tambahan<input name="nama" required placeholder="mis. Desain ilustrasi isi"></label><label>Satuan<input name="satuan" value="judul" required style="max-width:110px"></label><label>Lini<select name="lini"><option value="">semua</option><option value="akademik">akademik</option><option value="novel">novel</option></select></label><label>Harga (Rp)<input type="number" name="harga" min="0" required style="max-width:140px"></label><button class="emas">Tambah layanan</button></form>
+      <p class="kecil">Layanan tambahan ikut muncul di pilihan baris invoice dan di PDF rincian layanan. Harga layanan tidak dipajang di website.</p>
       <div class="grid3">${U.f.angka('Royalti model berbayar (%)', 'set:royalti.berbayar_persen', S.set.royalti.berbayar_persen)}${U.f.angka('Royalti model kurasi (%)', 'set:royalti.kurasi_persen', S.set.royalti.kurasi_persen)}${U.f.angka('Masa lisensi perjanjian (tahun)', 'set:masa_lisensi', S.set.masa_lisensi)}</div>
       <details><summary>Riwayat perubahan harga (${(h.riwayat || []).length})</summary><table class="tabel"><tr><th>Tanggal</th><th>Layanan</th><th class="kanan">Lama</th><th class="kanan">Baru</th></tr>${(h.riwayat || []).map((r) => `<tr><td>${PB.tanggalID(r.tanggal)}</td><td>${esc(r.nama)}</td><td class="kanan">${rp(r.lama)}</td><td class="kanan">${rp(r.baru)}</td></tr>`).join('') || '<tr><td colspan="4" class="kosong">Belum ada.</td></tr>'}</table></details>`;
+  };
+  AKSI['harga-tambah'] = async (f) => {
+    const d = U.dataForm(f); const nama = String(d.nama || '').trim(); if (!nama) return;
+    if (!S.set.harga) S.set.harga = { items: PB.salin(D.HARGA_BAWAAN), riwayat: [] };
+    const it = { id: 'm_' + Date.now().toString(36), nama, harga: Math.max(0, Math.round(Number(d.harga) || 0)), satuan: String(d.satuan || '').trim() || 'judul', lini: d.lini || '', manual: true };
+    S.set.harga.items.push(it); (S.set.harga.riwayat = S.set.harga.riwayat || []).unshift({ tanggal: new Date().toISOString(), id: it.id, nama: it.nama, lama: 0, baru: it.harga, ket: 'layanan ditambahkan' });
+    await U.simpanSet('harga'); U.toast('Layanan ditambahkan.', 'ok'); U.renderTetap();
+  };
+  AKSI['harga-hapus'] = async (el) => {
+    const h = S.set.harga; const it = h && h.items.find((x) => x.id === el.dataset.id && x.manual); if (!it) return;
+    if (!U.konfirmasi(`Hapus layanan "${it.nama}"? Invoice yang sudah dibuat tidak berubah.`)) return;
+    h.items = h.items.filter((x) => x !== it); await U.simpanSet('harga'); U.toast('Layanan dihapus.', 'ok'); U.renderTetap();
   };
   document.addEventListener('change', async (e) => { const el = e.target; if (el.dataset && el.dataset.harga) { S.set.harga = BS.ubahHarga(S.set.harga, el.dataset.harga, el.value); await U.simpanSet('harga'); U.toast('Harga diperbarui.', 'ok'); U.renderTetap(); } });
 
@@ -128,12 +156,35 @@
   HAL.cadangan = async () => {
     S.pk = null; const cad = S.set.cadangan_terakhir; const n = (k) => S[k].length;
     const ukuran = JSON.stringify({ p: S.proyek, k: S.keu, n: S.penulis }).length;
-    return `<h1>Cadangan data</h1><div class="grid2"><div class="panel sorot"><h2>Unduh cadangan</h2><p>Semua data (${n('proyek')} proyek, ${n('penulis')} penulis, ${n('keu')} catatan keuangan, pengaturan, naskah, dan gambar) dalam satu berkas JSON, sekitar ${(ukuran / 1048576).toFixed(1)} MB.</p><p class="kecil">${cad ? 'Terakhir: ' + PB.tanggalID(cad) : 'Belum pernah.'} Data hanya tersimpan di peramban perangkat ini, jadi cadangan rutin adalah satu-satunya pengaman bila perangkat rusak atau data peramban terhapus.</p><button class="utama" data-aksi="cadangan-unduh">⬇ Unduh cadangan</button></div>
-      <div class="panel"><h2>Pulihkan / pindah perangkat</h2><p class="kecil"><b>Gabung</b>: data di berkas menimpa data dengan id yang sama, sisanya tetap. <b>Ganti semua</b>: data di perangkat ini dihapus dulu.</p>
+    return `<h1>Cadangan data</h1><div class="grid2"><div class="panel sorot"><h2>Unduh cadangan</h2><p>Semua data (${n('proyek')} proyek, ${n('penulis')} penulis, ${n('keu')} catatan keuangan, ${(S.hki || []).length} berkas HKI, pengaturan, naskah, dan gambar) dalam satu berkas, sekitar ${(ukuran / 1048576).toFixed(1)} MB.</p><p class="kecil">${cad ? 'Terakhir: ' + PB.tanggalID(cad) : 'Belum pernah.'} Data hanya tersimpan di peramban perangkat ini, jadi cadangan rutin adalah satu-satunya pengaman bila perangkat rusak atau data peramban terhapus.</p>
+      <p class="kecil">🔒 Berkas cadangan <b>dikunci dengan kata sandi dashboard</b>. Simpan di Google Drive atau flashdisk; tanpa kata sandi, isinya tidak bisa dibaca. Jika kata sandi dashboard nanti diganti, cadangan lama tetap bisa dibuka dengan kata sandi lamanya. Scan KTP di menu HKI <b>tidak</b> ikut cadangan.</p><button class="utama" data-aksi="cadangan-unduh">⬇ Unduh cadangan terkunci</button></div>
+      <div class="panel"><h2>Pulihkan / pindah perangkat</h2><p class="kecil"><b>Gabung</b>: data di berkas menimpa data dengan id yang sama, sisanya tetap. <b>Ganti semua</b>: data di perangkat ini dihapus dulu. Berkas cadangan lama (sebelum v1.8, belum terkunci) tetap bisa dipulihkan.</p>
       <label>Berkas cadangan (.json)<input type="file" accept=".json" data-unggah="cadangan"></label>${U.f.pilih('Cara memulihkan', 'tmp:mode_pulih', (S.tmp && S.tmp.mode_pulih) || 'gabung', [{ v: 'gabung', t: 'Gabung' }, { v: 'ganti', t: 'Ganti semua' }], { render: false })}</div></div>`;
   };
-  AKSI['cadangan-unduh'] = async () => { const data = await U.sibuk('Menyiapkan cadangan…', () => root.PBStore.ekspor()); if (!data) return; U.unduh(new Blob([JSON.stringify(data)], { type: 'application/json' }), `cadangan-publisher-studio-${PB.hariIni()}.json`); S.set.cadangan_terakhir = PB.hariIni(); await U.simpanSet('cadangan_terakhir'); U.renderTetap(); };
-  UNGGAH.cadangan = async (f) => { const mode = (S.tmp && S.tmp.mode_pulih) || 'gabung'; if (mode === 'ganti' && !U.konfirmasi('Ganti SEMUA data di perangkat ini dengan isi cadangan?')) return; const ok = await U.sibuk('Memulihkan…', async () => { const data = JSON.parse(await U.bacaTeks(f)); await root.PBStore.impor(data, mode); await U.muat(); return true; }); if (ok) { U.toast('Data dipulihkan.', 'ok'); U.ke('#/beranda'); } };
+  AKSI['cadangan-unduh'] = async () => {
+    const isi = await U.sibuk('Menyiapkan dan mengunci cadangan…', async () => root.PBStore.kunciCadangan(await root.PBStore.ekspor(), root.PB_SANDI ? root.PB_SANDI() : ''));
+    if (!isi) return; U.unduh(new Blob([JSON.stringify(isi)], { type: 'application/json' }), `cadangan-publisher-studio-${PB.hariIni()}.json`); S.set.cadangan_terakhir = PB.hariIni(); await U.simpanSet('cadangan_terakhir'); U.renderTetap();
+  };
+  const pulihkan = async (data) => {
+    const mode = (S.tmp && S.tmp.mode_pulih) || 'gabung'; if (mode === 'ganti' && !U.konfirmasi('Ganti SEMUA data di perangkat ini dengan isi cadangan?')) return;
+    const ok = await U.sibuk('Memulihkan…', async () => { await root.PBStore.impor(data, mode); await U.muat(); return true; }); if (ok) { U.tutupModal(); U.toast('Data dipulihkan.', 'ok'); U.ke('#/beranda'); }
+  };
+  UNGGAH.cadangan = async (f) => {
+    let data; try { data = JSON.parse(await U.bacaTeks(f)); } catch (e) { U.toast('Berkas ini bukan cadangan Publisher Studio MRK.', 'galat'); return; }
+    if (!data || data.aplikasi !== 'publisher-studio-mrk') { U.toast('Berkas ini bukan cadangan Publisher Studio MRK.', 'galat'); return; }
+    if (!data.terenkripsi) return pulihkan(data); // cadangan lama (belum terkunci)
+    const sandi = root.PB_SANDI ? root.PB_SANDI() : '';
+    let buka = null; if (sandi) { try { buka = await U.sibuk('Membuka cadangan…', async () => { try { return await root.PBStore.bukaCadangan(data, sandi); } catch (e) { return null; } }); } catch (e) { buka = null; } }
+    if (buka) return pulihkan(buka);
+    S.tmp = S.tmp || {}; S.tmp.cadangan_terkunci = data;
+    U.modal('Buka cadangan', `<form data-kirim="cadangan-sandi"><p class="kecil">Cadangan ini dikunci dengan kata sandi yang berbeda dari kata sandi dashboard sekarang (mungkin kata sandi lama). Masukkan kata sandi saat cadangan dibuat.</p><label>Kata sandi cadangan<input type="password" name="sandi" autocomplete="off" required></label><div class="baris"><button class="utama" type="submit">Buka dan pulihkan</button></div></form>`);
+  };
+  AKSI['cadangan-sandi'] = async (f) => {
+    const data = S.tmp && S.tmp.cadangan_terkunci; if (!data) return U.tutupModal();
+    const sandi = U.dataForm(f).sandi; f.reset();
+    const buka = await U.sibuk('Membuka cadangan…', () => root.PBStore.bukaCadangan(data, sandi)); if (!buka) return;
+    S.tmp.cadangan_terkunci = null; await pulihkan(buka);
+  };
 
   // ---------------- Panduan ----------------
   HAL.panduan = async () => `<h1>Panduan singkat</h1><div class="grid2"><div class="panel"><h2>Satu buku dari naskah sampai terbit</h2><ol class="panduan">
