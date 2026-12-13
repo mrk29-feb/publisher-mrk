@@ -212,10 +212,10 @@
       });
       // rujukan & penomoran tabel/gambar
       babs.forEach((b, i) => {
-        const ket = { Tabel: [], Gambar: [] }; const sebut = { Tabel: new Set(), Gambar: new Set() };
+        const ket = { Tabel: [], Gambar: [] }; const labelKet = { Tabel: [], Gambar: [] }; const sebut = { Tabel: new Set(), Gambar: new Set() };
         b.blok.forEach((x) => {
           if (!x.runs) return; const t = teks(x.runs);
-          if (x.t === 'caption') { const m = t.match(/^(Tabel|Gambar|Grafik|Bagan)\s+(\d+(?:\.\d+)*)/i); if (m) { const j = /tabel/i.test(m[1]) ? 'Tabel' : 'Gambar'; ket[j].push(m[2]); } else tambah('ket_tanpa_nomor', 'Keterangan tanpa nomor', 'peringatan', { lokasi: `Bab ${i + 1}`, konteks: t.slice(0, 100) }, 'Format keterangan: "Tabel 1.1 Judul" atau "Gambar 2.3 Judul".'); return; }
+          if (x.t === 'caption') { const m = t.match(/^(Tabel|Gambar|Grafik|Bagan)\s+(\d+(?:\.\d+)*)/i); if (m) { const j = /tabel/i.test(m[1]) ? 'Tabel' : 'Gambar'; ket[j].push(m[2]); labelKet[j].push(m[1][0].toUpperCase() + m[1].slice(1).toLowerCase()); } else tambah('ket_tanpa_nomor', 'Keterangan tanpa nomor', 'peringatan', { lokasi: `Bab ${i + 1}`, konteks: t.slice(0, 100) }, 'Format keterangan: "Tabel 1.1 Judul" atau "Gambar 2.3 Judul".'); return; }
           const re = /\b(Tabel|Gambar|Grafik|Bagan)\s+(\d+(?:\.\d+)*)/gi; let m;
           while ((m = re.exec(t))) sebut[/tabel/i.test(m[1]) ? 'Tabel' : 'Gambar'].add(m[2]);
         });
@@ -224,6 +224,7 @@
           ket[j].forEach((n) => { if (!sebut[j].has(n)) tambah('tak_dirujuk', 'Tabel/gambar tidak pernah dirujuk di teks', 'info', { lokasi: `Bab ${i + 1}`, kata: `${j} ${n}` }); });
           const nomor = ket[j].map((n) => n.split('.').map(Number));
           nomor.forEach((nm, k) => {
+            if (nm.length === 1 && !opsi.book_chapter) tambah('nomor_tanpa_bab', 'Nomor tabel/gambar tanpa nomor bab', 'peringatan', { lokasi: `Bab ${i + 1}`, kata: `${labelKet[j][k]} ${ket[j][k]}`, saran: `${labelKet[j][k]} ${i + 1}.${k + 1}` }, 'Di buku akademik, tabel dan gambar dinomori per bab (misalnya Tabel 2.1, Gambar 2.3). Tombol "Rapikan penomoran" menomori ulang semuanya sekaligus, termasuk rujukannya di teks.');
             if (nm.length > 1 && !opsi.book_chapter && nm[0] !== i + 1) tambah('nomor_bab', 'Nomor tabel/gambar tidak sesuai nomor bab', 'peringatan', { lokasi: `Bab ${i + 1}`, kata: `${j} ${ket[j][k]}`, saran: `${j} ${i + 1}.${nm[nm.length - 1]}` });
             const urutan = nm[nm.length - 1]; if (urutan !== k + 1) tambah('nomor_loncat', 'Penomoran tabel/gambar tidak berurutan', 'peringatan', { lokasi: `Bab ${i + 1}`, kata: `${j} ${ket[j][k]}`, saran: `urutan ke-${k + 1}` });
           });
@@ -241,6 +242,81 @@
     const urutTingkat = { galat: 0, peringatan: 1, info: 2 };
     daftar.sort((a, b) => urutTingkat[a.tingkat] - urutTingkat[b.tingkat] || b.jumlah - a.jumlah);
     return { tanggal: new Date().toISOString(), kata: jumlahKata, kelompok: daftar, ringkas: { galat: daftar.filter((k) => k.tingkat === 'galat').reduce((n, k) => n + k.jumlah, 0), peringatan: daftar.filter((k) => k.tingkat === 'peringatan').reduce((n, k) => n + k.jumlah, 0), info: daftar.filter((k) => k.tingkat === 'info').reduce((n, k) => n + k.jumlah, 0) } };
+  };
+
+  // ---------------- RAPIKAN PENOMORAN TABEL & GAMBAR ----------------
+  // bab: [{ lokasi, nomor, blok }]. nomor = nomor bab untuk awalan (Tabel 2.1); null = berurutan tanpa nomor bab (book chapter).
+  // Hasil: { keterangan, rujukan, cek }. Gambar, Grafik, dan Bagan berbagi satu urutan (seperti pemeriksaan).
+  // Rujukan di teks hanya diubah bila jelas menunjuk satu keterangan di bab yang sama; selebihnya masuk daftar cek manual.
+  const RE_KET = /^(\s*)(Tabel|Gambar|Grafik|Bagan)(\s+)(\d+(?:\.\d+)*)/i;
+  const jenisDari = (w) => (/^tabel$/i.test(w) ? 'Tabel' : 'Gambar');
+  const kapital = (w) => w[0].toUpperCase() + w.slice(1).toLowerCase();
+  K.rencanaPenomoran = (bab) => {
+    const R = { keterangan: [], rujukan: [], cek: [] };
+    const global = { Tabel: {}, Gambar: {} };
+    const data = (bab || []).map((b) => {
+      const peta = { Tabel: {}, Gambar: {} }; const baruAda = { Tabel: new Set(), Gambar: new Set() }; const hitung = { Tabel: 0, Gambar: 0 }; const adaUbah = { Tabel: false, Gambar: false };
+      (b.blok || []).forEach((x) => {
+        if (x.t !== 'caption' || !x.runs) return; const t = teks(x.runs); const m = t.match(RE_KET);
+        if (!m) { R.cek.push({ lokasi: b.lokasi, kata: t.trim().slice(0, 70), alasan: 'Keterangan tanpa nomor, tidak ikut dinomori. Beri nomor di naskah bila perlu.' }); return; }
+        const j = jenisDari(m[2]); const n = ++hitung[j]; const baru = b.nomor != null ? `${b.nomor}.${n}` : String(n); const lama = m[4];
+        (peta[j][lama] || (peta[j][lama] = [])).push(baru); baruAda[j].add(baru);
+        (global[j][lama] || (global[j][lama] = [])).push({ lokasi: b.lokasi, baru, label: kapital(m[2]) });
+        if (lama !== baru) {
+          adaUbah[j] = true; const awal = m[1].length + m[2].length + m[3].length;
+          R.keterangan.push({ lokasi: b.lokasi, label: kapital(m[2]), lama, baru, ganti: baru, judul: t.slice(awal + lama.length).replace(/^\s*[.:]?\s*/, '').trim().slice(0, 90), runs: x.runs, blok: x, sel: null, awal, akhir: awal + lama.length });
+        }
+      });
+      return { b, peta, baruAda, adaUbah };
+    });
+    data.forEach(({ b, peta, baruAda, adaUbah }) => {
+      const cek = (kata, alasan, konteks) => R.cek.push({ lokasi: b.lokasi, kata, alasan, konteks });
+      const periksaRuns = (runs, blok, sel) => {
+        const t = teks(runs); const re = /\b(Tabel|Gambar|Grafik|Bagan)\s+(\d+(?:\.\d+)*)(?![\d\p{L}]|\.\d)/giu; let m;
+        while ((m = re.exec(t))) {
+          const j = jenisDari(m[1]); const lama = m[2]; const ujung = m.index + m[0].length; const awal = ujung - lama.length;
+          const sesudah = t.slice(ujung, ujung + 40); const kata = `${m[1]} ${lama}`; const konteks = potong(t, m.index, 60);
+          const tujuan = peta[j][lama];
+          const deret = /^\s*(?:,|dan\b|atau\b|hingga\b|sampai\b|s\.\s?d\.?|–|—|-)\s*\d/i.test(sesudah);
+          const babLain = /^\s*,?\s*(?:di|pada|dalam)\s+bab\s+/i.test(sesudah);
+          if (deret) { if (adaUbah[j]) cek(kata, 'Rujukan berderet (misalnya "Tabel 1 dan 2"); nomor sesudahnya tidak bisa diubah otomatis.', konteks); continue; }
+          if (babLain) { cek(kata, 'Menyebut tabel/gambar di bab lain; sesuaikan dengan nomor baru di bab itu.', konteks); continue; }
+          if (!tujuan) {
+            if (baruAda[j].has(lama)) continue; // sudah memakai nomor baru
+            const g = global[j][lama] || [];
+            if (g.length === 1 && g[0].baru === lama) continue; // rujukan ke bab lain yang nomornya tetap
+            cek(kata, g.length === 1 ? `Tidak ada di bab ini. Kemungkinan menunjuk ${g[0].label} di ${g[0].lokasi}, yang menjadi ${g[0].label} ${g[0].baru}.` : 'Tidak ada keterangan bernomor ini di bab ini; mungkin menunjuk bab lain atau keterangannya hilang.', konteks);
+            continue;
+          }
+          if (tujuan.length > 1) { cek(kata, `Nomor ini dipakai ${tujuan.length} keterangan di bab ini, jadi tidak jelas yang mana.`, konteks); continue; }
+          if (tujuan[0] === lama) continue;
+          R.rujukan.push({ lokasi: b.lokasi, kata, lama, baru: `${m[1]} ${tujuan[0]}`, ganti: tujuan[0], konteks, runs, blok, sel, awal, akhir: ujung });
+        }
+      };
+      (b.blok || []).forEach((x) => {
+        if (x.t === 'caption' || x.t === 'pustaka') return;
+        if (x.t === 'tabel') { (x.baris || []).forEach((r, ri) => r.forEach((c, ci) => (c.paragraf || []).forEach((ps, pi) => periksaRuns(ps, x, [ri, ci, pi])))); return; }
+        if (x.runs) periksaRuns(x.runs, x, null);
+      });
+    });
+    return R;
+  };
+  // Ganti teks pada rentang [awal, akhir) dari gabungan runs, menjaga format run tempat teks itu dimulai.
+  K.gantiRentang = (runs, awal, akhir, baru) => {
+    let pos = 0; const kena = [];
+    runs.forEach((r) => { const x = r.x == null ? '' : String(r.x); const a = pos; pos += x.length; if (a < akhir && pos > awal) kena.push({ r, a, x }); });
+    if (!kena.length || kena.some((k) => typeof k.r.x !== 'string')) return false;
+    kena.forEach((k, i) => { if (i === 0) k.r.x = k.x.slice(0, Math.max(0, awal - k.a)) + baru + k.x.slice(Math.min(k.x.length, akhir - k.a)); else k.r.x = k.x.slice(Math.min(k.x.length, akhir - k.a)); });
+    return true;
+  };
+  K.terapkanPenomoran = (R) => {
+    const per = new Map(); R.keterangan.concat(R.rujukan).forEach((e) => { const a = per.get(e.runs) || []; a.push(e); per.set(e.runs, a); });
+    let n = 0;
+    per.forEach((daftar, runs) => {
+      const asli = teks(runs);
+      daftar.sort((a, b) => b.awal - a.awal).forEach((e) => { if (asli.slice(e.awal, e.akhir) === e.lama && K.gantiRentang(runs, e.awal, e.akhir, e.ganti)) n++; });
+    });
+    return n;
   };
 
   root.PBPeriksa = K;

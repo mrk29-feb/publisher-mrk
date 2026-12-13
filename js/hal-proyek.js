@@ -368,12 +368,73 @@
   const muatKamus = () => new Promise((res, rej) => { if (root.PB_KAMUS_DASAR) return res(); const s = document.createElement('script'); s.src = 'js/kamus.js'; s.onload = res; s.onerror = () => rej(new Error('Kamus gagal dimuat.')); document.head.appendChild(s); });
   TAB_FN.periksa = async (p) => {
     const h = p.periksa.hasil; const adaNaskah = PB.bookChapter(p) ? p.bab_penulis.some((b) => b.naskah) : !!(p.naskah && p.naskah.model);
-    const daftar = h ? h.kelompok.map((k) => `<details class="temuan"${k.tingkat !== 'info' && h.kelompok.length < 12 ? ' open' : ''}><summary><span class="badge b-${k.tingkat}">${k.tingkat}</span> ${esc(k.judul)} <span class="kecil">(${k.jumlah})</span></summary><div class="isi">${k.keterangan ? `<p class="kecil">${esc(k.keterangan)}</p>` : ''}<ul>${k.item.slice(0, 80).map((x) => `<li><span class="kode">${esc(x.lokasi || '')}</span> ${x.kata ? `<b>${esc(x.kata)}</b>` : ''}${x.saran ? ` → <span class="hijau">${esc(x.saran)}</span>` : ''}${x.jumlah > 1 ? ` <span class="kecil">(${x.jumlah}×)</span>` : ''}${(k.kode === 'ejaan' || k.kode === 'mirip') && x.kata ? ` <button class="kecil" data-aksi="kenal-kata" data-kata="${esc(x.kata)}">Kenal</button>` : ''}${x.konteks ? `<div class="kutip">${esc(x.konteks)}</div>` : ''}</li>`).join('')}</ul>${k.item.length > 80 ? `<p class="kecil">… ${k.jumlah - 80} temuan lain ada di laporan.</p>` : ''}<button class="kecil" data-aksi="abaikan-kelompok" data-kode="${k.kode}">Abaikan jenis temuan ini untuk buku ini</button></div></details>`).join('') : '';
+    const daftar = h ? h.kelompok.map((k) => `<details class="temuan"${k.tingkat !== 'info' && h.kelompok.length < 12 ? ' open' : ''}><summary><span class="badge b-${k.tingkat}">${k.tingkat}</span> ${esc(k.judul)} <span class="kecil">(${k.jumlah})</span></summary><div class="isi">${k.keterangan ? `<p class="kecil">${esc(k.keterangan)}</p>` : ''}<ul>${k.item.slice(0, 80).map((x) => `<li><span class="kode">${esc(x.lokasi || '')}</span> ${x.kata ? `<b>${esc(x.kata)}</b>` : ''}${x.saran ? ` → <span class="hijau">${esc(x.saran)}</span>` : ''}${x.jumlah > 1 ? ` <span class="kecil">(${x.jumlah}×)</span>` : ''}${(k.kode === 'ejaan' || k.kode === 'mirip') && x.kata ? ` <button class="kecil" data-aksi="kenal-kata" data-kata="${esc(x.kata)}">Kenal</button>` : ''}${x.konteks ? `<div class="kutip">${esc(x.konteks)}</div>` : ''}</li>`).join('')}</ul>${k.item.length > 80 ? `<p class="kecil">… ${k.jumlah - 80} temuan lain ada di laporan.</p>` : ''}${KODE_NOMOR.includes(k.kode) ? '<button class="kecil utama" data-aksi="nomor-tinjau">Rapikan penomoran</button>' : ''}<button class="kecil" data-aksi="abaikan-kelompok" data-kode="${k.kode}">Abaikan jenis temuan ini untuk buku ini</button></div></details>`).join('') : '';
     return `<div class="panel sorot"><h2>Pemeriksaan otomatis</h2><p class="kecil">Ejaan (kamus kata dasar ±30.000 kata + imbuhan), kata tidak baku, kata depan, spasi & tanda baca, kata ganda, huruf kapital${p.lini !== 'novel' ? ', sitasi ↔ daftar pustaka, rujukan tabel/gambar, penomoran keterangan, struktur bab' : ''}. Kesalahan yang tetap berupa kata benar (misalnya "dari" tertulis "dan") tidak tertangkap; bacaan editor tetap diperlukan.</p>
       <div class="aksi"><button class="utama" data-aksi="jalankan-periksa"${adaNaskah ? '' : ' disabled'}>${h ? 'Periksa ulang' : 'Jalankan pemeriksaan'}</button>${h ? U.tombolFormat('dok', { jenis: 'proofreading' }, 'Laporan:') : ''}<button class="kecil" data-aksi="nav" data-ke="#/pengaturan/kamus">Kamus penerbit (${S.set.kamus.length} kata)</button></div>
       ${h ? `<p>Diperiksa ${PB.tanggalID(h.tanggal)} · ${h.kata.toLocaleString('id-ID')} kata · <span class="badge b-galat">${h.ringkas.galat} galat</span> <span class="badge b-peringatan">${h.ringkas.peringatan} peringatan</span> <span class="badge b-info">${h.ringkas.info} catatan</span></p>` : ''}
       ${p.periksa.abaikan.length ? `<p class="kecil">Diabaikan: ${p.periksa.abaikan.map((x) => `<span class="chip">${esc(x)}<button data-aksi="batal-abaikan" data-kode="${esc(x)}">×</button></span>`).join('')}</p>` : ''}
-      <div class="aksi">${tombolTahap(p, 'proofreading')}</div></div>${daftar}`;
+      <div class="aksi">${tombolTahap(p, 'proofreading')}</div></div>${p.lini !== 'novel' && adaNaskah ? panelNomor(p) : ''}${daftar}`;
+  };
+  // ---------------- Rapikan penomoran tabel & gambar (buku akademik & book chapter) ----------------
+  // Mengubah teks keterangan dan rujukan langsung di model naskah, jadi layout PDF/EPUB dan ekspor Word ikut memakai nomor baru.
+  // Isi asli setiap paragraf yang diubah disimpan di p.penomoran.riwayat agar bisa dikembalikan (selama naskah belum diunggah ulang).
+  const KODE_NOMOR = ['nomor_tanpa_bab', 'nomor_bab', 'nomor_loncat'];
+  const sumberNomor = (p) => {
+    const bc = PB.bookChapter(p); const B = U.buku(p);
+    const naskah = bc ? (p.bab_penulis || []).filter((b) => b.status !== 'ditolak' && b.naskah && b.naskah.model).map((b) => ({ kunci: 'bab:' + b.id, model: b.naskah.model, diunggah: b.naskah.diunggah || '' }))
+      : p.naskah && p.naskah.model ? [{ kunci: 'naskah', model: p.naskah.model, diunggah: p.naskah.diunggah || '' }] : [];
+    let no = 0;
+    const bab = B.bab.map((b, i) => { if (!b.tanpa_nomor) no++; return { lokasi: `Bab ${i + 1}`, judul: b.judul, nomor: bc ? null : no, blok: b.tanpa_nomor ? [] : b.blok }; });
+    return { bc, bab, naskah };
+  };
+  const modelNomor = (p, kunci) => { if (kunci === 'naskah') return p.naskah && p.naskah.model ? { model: p.naskah.model, diunggah: p.naskah.diunggah || '' } : null; const b = (p.bab_penulis || []).find((x) => 'bab:' + x.id === kunci); return b && b.naskah && b.naskah.model ? { model: b.naskah.model, diunggah: b.naskah.diunggah || '' } : null; };
+  const bisaBatal = (p) => { const r = p.penomoran && p.penomoran.riwayat && p.penomoran.riwayat[0]; return !!r && r.naskah.every((n) => { const m = modelNomor(p, n.kunci); return m && m.diunggah === n.diunggah; }); };
+  const panelNomor = (p) => {
+    const r = p.penomoran && p.penomoran.riwayat && p.penomoran.riwayat[0];
+    return `<div class="panel"><h2>Penomoran tabel & gambar</h2><p class="kecil">${PB.bookChapter(p) ? 'Book chapter: tabel dan gambar dinomori berurutan di setiap bab tanpa nomor bab (Tabel 1, Tabel 2).' : 'Buku akademik: tabel dan gambar dinomori per bab (Tabel 2.1, Gambar 2.3).'} Gambar, Grafik, dan Bagan memakai satu urutan. Rujukan di teks dalam bab yang sama ikut diperbarui; rujukan yang tidak jelas maksudnya hanya ditandai untuk dicek. Daftar perubahan ditampilkan dulu sebelum disimpan.</p>
+      <div class="aksi"><button class="utama" data-aksi="nomor-tinjau">Rapikan penomoran</button>${r && bisaBatal(p) ? `<button data-aksi="nomor-batal">Kembalikan seperti sebelum dirapikan</button>` : ''}</div>
+      ${r ? `<p class="kecil">Terakhir dirapikan ${PB.tanggalID(r.tanggal)}: ${r.keterangan} keterangan dan ${r.rujukan} rujukan diubah${r.cek ? `, ${r.cek} rujukan perlu dicek manual` : ''}.${bisaBatal(p) ? '' : ' Naskah sudah diunggah ulang, jadi perapian itu tidak bisa dikembalikan lagi.'}</p>` : ''}</div>`;
+  };
+  const tabelNomor = (R) => {
+    const ket = R.keterangan.length ? `<h3>Keterangan tabel & gambar (${R.keterangan.length})</h3><table class="tabel"><tr><th>Lokasi</th><th>Lama</th><th>Baru</th><th>Judul</th></tr>${R.keterangan.map((x) => `<tr><td>${esc(x.lokasi)}</td><td>${esc(x.label + ' ' + x.lama)}</td><td class="hijau"><b>${esc(x.label + ' ' + x.baru)}</b></td><td class="kecil">${esc(x.judul)}</td></tr>`).join('')}</table>` : '';
+    const ruj = R.rujukan.length ? `<h3>Rujukan di teks (${R.rujukan.length})</h3><ul>${R.rujukan.map((x) => `<li><span class="kode">${esc(x.lokasi)}</span> ${esc(x.kata)} → <span class="hijau"><b>${esc(x.baru)}</b></span>${x.sel ? ' <span class="kecil">(di dalam tabel)</span>' : ''}<div class="kutip">${esc(x.konteks)}</div></li>`).join('')}</ul>` : '';
+    const cek = R.cek.length ? `<h3>Perlu dicek manual (${R.cek.length})</h3><p class="kecil">Tidak diubah otomatis. Sesuaikan di naskah bila perlu.</p><ul>${R.cek.map((x) => `<li><span class="kode">${esc(x.lokasi)}</span> <b>${esc(x.kata)}</b>: ${esc(x.alasan)}${x.konteks ? `<div class="kutip">${esc(x.konteks)}</div>` : ''}</li>`).join('')}</ul>` : '';
+    return ket + ruj + cek;
+  };
+  AKSI['nomor-tinjau'] = () => {
+    const p = S.pk; const z = sumberNomor(p); if (!z.bab.length) return U.toast('Belum ada bab yang terbaca. Unggah naskah dulu.', 'peringatan');
+    const R = root.PBPeriksa.rencanaPenomoran(z.bab); const ada = R.keterangan.length + R.rujukan.length;
+    U.modal('Rapikan penomoran tabel & gambar', `${ada ? `<p>Periksa perubahan di bawah. Naskah baru berubah setelah tombol <b>Simpan perubahan</b> ditekan, dan bisa dikembalikan dari tab Pemeriksaan selama naskah belum diunggah ulang.</p>` : '<div class="info">Penomoran keterangan dan rujukan sudah rapi; tidak ada yang perlu diubah.</div>'}${tabelNomor(R)}
+      <form data-kirim="nomor-terapkan"><div class="aksi">${ada ? '<button class="utama" type="submit">Simpan perubahan</button>' : ''}<button type="button" data-aksi="tutup-modal">${ada ? 'Batal' : 'Tutup'}</button></div></form>`, { lebar: true });
+  };
+  AKSI['nomor-terapkan'] = async () => {
+    const p = S.pk; const z = sumberNomor(p); const PR = root.PBPeriksa; const R = PR.rencanaPenomoran(z.bab);
+    if (!R.keterangan.length && !R.rujukan.length) { U.tutupModal(); return U.toast('Penomoran sudah rapi; tidak ada yang diubah.', 'ok'); }
+    const item = []; const sudah = new Set();
+    R.keterangan.concat(R.rujukan).forEach((e) => {
+      if (sudah.has(e.runs)) return; sudah.add(e.runs);
+      for (const n of z.naskah) { const i = n.model.blok.indexOf(e.blok); if (i >= 0) { item.push({ kunci: n.kunci, i, sel: e.sel, runs: JSON.parse(JSON.stringify(e.runs)) }); break; } }
+    });
+    const n = PR.terapkanPenomoran(R);
+    p.penomoran = p.penomoran || {};
+    p.penomoran.riwayat = [{ tanggal: new Date().toISOString(), keterangan: R.keterangan.length, rujukan: R.rujukan.length, cek: R.cek.length, naskah: z.naskah.map((x) => ({ kunci: x.kunci, diunggah: x.diunggah })), item }].concat(p.penomoran.riwayat || []).slice(0, 5);
+    U.tutupModal(); await U.simpanProyek(p, true);
+    U.toast(`Penomoran dirapikan: ${n} perubahan disimpan${R.cek.length ? `, ${R.cek.length} rujukan perlu dicek manual` : ''}. Layout PDF dan EPUB memakai nomor baru.`, 'ok');
+    if (p.periksa && p.periksa.hasil) await AKSI['jalankan-periksa'](); else U.renderTetap();
+  };
+  AKSI['nomor-batal'] = async () => {
+    const p = S.pk; if (!bisaBatal(p)) return U.toast('Perapian terakhir tidak bisa dikembalikan karena naskah sudah diunggah ulang.', 'peringatan');
+    if (!U.konfirmasi('Kembalikan keterangan dan rujukan tabel/gambar seperti sebelum dirapikan terakhir kali?')) return;
+    const r = p.penomoran.riwayat[0]; let n = 0;
+    r.item.forEach((x) => {
+      const m = modelNomor(p, x.kunci); const b = m && m.model.blok[x.i]; if (!b) return;
+      if (x.sel) { const c = b.baris && b.baris[x.sel[0]] && b.baris[x.sel[0]][x.sel[1]]; if (!c || !c.paragraf[x.sel[2]]) return; const ps = c.paragraf[x.sel[2]]; ps.length = 0; x.runs.forEach((y) => ps.push(y)); }
+      else { if (!b.runs) return; b.runs.length = 0; x.runs.forEach((y) => b.runs.push(y)); }
+      n++;
+    });
+    p.penomoran.riwayat = p.penomoran.riwayat.slice(1);
+    await U.simpanProyek(p, true); U.toast(`${n} paragraf dikembalikan seperti sebelum dirapikan.`, 'ok');
+    if (p.periksa && p.periksa.hasil) await AKSI['jalankan-periksa'](); else U.renderTetap();
   };
   U.buku = (p) => T.susunBuku(p, S.set, U.kamus());
   AKSI['jalankan-periksa'] = async () => {

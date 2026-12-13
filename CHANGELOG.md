@@ -1,5 +1,10 @@
 # Changelog — Publisher Studio MRK
 
+## v1.8.1 (2026-12-13)
+- **Peringatan baru "Nomor tabel/gambar tanpa nomor bab"** di Pemeriksaan buku akademik: "Tabel 1" di bab 2 kini ditandai dengan saran nomor yang benar (Tabel 2.1). Book chapter tetap memakai Tabel 1, 2, 3.
+- **Tombol Rapikan penomoran** (tab Pemeriksaan, juga di dalam temuan penomoran): menomori ulang keterangan tabel dan gambar di setiap bab (Gambar, Grafik, dan Bagan satu urutan), lalu memperbarui rujukan di teks dalam bab yang sama, termasuk di dalam sel tabel. Daftar perubahan (nomor lama → baru) tampil dulu dan baru disimpan setelah dikonfirmasi. Rujukan yang tidak jelas (menyebut bab lain, berderet seperti "Tabel 1 dan 2", nomor yang tidak ada di bab itu, atau nomor ganda) tidak diubah, hanya ditandai untuk dicek manual.
+- Perubahan langsung masuk ke naskah di dashboard, jadi layout PDF, daftar tabel/gambar, dan EPUB ikut memakai nomor baru. Perapian terakhir bisa dikembalikan selama naskah belum diunggah ulang.
+
 ## v1.8.0 (2026-12-12)
 - **Kata sandi baru** dan diminta setiap kali dashboard dibuka (pilihan "ingat saya" dihapus). Token GitHub perlu disimpan ulang di tab Website.
 - **Cadangan terkunci sandi**: berkas cadangan dienkripsi dengan kata sandi dashboard; cadangan lama tetap bisa dipulihkan. Pindaian KTP tidak pernah ikut cadangan.

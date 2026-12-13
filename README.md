@@ -48,6 +48,7 @@ Semua data (proyek, naskah, penulis, keuangan, pengaturan) tersimpan **di browse
 
 ```
 node tests/uji_periksa.js
+node tests/uji_penomoran.js
 node tests/uji_bisnis.js
 python3 tests/buat_fixture.py && python3 tests/uji_browser.py   # butuh python-docx, Pillow, Playwright
 ```

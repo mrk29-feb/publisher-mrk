@@ -192,7 +192,7 @@
     <li><b>Proyek baru</b>: pilih jenis buku. Lini (akademik/novel) mengikuti jenisnya.</li>
     <li><b>Naskah</b>: kirim template .docx ke penulis, lalu unggah naskahnya. Lihat "Hasil cek template"; bila ada galat, minta penulis memperbaiki Style-nya. Book chapter: isi panel Call for chapter (subtema, kuota, jadwal, tautan formulir), impor pendaftar, putuskan abstrak, lalu satu berkas per bab.</li>
     <li><b>Editorial</b>: isi lembar penilaian, catat telaah, minta penulis mengunggah naskah revisi (unggah ulang di tab Naskah).</li>
-    <li><b>Pemeriksaan</b>: jalankan pemeriksaan otomatis, perbaiki di Word, unggah ulang, periksa lagi.</li>
+    <li><b>Pemeriksaan</b>: jalankan pemeriksaan otomatis, perbaiki di Word, unggah ulang, periksa lagi. Untuk buku akademik dan book chapter, tombol <b>Rapikan penomoran</b> menomori ulang keterangan tabel dan gambar per bab (Tabel 2.1; book chapter: Tabel 1, 2, 3) beserta rujukannya di teks, setelah daftar perubahannya dicek. Rujukan yang tidak jelas maksudnya hanya ditandai. Perapian terakhir bisa dikembalikan selama naskah belum diunggah ulang.</li>
     <li><b>Keuangan</b>: buat invoice dari proyek (book chapter: invoice per bab), catat pembayaran, unduh kuitansi.</li>
     <li><b>Sampul</b>: buat prompt, buat gambar di Gemini, unggah, atur teks dan warna. Cek tampilan kecil.</li>
     <li><b>Layout</b>: pratinjau PDF, periksa halaman inti (buku referensi/monograf minimal 125). Kirim PDF ke penulis; catat persetujuannya di tab Editorial.</li>
