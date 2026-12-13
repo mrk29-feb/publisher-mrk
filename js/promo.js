@@ -72,6 +72,8 @@
       const h = blok.reduce((a, b) => a + b.length * lh + jarak, 0);
       return { h, gambar: (c, y, W) => { const x = (W - lebar) / 2; let yy = y; blok.forEach((b, i) => { c.save(); c.fillStyle = o.aksen; c.font = `700 ${ukuran}px "Source Sans 3"`; c.textAlign = 'left'; c.fillText(o.nomor ? String(i + 1) : '•', x, yy + ukuran); c.fillStyle = o.warna || '#fff'; c.font = `400 ${ukuran}px "Source Sans 3"`; b.forEach((ln, k) => c.fillText(ln, x + 60 * s, yy + ukuran + k * lh)); c.restore(); yy += b.length * lh + jarak; }); } };
     },
+    // sampul + pita label di pojok kiri atas
+    sampulLabel: (img, lebar, label, warna, s) => { if (!img) return label ? E.label(label, warna, s) : E.spasi(0); const h = lebar * img.height / img.width; return { h, gambar: (ctx, y, W) => { const x = (W - lebar) / 2; ctx.save(); ctx.shadowColor = 'rgba(0,0,0,.5)'; ctx.shadowBlur = 46; ctx.shadowOffsetY = 20; ctx.drawImage(img, x, y, lebar, h); ctx.restore(); if (label) P.pita(ctx, x, y, lebar, label, warna, { keluar: true }); } }; },
     angka: (teks, warna, s) => ({ h: 210 * s, gambar: (ctx, y, W) => { ctx.save(); ctx.font = `400 ${Math.round(200 * s)}px "DM Serif Display"`; ctx.fillStyle = warna; ctx.textAlign = 'center'; ctx.fillText(teks, W / 2, y + 175 * s); ctx.restore(); } })
   };
   const susun = (K, buat) => {
@@ -101,7 +103,7 @@
       susun(K, (s) => [E.label(hariLagi > 0 ? `Segera terbit · ${hariLagi} hari lagi` : 'Segera terbit', d.w.aksen, s), cs ? E.gambar(cs, lebarSampul * s, { miring: -0.04 }) : null, E.teks(ctx, d.judul, { s, font: fJudul(d), ukuran: 66, baris: 3, lebar: 920 }), E.teks(ctx, d.byline, { s, ukuran: 32, baris: 2, warna: A.rgba('#ffffff', 0.88) }), E.teks(ctx, 'Nantikan di Google Play Books', { s, ukuran: 30, berat: '600', warna: d.w.aksen, baris: 1 })]);
       kaki(K, d.w, d.profil.merek, PB.domain(d.profil)); return K.c; } },
     terbit: { nama: 'Sudah terbit', buat: (d, uk) => { const K = kanvas(uk); const { ctx } = K; latar(K, d.w); const lebarSampul = K.persegi ? 330 : K.story ? 560 : 440;
-      susun(K, (s) => [E.label(d.p.promosi.label || 'Sudah terbit', d.w.aksen, s), E.gambar(d.sampul, lebarSampul * s), E.teks(ctx, d.judul, { s, font: fJudul(d), ukuran: 60, baris: 2, lebar: 940 }), E.teks(ctx, d.byline, { s, ukuran: 30, baris: 2, warna: A.rgba('#ffffff', 0.88) }), E.qr(ctx, d.qr, d.harga ? `${PB.rupiah(d.harga)} di Google Play Books` : 'Tersedia di Google Play Books', d.url ? 'Pindai untuk membuka · ' + pendek(d.url) : '', d.w, s)]);
+      susun(K, (s) => [E.label(P.labelBuku(d.p) || 'Sudah terbit', d.w.aksen, s), E.gambar(d.sampul, lebarSampul * s), E.teks(ctx, d.judul, { s, font: fJudul(d), ukuran: 60, baris: 2, lebar: 940 }), E.teks(ctx, d.byline, { s, ukuran: 30, baris: 2, warna: A.rgba('#ffffff', 0.88) }), E.qr(ctx, d.qr, d.harga ? `${PB.rupiah(d.harga)} di Google Play Books` : 'Tersedia di Google Play Books', d.url ? 'Pindai untuk membuka · ' + pendek(d.url) : '', d.w, s)]);
       kaki(K, d.w, d.profil.merek, PB.domain(d.profil)); return K.c; } },
     isi: { nama: 'Isi (kutipan novel / poin akademik)', buat: (d, uk) => { const K = kanvas(uk); const { ctx } = K; latar(K, d.w);
       const kecil = d.sampul ? E.gambar(d.sampul, 150, {}) : null;
@@ -189,6 +191,75 @@
     if (jenis === 'kontributor' || jenis === 'terbit') { const nama = d.penulis.map(PB.namaLengkap).join(', '); const urlB = PB.urlBuku(d.p, d.profil) || d.p.metadata.url_gplay || ''; const t = `${pembuka}\n\n*${d.tema}*\n${d.editorNama.length ? 'Editor: ' + d.editorNama.join(', ') + '\n' : ''}\nKontributor: ${nama}\n${jenis === 'terbit' && urlB ? '\n📖 ' + urlB : ''}\n\n${d.profil.merek}`; return { ig: t.replace(/\*/g, '') + '\n#bookchapter #bungarampai', wa: t, status: `${pembuka}: ${d.tema}${jenis === 'terbit' && urlB ? ' ' + urlB : ''}` }; }
     const waT = `${pembuka}\n*${d.tema}*\n_Buku bunga rampai · terbit digital_\n\n${c.deskripsi ? c.deskripsi + '\n\n' : ''}Subtema:\n${daftarSub || '-'}\n\n${d.editorNama.length ? 'Editor: ' + d.editorNama.join(', ') + '\n' : ''}📅 Batas abstrak: ${tgl}${c.jadwal.naskah ? '\n📅 Batas naskah lengkap: ' + PB.tanggalID(c.jadwal.naskah) : ''}\n\n📝 Ketentuan & pendaftaran: ${d.url || '-'}${wa ? '\n💬 Tanya: ' + wa : ''}\n\n${d.profil.merek}`;
     return { ig: waT.replace(/\*/g, '').replace(/_/g, '').replace(/📝 Ketentuan & pendaftaran: .*/, '📝 Ketentuan & pendaftaran: tautan di bio') + '\n\n#callforchapter #bookchapter #dosenmenulis', wa: waT, status: `${pembuka}: ${d.tema}. Batas abstrak ${tgl}. ${d.url || ''}`.trim() };
+  };
+
+  // ---------------- label sudut & promosi buku berlabel ----------------
+  // p.promosi.label: '' / 'OTOMATIS' (ikut status), salah satu D.LABEL_PROMO, 'KUSTOM' (p.promosi.label_kustom + label_warna), atau 'TANPA'
+  P.labelOtomatis = (p) => { if (!PB.sudahTerbit(p)) return 'SEGERA TERBIT'; return PB.selisihHari(p.metadata.tanggal_terbit, PB.hariIni()) <= 30 ? 'BARU TERBIT' : 'TERBIT'; };
+  P.labelBuku = (p) => {
+    const pr = p.promosi || {}; const v = String(pr.label || '').trim();
+    if (v === 'TANPA') return '';
+    if (v === 'KUSTOM') { const k = String(pr.label_kustom || '').trim(); return k ? k.toUpperCase() : P.labelOtomatis(p); }
+    return v && v !== 'OTOMATIS' ? v : P.labelOtomatis(p);
+  };
+  P.warnaLabel = (p, set) => {
+    const teks = P.labelBuku(p); const pr = p.promosi || {};
+    if (pr.label === 'KUSTOM' && pr.label_warna) return pr.label_warna;
+    const x = (D.LABEL_PROMO || []).find((l) => l.v === teks); return x ? x.warna : P.temaWeb(set).aksen;
+  };
+  const hurufDi = (warna) => (SP.kontras(warna, '#ffffff') >= SP.kontras(warna, '#1b1b1b') ? '#ffffff' : '#1b1b1b');
+  // Pita label di pojok kiri atas area sampul (x, y, lebar w). keluar: pita menonjol ke kiri dengan lipatan
+  P.pita = (ctx, x, y, w, teks, warna, o) => {
+    teks = String(teks || '').trim().toUpperCase(); if (!teks) return; o = o || {}; warna = warna || '#f2b134';
+    ctx.save(); let u = Math.max(12, Math.min(64, w * 0.066)); const maks = w * 0.8; let tw = 0;
+    for (; u >= 10; u -= 1) { ctx.font = `700 ${u}px "Source Sans 3"`; ctx.letterSpacing = (u * 0.12).toFixed(1) + 'px'; tw = ctx.measureText(teks).width; if (tw + u * 1.5 <= maks) break; }
+    while (tw + u * 1.5 > maks && teks.length > 3) { teks = teks.slice(0, -1); tw = ctx.measureText(teks + '…').width; if (tw + u * 1.5 <= maks) { teks += '…'; break; } }
+    const padX = u * 0.75; const padY = u * 0.55; const bw = tw + padX * 2; const bh = u + padY * 2; const lipat = o.keluar ? Math.max(6, u * 0.38) : 0;
+    const x0 = x - lipat; const y0 = y + Math.max(8, w * 0.07);
+    if (lipat) { ctx.fillStyle = SP.campur(warna, '#000000', 0.45); ctx.beginPath(); ctx.moveTo(x0, y0 + bh); ctx.lineTo(x, y0 + bh); ctx.lineTo(x, y0 + bh + lipat); ctx.closePath(); ctx.fill(); }
+    ctx.shadowColor = 'rgba(0,0,0,.38)'; ctx.shadowBlur = u * 0.45; ctx.shadowOffsetY = u * 0.14; ctx.fillStyle = warna; ctx.beginPath(); const r = u * 0.22; ctx.roundRect(x0, y0, bw, bh, [0, r, r, 0]); ctx.fill();
+    ctx.shadowColor = 'transparent'; ctx.lineWidth = Math.max(1, u * 0.05); ctx.strokeStyle = hurufDi(warna) === '#ffffff' ? 'rgba(255,255,255,.35)' : 'rgba(0,0,0,.22)'; ctx.stroke();
+    ctx.fillStyle = hurufDi(warna); ctx.font = `700 ${u}px "Source Sans 3"`; ctx.letterSpacing = (u * 0.12).toFixed(1) + 'px'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.fillText(teks, x0 + padX, y0 + bh / 2 + u * 0.05);
+    ctx.restore();
+  };
+  // sampul dengan label tertanam (ukuran asli, lebar maks 1600 px)
+  P.sampulBerlabel = (img, teks, warna) => { if (!img) return null; const k = Math.min(1, 1600 / img.width); const c = document.createElement('canvas'); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k); const ctx = c.getContext('2d'); ctx.drawImage(img, 0, 0, c.width, c.height); P.pita(ctx, 0, 0, c.width, teks, warna, {}); return c; };
+  P.mockupBerlabel = async (p, c, sampulSrc, teks, warna) => { const cv = await SP.mockup(p, c, sampulSrc); if (cv._layar && teks) { const L = cv._layar; const ctx = cv.getContext('2d'); ctx.save(); ctx.beginPath(); ctx.rect(L.x, L.y, L.w, L.h); ctx.clip(); P.pita(ctx, L.x, L.y, L.w, teks, warna, {}); ctx.restore(); } return cv; };
+  const infoTersedia = (d) => (PB.sudahTerbit(d.p) ? (d.harga ? `${PB.rupiah(d.harga)} di Google Play Books` : 'Tersedia di Google Play Books') : d.p.metadata.tanggal_terbit ? `Terbit ${PB.tanggalID(d.p.metadata.tanggal_terbit)} di Google Play Books` : 'Segera di Google Play Books');
+  P.kartuLabel = (d, uk) => {
+    const K = kanvas(uk); const { ctx } = K; latar(K, d.w); const lebar = K.persegi ? 380 : K.story ? 620 : 500;
+    susun(K, (s) => [E.sampulLabel(d.sampul, lebar * s, d.label, d.warnaLabel, s), E.teks(ctx, d.judul, { s, font: fJudul(d), ukuran: 58, baris: 2, lebar: 940 }), E.teks(ctx, d.byline, { s, ukuran: 30, baris: 2, warna: A.rgba('#ffffff', 0.88) }), E.qr(ctx, d.qr, infoTersedia(d), d.url ? 'Pindai untuk membuka · ' + pendek(d.url) : '', d.w, s)]);
+    kaki(K, d.w, d.profil.merek, PB.domain(d.profil)); return K.c;
+  };
+  // rak beberapa buku, masing-masing dengan labelnya (maks. 6)
+  P.rakLabel = (dp, daftar, uk, judulRak) => {
+    const K = kanvas(uk); const { ctx } = K; latar(K, dp.w); const n = Math.min(6, daftar.length); const kolom = n <= 3 ? n : n === 4 ? 2 : 3; const barisN = Math.ceil(n / kolom);
+    const urlK = PB.urlDasar(dp.profil) ? PB.urlDasar(dp.profil) + 'katalog/' : ''; const qr = urlK ? P.qr(urlK) : null;
+    const grid = (s) => { const jarak = 34 * s; const lebarSel = Math.min(K.persegi ? 300 : 340, (940 - jarak * (kolom - 1)) / kolom) * (n === 1 ? 1.2 : 1) * Math.min(1, s); const tinggiSampul = lebarSel * 1.5; const uJ = Math.round(24 * Math.min(1, s) * (kolom > 2 ? 1 : 1.15)); const tinggiSel = tinggiSampul + uJ * 2.6 + 14; const h = barisN * tinggiSel + (barisN - 1) * jarak;
+      return { h, gambar: (c, y, W) => {         daftar.slice(0, n).forEach((b, i) => { const kol = i % kolom; const br = Math.floor(i / kolom); const diBaris = Math.min(kolom, n - br * kolom); const x0 = (W - (diBaris * lebarSel + (diBaris - 1) * jarak)) / 2 + kol * (lebarSel + jarak); const y0 = y + br * (tinggiSel + jarak);
+          let hS = tinggiSampul; let yS = y0; if (b.img) { const hA = lebarSel * b.img.height / b.img.width; hS = Math.min(hA, tinggiSampul); const wS = hS * b.img.width / b.img.height; yS = y0 + (tinggiSampul - hS); const xS = x0 + (lebarSel - wS) / 2; c.save(); c.shadowColor = 'rgba(0,0,0,.5)'; c.shadowBlur = 30; c.shadowOffsetY = 14; c.drawImage(b.img, xS, yS, wS, hS); c.restore(); if (b.label) P.pita(c, xS, yS, wS, b.label, b.warna, { keluar: true }); }
+          else { c.fillStyle = A.rgba('#ffffff', 0.12); c.fillRect(x0, y0, lebarSel, tinggiSampul); if (b.label) P.pita(c, x0, y0, lebarSel, b.label, b.warna, { keluar: true }); }
+          c.save(); c.fillStyle = '#ffffff'; c.textAlign = 'center'; c.font = `700 ${uJ}px "Source Sans 3"`; const bj = A.bungkus(c, b.judul, lebarSel + jarak * 0.6).slice(0, 2); bj.forEach((t, k) => { let tt = t; if (k === 1 && A.bungkus(c, b.judul, lebarSel + jarak * 0.6).length > 2) tt = t.replace(/\s*\S*$/, '') + '…'; c.fillText(tt, x0 + lebarSel / 2, y0 + tinggiSampul + 14 + uJ + k * uJ * 1.2); }); c.restore(); });
+      } }; };
+    susun(K, (s) => [E.label(dp.profil.merek || 'Rak buku', dp.w.aksen, s), E.teks(ctx, judulRak || 'Buku pilihan untukmu', { s, font: 'DM Serif Display', ukuran: 62, baris: 2, lebar: 940 }), grid(s), qr ? E.qr(ctx, qr, 'Lihat semua buku', pendek(urlK), dp.w, s * 0.85) : E.teks(ctx, 'E-book di Google Play Books', { s, ukuran: 30, berat: '600', warna: dp.w.aksen, baris: 1 })]);
+    kaki(K, dp.w, dp.profil.merek, PB.domain(dp.profil)); return K.c;
+  };
+  P.captionLabel = (d) => {
+    const segera = !PB.sudahTerbit(d.p); const harga = d.harga ? ` (${PB.rupiah(d.harga)})` : ''; const tgl = d.p.metadata.tanggal_terbit ? PB.tanggalID(d.p.metadata.tanggal_terbit) : '';
+    const tag = (d.p.metadata.kata_kunci || []).slice(0, 5).map((k) => '#' + k.replace(/[^\p{L}\p{N}]+/gu, '')).concat([d.novel ? '#novelindonesia' : '#bukuakademik', '#ebook']).join(' ');
+    const wa = PB.waLink(d.profil.wa || d.profil.telepon, segera ? `Halo, saya ingin dikabari saat buku "${d.judul}" terbit.` : `Halo, saya ingin membeli e-book "${d.judul}".`);
+    const ketersediaan = segera ? `Segera hadir di Google Play Books${tgl ? ', ' + tgl : ''}${harga}.` : `Tersedia di Google Play Books${harga}.`;
+    const ig = `${d.label ? '🏷️ ' + d.label + '\n' : ''}📘 ${d.judul}${d.sub ? ': ' + d.sub : ''}\n${d.byline}\n\n${kalimat(d.p.metadata.sinopsis, 3)}\n\n${ketersediaan} ${segera ? 'Simpan postingan ini supaya tidak terlewat.' : 'Tautan ada di bio, atau pindai kode QR di gambar.'}\n\n${d.profil.merek}\n${tag}`;
+    const waT = `${d.label ? '*' + d.label + '*\n' : ''}*${d.judul}*${d.sub ? '\n_' + d.sub + '_' : ''}\n${d.byline}\n\n${kalimat(d.p.metadata.sinopsis, 3)}\n\n${ketersediaan}\n📖 Detail: ${d.url || '-'}${!segera && d.p.metadata.url_gplay ? `\n🛒 Google Play Books: ${d.p.metadata.url_gplay}` : ''}${wa ? `\n💬 ${segera ? 'Minta dikabari' : 'Pesan langsung'}: ${wa}` : ''}\n\n${d.profil.merek}`;
+    const status = `${d.label ? d.label + ': ' : ''}${d.judul}. ${ketersediaan} ${d.url || ''}`.trim();
+    return { ig: ig.replace(/\n{3,}/g, '\n\n').trim(), wa: waT.replace(/\n{3,}/g, '\n\n').trim(), status };
+  };
+  P.captionRak = (dp, daftar, judulRak) => {
+    const pr = dp.profil; const urlK = PB.urlDasar(pr) ? PB.urlDasar(pr) + 'katalog/' : '';
+    const ig = `📚 ${judulRak || 'Buku pilihan untukmu'}\n\n${daftar.map((b) => `• ${b.judul}${b.byline ? ' · ' + b.byline : ''}${b.label ? ` [${b.label}]` : ''}`).join('\n')}\n\nE-book di Google Play Books. Katalog lengkap: tautan di bio.\n\n${pr.merek}\n#ebook #bukudigital #novelindonesia #bukuakademik`;
+    const waT = `*${judulRak || 'Buku pilihan untukmu'}* · ${pr.merek}\n\n${daftar.map((b) => `*${b.judul}*${b.label ? ` (${b.label})` : ''}\n${b.byline || ''}${b.url ? '\n' + b.url : ''}`).join('\n\n')}\n\n${urlK ? '📚 Katalog lengkap: ' + urlK : ''}`;
+    const status = `📚 ${judulRak || 'Buku pilihan untukmu'}: ${daftar.map((b) => b.judul + (b.label ? ` (${b.label})` : '')).join(', ')}. ${urlK}`.trim();
+    return { ig: ig.trim(), wa: waT.replace(/\n{3,}/g, '\n\n').trim(), status };
   };
 
   // ---------------- paket ZIP ----------------

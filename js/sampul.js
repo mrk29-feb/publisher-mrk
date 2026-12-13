@@ -391,7 +391,7 @@
     const ph = 1300, pw = ph * 0.49, x = (1600 - pw) / 2, y = 150, r = 70;
     ctx.save(); ctx.shadowColor = 'rgba(0,0,0,.35)'; ctx.shadowBlur = 60; ctx.shadowOffsetY = 30; ctx.fillStyle = '#111'; ctx.beginPath(); ctx.roundRect(x, y, pw, ph, r); ctx.fill(); ctx.restore();
     const img = await muat(sampulSrc); const m = 22; ctx.save(); ctx.beginPath(); ctx.roundRect(x + m, y + m, pw - 2 * m, ph - 2 * m, r - 18); ctx.clip(); ctx.fillStyle = '#fff'; ctx.fillRect(x + m, y + m, pw - 2 * m, ph - 2 * m);
-    if (img) { const w = pw - 2 * m; const h = w * img.height / img.width; ctx.drawImage(img, x + m, y + m + (ph - 2 * m - h) / 2, w, h); }
+    if (img) { const w = pw - 2 * m; const h = w * img.height / img.width; ctx.drawImage(img, x + m, y + m + (ph - 2 * m - h) / 2, w, h); c._layar = { x: x + m, y: y + m + (ph - 2 * m - h) / 2, w, h }; }
     ctx.restore(); ctx.fillStyle = '#111'; ctx.beginPath(); ctx.roundRect(800 - 70, y + 34, 140, 26, 13); ctx.fill();
     return c;
   };

@@ -76,7 +76,7 @@
   U.konfirmasi = (t) => window.confirm(t);
 
   // ---------------- elemen formulir terikat ----------------
-  // data-ikat="pp:metadata.sinopsis" (proyek aktif) | "set:profil.merek" | "pn:<id>:nama"
+  // data-ikat="pp:metadata.sinopsis" (proyek aktif) | "set:profil.merek" | "pn:<id>:nama" | "pr:<id proyek>:promosi.label"
   const ambilJalur = (o, jalur) => jalur.split('.').reduce((a, k) => (a == null ? undefined : a[k]), o);
   const aturJalur = (o, jalur, v) => { const k = jalur.split('.'); let a = o; for (let i = 0; i < k.length - 1; i++) { if (a[k[i]] == null || typeof a[k[i]] !== 'object') a[k[i]] = {}; a = a[k[i]]; } a[k[k.length - 1]] = v; };
   U.ambilJalur = ambilJalur; U.aturJalur = aturJalur;
@@ -94,6 +94,7 @@
     const [jenis, a, b] = spek.split(':');
     if (jenis === 'pp') return { obj: S.pk, jalur: a, simpan: () => U.simpanProyek(S.pk) };
     if (jenis === 'set') { const k = a.split('.')[0]; return { obj: S.set, jalur: a, simpan: () => U.simpanSet(k) }; }
+    if (jenis === 'pr') { const o = S.proyek.find((x) => x.id === a); return { obj: o, jalur: b, simpan: () => U.simpanProyek(o) }; }
     if (jenis === 'pn') { const o = S.penulis.find((x) => x.id === a); return { obj: o, jalur: b, simpan: () => U.simpan('penulis', o) }; }
     if (jenis === 'keu') { const o = S.keu.find((x) => x.id === a); return { obj: o, jalur: b, simpan: () => U.simpan('keu', o) }; }
     if (jenis === 'hki') { const t = root.PBHki && root.PBHki.target(a); return t ? { obj: t.obj, jalur: b, simpan: t.simpan } : null; }

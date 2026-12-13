@@ -6,7 +6,7 @@
 (function (root) {
   'use strict';
   const D = {};
-  D.VERSI = '1.8.1';
+  D.VERSI = '1.9.0';
 
   // ------------------------------------------------------------------
   // Alur kerja satu buku. Tidak ada tahap yang mengunci tahap lain:
@@ -140,6 +140,12 @@
     hutan: { nama: 'Hijau hutan & tembaga', utama: '#21433a', aksen: '#c27c3e', akademik: '#2d5f73', novel: '#8a3f52', latar: '#f8f5ee', tinta: '#1c2420' },
     senja: { nama: 'Plum & jingga senja', utama: '#3b2a4f', aksen: '#e08a3c', akademik: '#28536b', novel: '#a2453d', latar: '#fbf6f0', tinta: '#221d2b' }
   };
+  // Label sudut kiri atas untuk materi promosi buku (warna pita; warna huruf dipilih otomatis agar terbaca)
+  D.LABEL_PROMO = [
+    { v: 'COMING SOON', warna: '#f2b134' }, { v: 'SEGERA TERBIT', warna: '#f2b134' }, { v: 'PRA-PESAN', warna: '#e0763a' },
+    { v: 'BARU TERBIT', warna: '#1f7a52' }, { v: 'TERBIT', warna: '#1f7a52' }, { v: 'SUDAH TERBIT', warna: '#1f7a52' }, { v: 'BUKU BARU', warna: '#2565a8' },
+    { v: 'DISKON', warna: '#c62828' }, { v: 'TERLARIS', warna: '#c8a24a' }, { v: 'REKOMENDASI', warna: '#6a3fb0' }, { v: 'GRATIS', warna: '#c2185b' }
+  ];
   D.PROMO_UKURAN = { feed: { nama: 'Feed IG 4:5', w: 1080, h: 1350 }, story: { nama: 'Story IG / status WA 9:16', w: 1080, h: 1920 }, wa: { nama: 'Grup WA 1:1', w: 1080, h: 1080 } };
 
   D.TENGGAT = { terbit_setelah_isbn_hari_kerja: 10, serah_simpan_hari: 90, cadangan_hari: 7 };

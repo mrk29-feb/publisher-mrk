@@ -1,5 +1,11 @@
 # Changelog — Publisher Studio MRK
 
+## v1.9.0 (2026-12-14)
+- **Promosi buku berlabel** (menu Promosi, panel teratas): centang buku yang dipromosikan, pilih label per buku, lalu buat pratinjau atau unduh paket ZIP. Label tampil sebagai pita di pojok kiri atas sampul dan mockup.
+- **Pilihan label**: Otomatis (Segera terbit sebelum tanggal terbit, Baru terbit sampai 30 hari setelahnya, lalu Terbit), COMING SOON, SEGERA TERBIT, PRA-PESAN, BARU TERBIT, TERBIT, SUDAH TERBIT, BUKU BARU, DISKON, TERLARIS, REKOMENDASI, GRATIS, Kustom (teks dan warna sendiri, maks. 24 karakter), atau Tanpa label. Warna huruf dipilih otomatis (gelap atau putih) dan pita diberi bayangan supaya tetap terbaca di sampul warna apa pun.
+- **Isi paket**: per buku kartu bersampul berlabel (feed 4:5, story 9:16, grup WA 1:1), mockup ponsel berlabel, dan sampul berlabel; bila 2 buku atau lebih, gambar rak (maks. 6 buku, judul rak bisa diisi) dengan kode QR ke katalog. Caption Instagram, WhatsApp, dan status untuk setiap buku dan rak ada di caption.txt.
+- Label yang sama dipakai di tab Promosi proyek (pilihan "Label pengumuman" kini "Label buku" dengan daftar yang sama). Label di katalog website tidak berubah.
+
 ## v1.8.1 (2026-12-13)
 - **Peringatan baru "Nomor tabel/gambar tanpa nomor bab"** di Pemeriksaan buku akademik: "Tabel 1" di bab 2 kini ditandai dengan saran nomor yang benar (Tabel 2.1). Book chapter tetap memakai Tabel 1, 2, 3.
 - **Tombol Rapikan penomoran** (tab Pemeriksaan, juga di dalam temuan penomoran): menomori ulang keterangan tabel dan gambar di setiap bab (Gambar, Grafik, dan Bagan satu urutan), lalu memperbarui rujukan di teks dalam bab yang sama, termasuk di dalam sel tabel. Daftar perubahan (nomor lama → baru) tampil dulu dan baru disimpan setelah dikonfirmasi. Rujukan yang tidak jelas (menyebut bab lain, berderet seperti "Tabel 1 dan 2", nomor yang tidak ada di bab itu, atau nomor ganda) tidak diubah, hanya ditandai untuk dicek manual.

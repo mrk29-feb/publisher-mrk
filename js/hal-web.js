@@ -310,7 +310,7 @@ function tanggalID_(iso) { const b = ['Januari', 'Februari', 'Maret', 'April', '
     const ukPilih = t.promo_uk || 'feed'; const cfcSeri = t.cfc_seri || 'buka';
     const url = PB.urlBuku(p, S.set.profil) || p.metadata.url_gplay;
     return `<div class="grid2"><div class="panel"><h2>Isi materi buku</h2>${root.PBHalSaran.tombol('promosi')}
-      ${U.f.pilih('Label pengumuman', 'pp:promosi.label', pr.label || 'SUDAH TERBIT', ['SUDAH TERBIT', 'SEGERA TERBIT', 'BUKU BARU', 'PRA-PESAN'].map((x) => ({ v: x, t: x })), { render: false })}
+      ${U.f.pilih('Label buku', 'pp:promosi.label', pr.label || 'OTOMATIS', HW.opsiLabel(p), { ket: 'dipakai di kartu Sudah terbit dan di Promosi → Promosi buku berlabel' })}${pr.label === 'KUSTOM' ? `<div class="grid2">${U.f.teks('Teks label kustom', 'pp:promosi.label_kustom', pr.label_kustom || '', { atr: { maxlength: 24 } })}${U.f.warna('Warna label', 'pp:promosi.label_warna', pr.label_warna || PR.temaWeb(S.set).aksen)}</div>` : ''}
       ${U.f.area('Kutipan dari buku (satu kutipan per paragraf; kosongkan baris di antaranya)', 'pp:promosi.kutipan_teks', pr.kutipan_teks || '', { baris: 4, ket: 'kutipan pertama dipakai di kartu; semuanya bergantian di beranda website' })}
       ${U.f.area('Poin "untuk siapa buku ini" (satu per baris, untuk buku akademik)', 'pp:promosi.poin', (pr.poin || []).join('\n'), { tipeData: 'baris', baris: 4 })}
       <p class="kecil">Kode QR mengarah ke ${url ? `<code>${esc(url)}</code>` : '<span class="kuning">halaman buku (isi domain di Profil) atau tautan Google Play</span>'}.</p></div>
@@ -321,6 +321,7 @@ function tanggalID_(iso) { const b = ['Januari', 'Februari', 'Maret', 'April', '
         <p class="kecil">Urutan yang disarankan: <b>Pembukaan</b> → <b>Subtema yang masih terbuka</b> (pertengahan) → <b>Sisa slot</b> dan <b>Tenggat H-7/H-1</b> → <b>Pengumuman kontributor</b> → <b>Sudah terbit</b>. Angka slot dan hari diambil otomatis dari data proyek.${p.cfc.buka ? '' : ' <span class="kuning">Call for chapter belum ditandai "Dibuka" di tab Naskah.</span>'}</p>
         <div class="grid2"><div class="galeri" id="galeri-cfc"></div><div>${HW.panelCaption('cfc')}</div></div></div>` : ''}`;
   };
+  HW.opsiLabel = (p) => [{ v: 'OTOMATIS', t: `Otomatis (${PR.labelOtomatis(p)})` }].concat((D.LABEL_PROMO || []).map((x) => ({ v: x.v, t: x.v })), [{ v: 'KUSTOM', t: 'Kustom…' }, { v: 'TANPA', t: 'Tanpa label' }]);
   HW.panelCaption = (seri) => `<div id="caption-${seri}"><p class="kosong">Klik "Buat pratinjau".</p></div>`;
   const tampilCaption = (seri, cap) => { const el = document.getElementById('caption-' + seri); if (!el) return; el.innerHTML = [['Instagram', cap.ig], ['WhatsApp (grup/pribadi)', cap.wa], cap.status ? ['Status WA / story', cap.status] : null].filter(Boolean).map(([j, t]) => `<h3>${j}</h3><pre>${esc(t)}</pre>${salinTombol(t)}`).join(''); };
   const ctxPromo = async (p) => { const c = U.ctx(p); const sp = await U.sampulData(p); return { c, sampul: sp.depan }; };
@@ -350,12 +351,49 @@ function tanggalID_(iso) { const b = ['Januari', 'Februari', 'Maret', 'April', '
   HAL.promosi = async () => {
     S.pk = null; const t = S.tmp || {}; const lini = t.undangan_lini || 'akademik'; const pr = S.set.profil;
     const diWeb = S.proyek.filter(PB.diWebsite); const cfc = S.proyek.filter(PB.cfcTerbuka);
-    return `<h1>Promosi</h1><div class="panel sorot"><div class="baris" style="align-items:center"><h2 style="flex:1">Undangan untuk penulis</h2>${U.f.pilih('Lini', 'tmp:undangan_lini', lini, [{ v: 'akademik', t: 'Akademik (dosen & peneliti)' }, { v: 'novel', t: 'Novel' }])}<button class="utama" data-aksi="undangan-buat">Buat pratinjau</button><button class="emas" data-aksi="undangan-zip">⬇ Paket (ZIP, 3 ukuran + caption)</button></div>
+    return `<h1>Promosi</h1>${HW.panelEtalase()}<div class="panel sorot"><div class="baris" style="align-items:center"><h2 style="flex:1">Undangan untuk penulis</h2>${U.f.pilih('Lini', 'tmp:undangan_lini', lini, [{ v: 'akademik', t: 'Akademik (dosen & peneliti)' }, { v: 'novel', t: 'Novel' }])}<button class="utama" data-aksi="undangan-buat">Buat pratinjau</button><button class="emas" data-aksi="undangan-zip">⬇ Paket (ZIP, 3 ukuran + caption)</button></div>
       <p class="kecil">Untuk feed IG, story/status WA, dan grup WA. Kode QR mengarah ke ${PB.urlDasar(pr) ? `<code>${esc(PB.urlDasar(pr))}untuk-penulis/</code>` : pr.form_naskah ? 'formulir naskah' : '<span class="kuning">halaman Untuk Penulis (isi domain di Profil)</span>'}. Tidak memuat harga jasa; rincian dikirim pribadi lewat PDF Rincian Layanan (Bisnis → Daftar harga).</p>
       <div class="grid2"><div class="galeri" id="galeri-undangan"><p class="kosong">Klik "Buat pratinjau".</p></div><div>${HW.panelCaption('undangan')}</div></div></div>
       <div class="grid2"><div class="panel"><h2>Promosi per buku</h2><p class="kecil">Materi setiap buku dibuat di tab Promosi proyeknya.</p><ul>${diWeb.map((p) => `<li><a href="#/proyek/${p.id}/promosi">${esc(p.judul)}</a> <span class="kecil">${PB.sudahTerbit(p) ? 'terbit' : 'segera terbit'}</span></li>`).join('') || '<li class="kosong">Belum ada buku yang tampil di website.</li>'}</ul></div>
       <div class="panel"><h2>Call for chapter terbuka</h2><ul>${cfc.map((p) => { const sl = PB.cfcSlot(p); return `<li><a href="#/proyek/${p.id}/promosi">${esc(p.cfc.tema || p.judul)}</a> <span class="kecil">${sl.sisa}/${sl.kuota} slot${p.cfc.jadwal.abstrak ? ' · abstrak ' + PB.tanggalID(p.cfc.jadwal.abstrak) : ''}</span></li>`; }).join('') || '<li class="kosong">Tidak ada.</li>'}</ul></div></div>`;
   };
+  // ---------------- promosi buku berlabel (etalase) ----------------
+  const bukuEtalase = () => S.proyek.filter((p) => !['ditolak', 'arsip'].includes(p.status)).sort((a, b) => (PB.diWebsite(b) - PB.diWebsite(a)) || String(a.judul || '').localeCompare(String(b.judul || ''), 'id'));
+  const pilihanEtalase = () => { const t = (S.tmp && S.tmp.etalase) || {}; return bukuEtalase().filter((p) => t[p.id]); };
+  HW.panelEtalase = () => {
+    const t = S.tmp || {}; const daftar = bukuEtalase(); const pilih = t.etalase || {}; const uk = t.etalase_uk || 'feed';
+    const baris = daftar.map((p) => { const pr = p.promosi || {}; const st = PB.sudahTerbit(p) ? `<span class="badge b-selesai">Terbit</span>` : p.metadata.tanggal_terbit ? `<span class="badge b-peringatan">Terbit ${esc(PB.tanggalID(p.metadata.tanggal_terbit))}</span>` : '<span class="badge b-peringatan">Belum terbit</span>';
+      const kustom = pr.label === 'KUSTOM' ? `<div class="baris" style="margin-top:4px">${U.f.teks('Teks', `pr:${p.id}:promosi.label_kustom`, pr.label_kustom || '', { atr: { maxlength: 24, placeholder: 'mis. EDISI SPESIAL' } })}${U.f.warna('Warna', `pr:${p.id}:promosi.label_warna`, pr.label_warna || PR.temaWeb(S.set).aksen)}</div>` : '';
+      return `<tr><td><input type="checkbox" data-ikat="tmp:etalase.${p.id}" data-tipe="bool"${pilih[p.id] ? ' checked' : ''}></td><td><a href="#/proyek/${p.id}/promosi">${esc(p.judul || '(tanpa judul)')}</a><div class="kecil">${esc(PB.jenis(p).nama)}${PB.diWebsite(p) ? '' : ' · <span class="kuning">belum tampil di website</span>'}</div></td><td>${st}</td><td><select data-ikat="pr:${p.id}:promosi.label" data-render="1">${HW.opsiLabel(p).map((x) => `<option value="${esc(x.v)}"${x.v === (pr.label || 'OTOMATIS') ? ' selected' : ''}>${esc(x.t)}</option>`).join('')}</select>${kustom}</td></tr>`; }).join('');
+    return `<div class="panel sorot"><div class="baris" style="align-items:center"><h2 style="flex:1">Promosi buku berlabel</h2><button class="kecil" data-aksi="etalase-pilih-web">Pilih semua yang tampil di website</button><button class="kecil" data-aksi="etalase-kosongkan">Kosongkan pilihan</button></div>
+      <p class="kecil">Centang buku yang dipromosikan dan pilih labelnya. Label tampil sebagai pita di pojok kiri atas sampul dan mockup. <b>Otomatis</b> mengikuti status: Segera terbit sebelum tanggal terbit, Baru terbit sampai 30 hari setelahnya, lalu Terbit. Label yang sama dipakai di tab Promosi tiap proyek.</p>
+      <table class="tabel"><tr><th>Pilih</th><th>Buku</th><th>Status</th><th>Label</th></tr>${baris || '<tr><td colspan="4" class="kosong">Belum ada proyek.</td></tr>'}</table>
+      <div class="baris" style="align-items:end;margin-top:10px">${U.f.pilih('Pratinjau ukuran', 'tmp:etalase_uk', uk, UK.map((k) => ({ v: k, t: D.PROMO_UKURAN[k].nama })), { render: false })}${U.f.teks('Judul rak (bila 2 buku atau lebih)', 'tmp:etalase_judul', t.etalase_judul || '', { atr: { placeholder: 'Buku pilihan untukmu' } })}<button class="utama" data-aksi="etalase-buat">Buat pratinjau</button><button class="emas" data-aksi="etalase-zip">⬇ Paket (ZIP, 3 ukuran + caption)</button></div>
+      <p class="kecil">Untuk setiap buku: kartu bersampul berlabel (feed 4:5, story 9:16, grup WA 1:1), mockup ponsel, dan sampul berlabel. Bila memilih 2 buku atau lebih, ada juga gambar rak (maks. 6 buku) dengan kode QR ke katalog.</p>
+      <div class="grid2"><div class="galeri" id="galeri-etalase"><p class="kosong">Klik "Buat pratinjau".</p></div><div>${HW.panelCaption('etalase')}</div></div></div>`;
+  };
+  AKSI['etalase-pilih-web'] = () => { S.tmp = S.tmp || {}; S.tmp.etalase = Object.assign({}, S.tmp.etalase); bukuEtalase().filter(PB.diWebsite).forEach((p) => { S.tmp.etalase[p.id] = true; }); U.render(); };
+  AKSI['etalase-kosongkan'] = () => { S.tmp = S.tmp || {}; S.tmp.etalase = {}; U.render(); };
+  const materiEtalase = async (ukuran) => {
+    await SP.siapkanFont(); const pilih = pilihanEtalase(); if (!pilih.length) throw new Error('Centang minimal satu buku.');
+    const out = []; const caps = []; const rak = [];
+    for (const p of pilih) {
+      const c = U.ctx(p); const sampul = SP.keData(await SP.depanAkhir(p, c, 1600), 'image/jpeg', 0.92); const d = await PR.dataBuku(p, c, sampul);
+      d.label = PR.labelBuku(p); d.warnaLabel = PR.warnaLabel(p, S.set); const nama = PB.namaBerkas(p.judul || 'buku');
+      for (const uk of ukuran) out.push({ nama: `${nama}/${uk}.jpg`, c: PR.kartuLabel(d, uk), uk });
+      out.push({ nama: `${nama}/mockup.jpg`, c: await PR.mockupBerlabel(p, c, sampul, d.label, d.warnaLabel) });
+      const sb = PR.sampulBerlabel(d.sampul, d.label, d.warnaLabel); if (sb) out.push({ nama: `${nama}/sampul-berlabel.jpg`, c: sb });
+      caps.push({ judul: p.judul, cap: PR.captionLabel(d) }); rak.push({ img: d.sampul, label: d.label, warna: d.warnaLabel, judul: p.judul, byline: d.byline, url: d.url });
+    }
+    let capRak = null; const judulRak = (S.tmp && S.tmp.etalase_judul) || '';
+    if (pilih.length > 1) { const dp = await PR.dataPenerbit(S.set); for (const uk of ukuran) out.unshift({ nama: `rak/${uk}.jpg`, c: PR.rakLabel(dp, rak, uk, judulRak), uk }); capRak = PR.captionRak(dp, rak, judulRak); if (pilih.length > 6) U.toast('Gambar rak memuat 6 buku pertama; semua buku tetap ada di caption dan folder masing-masing.', 'peringatan'); }
+    return { out, caps, capRak, judulRak };
+  };
+  AKSI['etalase-buat'] = async () => { const uk = (S.tmp && S.tmp.etalase_uk) || 'feed'; const r = await U.sibuk('Membuat materi…', () => materiEtalase([uk])); if (!r) return; gambarGaleri('galeri-etalase', r.out); tampilCaption('etalase', r.capRak || r.caps[0].cap); };
+  AKSI['etalase-zip'] = async () => {
+    const b = await U.sibuk('Membuat paket promosi berlabel…', async () => { const r = await materiEtalase(UK); const teks = (r.capRak ? [PR.teksCaption(`Rak: ${r.judulRak || 'Buku pilihan untukmu'}`, r.capRak)] : []).concat(r.caps.map((x) => PR.teksCaption(x.judul, x.cap))).join('\n\n');
+      return PR.zip(r.out, teks, 'Setiap folder buku: feed.jpg (feed IG 4:5), story.jpg (story IG / status WA 9:16), wa.jpg (grup WA 1:1), mockup.jpg, dan sampul-berlabel.jpg.\nFolder rak/ (bila ada): beberapa buku dalam satu gambar dengan kode QR ke katalog.\nCaption semua materi ada di caption.txt.\n'); });
+    if (b) U.unduh(b, `Promosi buku berlabel ${PB.hariIni()}.zip`); };
   const materiUndangan = async (lini, ukuran) => { const d = await PR.dataPenerbit(S.set); const out = []; for (const uk of ukuran) out.push({ nama: `${uk}/undangan-${lini}.jpg`, c: PR.undangan(d, lini, uk), uk }); return { out, cap: PR.captionUndangan(d, lini) }; };
   AKSI['undangan-buat'] = async () => { const lini = (S.tmp && S.tmp.undangan_lini) || 'akademik'; const r = await U.sibuk('Membuat materi…', async () => { await SP.siapkanFont(); return materiUndangan(lini, UK); }); if (!r) return; gambarGaleri('galeri-undangan', r.out); tampilCaption('undangan', r.cap); };
   AKSI['undangan-zip'] = async () => { const lini = (S.tmp && S.tmp.undangan_lini) || 'akademik'; const b = await U.sibuk('Membuat paket…', async () => { await SP.siapkanFont(); const r = await materiUndangan(lini, UK); return PR.zip(r.out, PR.teksCaption(`Undangan penulis (${lini})`, r.cap)); }); if (b) U.unduh(b, `Undangan penulis ${lini}.zip`); };
