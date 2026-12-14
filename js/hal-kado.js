@@ -11,14 +11,21 @@
     utuh: 'Ini kado kecil dariku: novel utuh, khusus untukmu.\nTerima kasih sudah jadi teman yang selalu ada.\nSemoga ceritanya menemanimu di sela hari yang sibuk.'
   };
   const st = () => { S.tmp = S.tmp || {}; const t = S.tmp.kado || (S.tmp.kado = { proyek: '', jenis: 'cicip', dari: 0, sampai: 2, untuk: '', pengirim: 'Lia', pesan: PESAN.cicip, warna: '', kutipan: '0', kutipan_sendiri: '', pdf: true, epub: true }); return t; };
+  const RENDER = { render: true }; // isian yang bergantung pada pilihan ini digambar ulang saat berubah
   const novelSiap = () => S.proyek.filter(KD.siap).sort((a, b) => String(a.judul || '').localeCompare(String(b.judul || ''), 'id'));
-  const cacheBuku = new WeakMap();
-  const buku = (p) => { const k = (p.naskah && p.naskah.model) || p; if (!cacheBuku.has(k)) cacheBuku.set(k, U.buku(p)); return cacheBuku.get(k); };
+  // buku disimpan per novel selama Bapak di halaman ini; dibuang tiap pindah halaman agar naskah yang baru diubah ikut terbaca
+  const cacheBuku = new Map();
+  const buku = (p) => { const m = (p.naskah && p.naskah.model) || p; const c = cacheBuku.get(p.id); if (c && c.m === m) return c.b; const b = U.buku(p); cacheBuku.set(p.id, { m, b }); return b; };
+  root.addEventListener('hashchange', () => cacheBuku.clear());
 
   HAL.kado = async () => {
     S.pk = null; const t = st(); const daftar = novelSiap();
     if (!daftar.find((p) => p.id === t.proyek)) t.proyek = daftar[0] ? daftar[0].id : '';
     const p = S.proyek.find((x) => x.id === t.proyek);
+    if (p && t.proyek_lalu !== p.id) { // novel berganti: semua isian yang bergantung pada novel diatur ulang
+      t.proyek_lalu = p.id; const n = buku(p).bab.length;
+      t.dari = 0; t.sampai = Math.max(0, Math.min(2, n - 1)); t.warna = ''; t.kutipan = '0'; t.kutipan_sendiri = ''; t.rek = null; t.rek_kunci = '';
+    }
     const semua = KD.semua(S); const draf = semua.filter((x) => x.status === 'draf');
     const halKado = KD.halKado(S.set).replace(/^https?:\/\//, '');
     const langkah = `<div class="panel sorot"><h2>Alur singkat</h2><ol class="panduan">
@@ -48,15 +55,15 @@
     const rek = (t.rek || []).map((q, i) => `<label class="cek"><input type="radio" name="kado-kutipan" data-ikat="tmp:kado.kutipan" data-render="1" value="${i}"${t.kutipan === String(i) ? ' checked' : ''}><span>“${esc(q.teks)}” <span class="kecil">${esc(q.bab)}</span></span></label>`).join('');
     return `<div class="panel"><h2>Buat kado</h2>
       <div class="grid2"><div>
-        ${U.f.pilih('Novel', 'tmp:kado.proyek', p.id, daftar.map((x) => ({ v: x.id, t: x.judul || '(tanpa judul)' })))}
-        ${U.f.pilih('Jenis kado', 'tmp:kado.jenis', t.jenis, [{ v: 'cicip', t: 'Cicip: beberapa bab sebelum rilis' }, { v: 'utuh', t: 'Utuh: novel lengkap (teman dekat)' }])}
-        ${cicip ? `<div class="baris">${U.f.pilih('Dari', 'tmp:kado.dari', t.dari, opsiBab)}${U.f.pilih('Sampai', 'tmp:kado.sampai', t.sampai, opsiBab.filter((x) => x.v >= t.dari))}</div>
+        ${U.f.pilih('Novel', 'tmp:kado.proyek', p.id, daftar.map((x) => ({ v: x.id, t: x.judul || '(tanpa judul)' })), RENDER)}
+        ${U.f.pilih('Jenis kado', 'tmp:kado.jenis', t.jenis, [{ v: 'cicip', t: 'Cicip: beberapa bab sebelum rilis' }, { v: 'utuh', t: 'Utuh: novel lengkap (teman dekat)' }], RENDER)}
+        ${cicip ? `<div class="baris">${U.f.pilih('Dari', 'tmp:kado.dari', t.dari, opsiBab, RENDER)}${U.f.pilih('Sampai', 'tmp:kado.sampai', t.sampai, opsiBab.filter((x) => x.v >= t.dari), RENDER)}</div>
           <p class="kecil">Kado ini berisi <b>${esc(KD.teksRentang(bab, a, z))}</b> dari ${bab.filter((x) => x.no).length} bab.</p>
           ${kenaTanda.length ? `<p class="kuning">⚠ Rentang ini memuat bab yang Bapak tandai: ${kenaTanda.map((x) => `${esc(x.label)} (${data.tanda[x.i] === 'akhir' ? 'bagian akhir' : 'titik balik'})`).join(', ')}. Pembaca bisa terkena bocoran cerita.</p>` : ''}` : '<p class="kecil">Semua bab, halaman depan, dan halaman belakang ikut. Cocok untuk teman yang Bapak kenal baik.</p>'}
         ${U.f.teks('Nama penerima', 'tmp:kado.untuk', t.untuk, { atr: { placeholder: 'mis. Alya' } })}
         ${U.f.teks('Dari', 'tmp:kado.pengirim', t.pengirim)}
         ${U.f.area('Surat dari Lia', 'tmp:kado.pesan', t.pesan, { baris: 4, ket: 'satu baris = satu kalimat yang muncul pelan-pelan' })}
-        ${U.f.pilih('Warna kado', 'tmp:kado.warna', t.warna, opsiWarna)}
+        ${U.f.pilih('Warna kado', 'tmp:kado.warna', t.warna, opsiWarna, RENDER)}
         <div class="baris">${U.f.cek('Sertakan EPUB', 'tmp:kado.epub', t.epub)}${U.f.cek('Sertakan PDF', 'tmp:kado.pdf', t.pdf)}</div>
         <p class="kecil">EPUB dan PDF memakai logo dan kolofon ${esc(S.set.profil.merek || 'LARAYA')}, dengan tanda "Kado untuk (nama)" di setiap halaman PDF.</p>
       </div><div>
@@ -88,6 +95,10 @@
     const d = KD.data(p); if (el.value) d.tanda[el.dataset.kadoTanda] = el.value; else delete d.tanda[el.dataset.kadoTanda];
     await U.simpanProyek(p); U.renderTetap();
   });
+  // isian kado yang menggambar ulang halaman tidak melompat ke atas
+  document.addEventListener('change', (e) => {
+    const el = e.target; if (el.dataset && String(el.dataset.ikat || '').startsWith('tmp:kado.')) U._jagaGulir = true;
+  }, true);
   // pesan bawaan ikut jenis kado bila belum diubah
   document.addEventListener('change', (e) => {
     const el = e.target; if (!el.dataset || el.dataset.ikat !== 'tmp:kado.jenis') return;

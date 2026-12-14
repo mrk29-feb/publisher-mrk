@@ -1,5 +1,8 @@
 # Changelog — Publisher Studio MRK
 
+## v1.10.1 (2026-12-14)
+- Kotak Kado: saat novel diganti, pilihan bab Dari/Sampai, rekomendasi kutipan, warna, dan tabel tanda bab langsung ikut novel yang dipilih (sebelumnya masih isian novel lama). Mengganti jenis kado, bab, atau warna juga langsung memperbarui form tanpa melompat ke atas.
+
 ## v1.10.0 (2026-12-14)
 - **Menu baru Kotak Kado**: kado novel bernama penerima untuk promosi, memakai hasil tata letak LARAYA (logo dan kolofon). Jenis **cicip** (rentang bab bebas, dengan peringatan bila memuat bab yang ditandai titik balik atau bagian akhir) dan **utuh** (novel lengkap untuk teman dekat).
 - **Kode unik NAMA-XXXX** per penerima. Isi kado dikunci (AES-GCM) dan dikirim ke `kado/k/` di repo website dalam satu commit untuk semua draf. "Tarik" menghapus satu kado dari website.
