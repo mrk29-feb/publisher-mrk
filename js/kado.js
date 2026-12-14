@@ -214,7 +214,7 @@
   K.hapusDraf = async (x) => { await K.idb(x.sid, undefined, true); await K.idb(x.sid + '-pdf', undefined, true); await K.idb(x.sid + '-epub', undefined, true); };
 
   /* ---------------- halaman kado untuk website ---------------- */
-  const TEMPLATE = ['index.html', 'kado.css', 'kado.js'];
+  const TEMPLATE = ['index.html', 'kado.css', 'kado.js', 'mp4-muxer.js', 'fix-webm-duration.js'];
   K.berkasSitus = async (set) => {
     const pr = set.profil || {}; const web = K.web(set);
     const dasar = PB.domain(pr) && !/contoh\.id$/.test(PB.domain(pr)) ? web + '/' : '../';

@@ -578,7 +578,7 @@
         <label><input type="checkbox" id="sRuang" checked> Sisakan ruang untuk stiker tautan</label>
         <div class="baris-tombol" style="justify-content:flex-start">
           <button class="tombol kecil" id="sGambar">🖼 Simpan gambar</button>
-          <button class="tombol kecil garis" id="sVideo">🎬 Buat video 6 detik</button>
+          <button class="tombol kecil garis" id="sVideo">🎬 Buat video 7 detik</button>
         </div>
         <div class="status" id="sStatus"></div>
         <label style="display:block;font-weight:700;font-size:.8rem;letter-spacing:.06em;opacity:.7;margin-top:8px">CAPTION</label>
@@ -615,25 +615,82 @@
       animasi = false; gambarDiam();
       kv.toBlob(async (b) => { if (b) await bagikan(b, namaFile('png')); animasi = true; mulai = performance.now(); requestAnimationFrame(putar); }, 'image/png');
     };
-    $('#sVideo', isi).onclick = async () => {
-      if (!kv.captureStream || typeof MediaRecorder === 'undefined') { status('Perangkat ini belum bisa membuat video. Pakai "Simpan gambar" saja, ya.'); return; }
+    // Video 7 detik. Utama: setiap bingkai digambar lalu dikodekan (WebCodecs) ke MP4 utuh berdurasi pasti,
+    // sehingga Instagram/WhatsApp membaca 7 detik penuh. Cadangan: MediaRecorder tanpa potongan + perbaikan durasi WebM.
+    const DETIK = 7, FPS = 30;
+    async function videoWebCodecs(o, lapor) {
+      if (typeof VideoEncoder === 'undefined' || typeof VideoFrame === 'undefined' || !window.Mp4Muxer) return null;
+      const dasar = { width: 1080, height: 1920, bitrate: 6000000, framerate: FPS };
+      let cfg = null;
+      for (const codec of ['avc1.640028', 'avc1.4d0028', 'avc1.42e028', 'avc1.640032', 'avc1.42e032']) {
+        try { const c = Object.assign({ codec, avc: { format: 'avc' } }, dasar); const r = await VideoEncoder.isConfigSupported(c); if (r && r.supported) { cfg = c; break; } } catch (e) { /* coba berikutnya */ }
+      }
+      if (!cfg) return null;
+      const target = new Mp4Muxer.ArrayBufferTarget();
+      const muxer = new Mp4Muxer.Muxer({ target, video: { codec: 'avc', width: 1080, height: 1920, frameRate: FPS }, fastStart: 'in-memory', firstTimestampBehavior: 'offset' });
+      let galat = null;
+      const enc = new VideoEncoder({ output: (chunk, meta) => muxer.addVideoChunk(chunk, meta), error: (e) => { galat = e; } });
+      enc.configure(cfg);
+      const total = DETIK * FPS;
+      for (let i = 0; i < total; i++) {
+        if (galat) throw galat;
+        gambarStory(ctx, Math.min(i / FPS, 6.5), o);
+        const fr = new VideoFrame(kv, { timestamp: Math.round(i * 1e6 / FPS), duration: Math.round(1e6 / FPS) });
+        enc.encode(fr, { keyFrame: i % FPS === 0 }); fr.close();
+        while (enc.encodeQueueSize > 4) await new Promise((ok) => setTimeout(ok, 5));
+        if (i % 15 === 0) { lapor(Math.round(i / total * 100)); await new Promise((ok) => setTimeout(ok, 0)); }
+      }
+      await enc.flush(); enc.close(); if (galat) throw galat;
+      muxer.finalize();
+      return { blob: new Blob([target.buffer], { type: 'video/mp4' }), ext: 'mp4' };
+    }
+    async function videoRekam(o) {
+      if (!kv.captureStream || typeof MediaRecorder === 'undefined') return null;
       const tipe = ['video/mp4;codecs=avc1', 'video/mp4', 'video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm'].find((m) => MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(m));
-      if (!tipe) { status('Perangkat ini belum bisa membuat video. Pakai "Simpan gambar" saja, ya.'); return; }
-      animasi = false;
-      const btn = $('#sVideo', isi); btn.disabled = true; status('🎬 Merekam video… tunggu 7 detik.');
-      const aliran = kv.captureStream(30);
+      if (!tipe) return null;
+      const aliran = kv.captureStream(FPS);
       const rek = new MediaRecorder(aliran, { mimeType: tipe, videoBitsPerSecond: 6000000 });
       const potong = []; rek.ondataavailable = (e) => { if (e.data && e.data.size) potong.push(e.data); };
       const selesai = new Promise((ok) => { rek.onstop = ok; });
-      const o = opsi(), awal = performance.now();
-      rek.start(250);
-      await new Promise((ok) => { const f = (now) => { const t = (now - awal) / 1000; gambarStory(ctx, Math.min(t, 6.5), o); if (t < 7) requestAnimationFrame(f); else ok(); }; requestAnimationFrame(f); });
+      gambarStory(ctx, 0, o);
+      rek.start(); // tanpa potongan waktu: satu berkas utuh saat berhenti
+      const awal = performance.now();
+      await new Promise((ok) => { const f = (now) => { const t = (now - awal) / 1000; gambarStory(ctx, Math.min(t, 6.5), o); if (t < DETIK) requestAnimationFrame(f); else ok(); }; requestAnimationFrame(f); });
+      const lama = performance.now() - awal;
       rek.stop(); await selesai; aliran.getTracks().forEach((x) => x.stop());
-      const blob = new Blob(potong, { type: tipe.split(';')[0] });
-      btn.disabled = false; status(tipe.indexOf('mp4') >= 0 ? 'Video siap.' : 'Video siap (format WebM). Bila galeri tidak bisa membukanya, pakai gambar saja.');
-      await bagikan(blob, namaFile(tipe.indexOf('mp4') >= 0 ? 'mp4' : 'webm'));
-      animasi = true; mulai = performance.now(); requestAnimationFrame(putar);
+      let blob = new Blob(potong, { type: tipe.split(';')[0] });
+      const webm = tipe.indexOf('webm') >= 0;
+      if (webm && window.ysFixWebmDuration) { try { blob = await ysFixWebmDuration(blob, lama, { logger: false }); } catch (e) { /* biarkan apa adanya */ } }
+      return { blob, ext: webm ? 'webm' : 'mp4' };
+    }
+    $('#sVideo', isi).onclick = async () => {
+      const btn = $('#sVideo', isi);
+      if (btn.dataset.siap) { const v = btn._video; await bagikan(v.blob, namaFile(v.ext)); return; }
+      animasi = false; btn.disabled = true;
+      const o = opsi(); let v = null;
+      try {
+        status('🎬 Membuat video… 0%');
+        v = await videoWebCodecs(o, (n) => status(`🎬 Membuat video… ${n}%`));
+      } catch (e) { console.warn('WebCodecs gagal, pakai perekam', e); v = null; }
+      if (!v) {
+        status('🎬 Merekam video… tunggu 7 detik.');
+        try { v = await videoRekam(o); } catch (e) { console.warn(e); v = null; }
+      }
+      btn.disabled = false; animasi = true; mulai = performance.now(); requestAnimationFrame(putar);
+      if (!v) { status('Perangkat ini belum bisa membuat video. Pakai "Simpan gambar" saja, ya.'); return; }
+      // izin berbagi di ponsel hanya berlaku sesaat setelah ketukan, jadi video yang sudah jadi dibagikan lewat ketukan baru
+      const f = new File([v.blob], namaFile(v.ext), { type: v.blob.type });
+      if (navigator.canShare && navigator.canShare({ files: [f] })) {
+        btn._video = v; btn.dataset.siap = '1'; btn.textContent = '📤 Bagikan video';
+        status(v.ext === 'mp4' ? 'Video 7 detik siap. Ketuk "Bagikan video".' : 'Video siap (format WebM). Ketuk "Bagikan video". Bila galeri tidak bisa membukanya, pakai gambar saja.');
+      } else {
+        status(v.ext === 'mp4' ? 'Video 7 detik siap.' : 'Video siap (format WebM). Bila galeri tidak bisa membukanya, pakai gambar saja.');
+        await bagikan(v.blob, namaFile(v.ext));
+      }
     };
+    // ganti pilihan → video lama tidak berlaku
+    const videoUlang = () => { const btn = $('#sVideo', isi); delete btn.dataset.siap; btn._video = null; btn.textContent = '🎬 Buat video 7 detik'; };
+    $('#sNama', isi).addEventListener('change', videoUlang); $('#sRuang', isi).addEventListener('change', videoUlang);
   }
 
   /* ---------------- mulai ---------------- */

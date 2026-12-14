@@ -83,7 +83,7 @@
     const baris = semua.map((x) => `<tr><td><b>${esc(x.untuk)}</b><br><span class="kecil">dari ${esc(x.dari)}</span></td><td>${esc(x._p.judul || '')}<br><span class="kecil">${x.jenis === 'cicip' ? 'Cicip · ' + esc(x.rentang) : 'Utuh'}${x.pdf ? ' · PDF' : ''}${x.epub ? ' · EPUB' : ''}</span></td><td><code>${esc(x.kode)}</code></td>
       <td>${x.status === 'terkirim' ? `<span class="badge b-selesai">Terkirim</span><br><span class="kecil">${esc(PB.tanggalID ? PB.tanggalID(String(x.dikirim).slice(0, 10)) : String(x.dikirim).slice(0, 10))}</span>` : '<span class="badge b-peringatan">Draf</span>'}</td>
       <td><button class="kecil" data-aksi="kado-undangan" data-p="${x._p.id}" data-id="${x.id}">Undangan</button> ${x.status === 'draf' ? `<button class="kecil" data-aksi="kado-hapus" data-p="${x._p.id}" data-id="${x.id}">Hapus draf</button>` : `<button class="kecil" data-aksi="kado-tarik" data-p="${x._p.id}" data-id="${x.id}">Tarik</button>`}</td></tr>`).join('');
-    return `<div class="panel"><div class="baris" style="align-items:center"><h2 style="flex:1">Daftar kado</h2><button class="utama" data-aksi="kado-kirim"${draf.length ? '' : ' disabled'}>🚀 Kirim ${draf.length || ''} draf ke ${esc(halKado)}</button></div>
+    return `<div class="panel"><div class="baris" style="align-items:center"><h2 style="flex:1">Daftar kado</h2><button class="utama" data-aksi="kado-kirim">${draf.length ? `🚀 Kirim ${draf.length} draf ke ${esc(halKado)}` : `🔄 Perbarui halaman ${esc(halKado)}`}</button></div>
       <p class="kecil">Kirim memakai token GitHub yang sudah disimpan di menu Website. Halaman pembuka kado ikut terkirim, dan tetap ada saat Bapak menerbitkan ulang website. "Tarik" menghapus berkas kado itu dari website, jadi kodenya tidak bisa dibuka lagi.</p>
       ${semua.length ? `<table class="tabel"><tr><th>Penerima</th><th>Kado</th><th>Kode</th><th>Status</th><th></th></tr>${baris}</table>` : '<p class="kosong">Belum ada kado.</p>'}</div>`;
   }
@@ -140,7 +140,7 @@
 
   // kirim semua draf: satu commit, tanpa menghapus berkas lain
   AKSI['kado-kirim'] = async () => {
-    const draf = KD.semua(S).filter((x) => x.status === 'draf'); if (!draf.length) return;
+    const draf = KD.semua(S).filter((x) => x.status === 'draf');
     const HW = root.PBHalWeb; const akses = await HW.ambilToken(); if (!akses) return;
     const files = await U.sibuk('Menyiapkan berkas…', async () => {
       const f = await KD.berkasSitus(S.set);
@@ -155,6 +155,12 @@
     r.hapus = []; // Kotak Kado tidak pernah menghapus berkas website lain
     const ukuran = r.ubah.concat(r.baru).reduce((a, x) => a + x.ukuran, 0);
     S.tmp.kado_kirim = { r, token: akses.token, ids: draf.map((x) => [x._p.id, x.id]) };
+    if (!draf.length) {
+      if (!r.ubah.length && !r.baru.length) { U.toast('Halaman kado di website sudah versi terbaru.', 'ok'); S.tmp.kado_kirim = null; return; }
+      U.modal('Perbarui halaman kado', `<p>Halaman pembuka kado di <b>${esc(akses.repo)}</b> akan diperbarui ke versi dashboard ini: ${r.baru.length} berkas baru, ${r.ubah.length} diperbarui. Kado yang sudah terkirim tetap bisa dibuka dengan kode yang sama.</p>
+        <div class="aksi"><button class="emas" data-aksi="kado-kirim-jalan">Perbarui sekarang</button><button data-aksi="tutup-modal">Batal</button></div>`);
+      return;
+    }
     U.modal('Kirim kado ke website', `<p>${draf.length} kado (${draf.map((x) => esc(x.untuk)).join(', ')}) akan dikirim ke <b>${esc(akses.repo)}</b>: ${r.baru.length} berkas baru, ${r.ubah.length} diperbarui, ukuran ${(ukuran / 1048576).toFixed(1).replace('.', ',')} MB. Tidak ada berkas website yang dihapus.</p>
       <p class="kecil">Berkas kado terenkripsi; nama penerima tidak terbaca di repo. Kado bisa dibuka 1–3 menit setelah terkirim.</p>
       <div class="aksi"><button class="emas" data-aksi="kado-kirim-jalan">Kirim sekarang</button><button data-aksi="tutup-modal">Batal</button></div>`);
@@ -162,12 +168,12 @@
   AKSI['kado-kirim-jalan'] = async () => {
     const k = S.tmp && S.tmp.kado_kirim; if (!k) return; U.tutupModal();
     const n = k.ids.length;
-    const h = k.r.ubah.length || k.r.baru.length ? await U.sibuk('Mengunggah kado…', () => GH.jalankan(k.r, { token: k.token, pesan: `Kotak Kado: ${n} kado baru`, progres: (m) => { const el = document.querySelector('.memuat'); if (el) el.textContent = m; } })) : { sha: '' };
+    const h = k.r.ubah.length || k.r.baru.length ? await U.sibuk('Mengunggah kado…', () => GH.jalankan(k.r, { token: k.token, pesan: n ? `Kotak Kado: ${n} kado baru` : 'Kotak Kado: perbarui halaman kado', progres: (m) => { const el = document.querySelector('.memuat'); if (el) el.textContent = m; } })) : { sha: '' };
     S.tmp.kado_kirim = null; if (!h) return;
     const kini = new Date().toISOString(); const disimpan = new Set();
     for (const [pid, id] of k.ids) { const p = S.proyek.find((y) => y.id === pid); const x = p && KD.data(p).daftar.find((y) => y.id === id); if (x) { x.status = 'terkirim'; x.dikirim = kini; disimpan.add(p); } }
     for (const p of disimpan) await U.simpanProyek(p, true);
-    U.toast(`${n} kado terkirim. Bisa dibuka 1–3 menit lagi. Bagikan lewat tombol Undangan.`, 'ok'); U.renderTetap();
+    U.toast(n ? `${n} kado terkirim. Bisa dibuka 1–3 menit lagi. Bagikan lewat tombol Undangan.` : 'Halaman kado diperbarui. Versi baru aktif 1–3 menit lagi.', 'ok'); U.renderTetap();
   };
   AKSI['kado-tarik'] = async (el) => {
     const { p, x } = cari(el); if (!x) return;

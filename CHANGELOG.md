@@ -1,5 +1,10 @@
 # Changelog — Publisher Studio MRK
 
+## v1.10.2 (2026-12-14)
+- Kotak Kado: video story kini benar-benar 7 detik saat dibagikan. Video dibuat bingkai demi bingkai menjadi MP4 utuh (WebCodecs + mp4-muxer, MIT), bukan rekaman potongan yang durasinya terbaca sekitar 1 detik oleh Instagram/WhatsApp. Perangkat lama memakai perekam cadangan dengan durasi WebM yang diperbaiki (fix-webm-duration, MIT).
+- Setelah video jadi, tombol berubah menjadi "Bagikan video" agar berbagi di ponsel tidak ditolak karena menunggu terlalu lama.
+- Tombol "Perbarui halaman kado" di daftar kado: mengirim versi terbaru halaman kado ke website tanpa harus membuat kado baru.
+
 ## v1.10.1 (2026-12-14)
 - Kotak Kado: saat novel diganti, pilihan bab Dari/Sampai, rekomendasi kutipan, warna, dan tabel tanda bab langsung ikut novel yang dipilih (sebelumnya masih isian novel lama). Mengganti jenis kado, bab, atau warna juga langsung memperbarui form tanpa melompat ke atas.
 
