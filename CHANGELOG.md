@@ -1,5 +1,12 @@
 # Changelog — Publisher Studio MRK
 
+## v1.11.0 (2026-12-14)
+- **Laman baru Layanan Penerbitan** (`<website>/layanan/`), bergaya LARAYA (navy dan emas): kartu layanan dengan harga "mulai dari", 3–5 manfaat, detail alur yang bisa dibuka, pita unggulan, saring per lini (Novel/Akademik), langkah "Cara memulai", dan tombol **Hubungi Kami** yang membuka WhatsApp dengan nama paketnya. Tanpa keranjang, formulir bayar, atau nomor rekening. Menu situs dan kaki halaman mendapat tautan Layanan.
+- **Website → Layanan Penerbitan**: tambah, ubah, urutkan, hapus layanan, masing-masing dengan tombol Tampil di website. Empat layanan awal: Terbit Ebook Novel (Rp349.000), Terbit Ebook Akademik (Rp449.000), Book Chapter (Rp175.000/bab), Rilis Digital Novel (Rp199.000). Harga tersambung dua arah dengan Bisnis → Daftar harga.
+- **Promo awal** yang bisa diatur (Program Perintis: 30%, sampai 31 Januari 2027, 10 penulis pertama): spanduk dengan sisa kuota dan hitung mundur, harga coret dan harga promo di setiap kartu. Promo hilang otomatis setelah tanggal berakhir, saat kuota penuh, atau saat dimatikan.
+- Penjaga ISBN: layanan yang teksnya menyebut ISBN tidak ditampilkan di website dan diberi peringatan (Perpusnas 11/2025 Pasal 5 ayat 2 huruf a).
+- Uji baru `tests/uji_layanan.js`.
+
 ## v1.10.2 (2026-12-14)
 - Kotak Kado: video story kini benar-benar 7 detik saat dibagikan. Video dibuat bingkai demi bingkai menjadi MP4 utuh (WebCodecs + mp4-muxer, MIT), bukan rekaman potongan yang durasinya terbaca sekitar 1 detik oleh Instagram/WhatsApp. Perangkat lama memakai perekam cadangan dengan durasi WebM yang diperbaiki (fix-webm-duration, MIT).
 - Setelah video jadi, tombol berubah menjadi "Bagikan video" agar berbagi di ponsel tidak ditolak karena menunggu terlalu lama.

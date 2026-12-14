@@ -401,7 +401,7 @@ function tanggalID_(iso) { const b = ['Januari', 'Februari', 'Maret', 'April', '
   // ======================================================================
   // HALAMAN WEBSITE
   // ======================================================================
-  const TAB_W = [['ekspor', 'Ekspor & unggah'], ['buku', 'Buku di website'], ['konten', 'Konten'], ['kabar', 'Kabar'], ['tampilan', 'Tampilan'], ['formulir', 'Formulir naskah']];
+  const TAB_W = [['ekspor', 'Ekspor & unggah'], ['buku', 'Buku di website'], ['layanan', 'Layanan Penerbitan'], ['konten', 'Konten'], ['kabar', 'Kabar'], ['tampilan', 'Tampilan'], ['formulir', 'Formulir naskah']];
   const opsiWeb = (cuplikan) => ({
     sampul: async (p) => (p.sampul.jadi || p.sampul.gambar || p.sampul.mini ? (await U.sampulData(p)).depan : ''),
     cuplikan: cuplikan ? async (p) => { if (!(p.naskah || (p.bab_penulis || []).some((b) => b.naskah))) return null; const h = await U.buatPdf(p, { sampul: true, belakang: false, cuplikan: true, maks_px_gambar: 1400, kualitas_gambar: 0.75 }); return h.blob; } : null,
@@ -412,7 +412,7 @@ function tanggalID_(iso) { const b = ['Januari', 'Februari', 'Maret', 'April', '
     S.pk = null; const tab = r.id || 'ekspor'; const pr = S.set.profil; const web = S.set.web; let isi = '';
     const diWeb = S.proyek.filter(PB.diWebsite); const cfc = S.proyek.filter(PB.cfcTerbuka);
     if (tab === 'ekspor') {
-      const cek = W.periksa({ profil: pr, web: S.set.web }, diWeb.map((p) => ({ p, judul: p.judul, adaSampul: !!(p.sampul.jadi || p.sampul.mini || p.sampul.gambar), segera: !PB.sudahTerbit(p) })), cfc);
+      const cek = W.periksa({ profil: pr, web: S.set.web }, diWeb.map((p) => ({ p, judul: p.judul, adaSampul: !!(p.sampul.jadi || p.sampul.mini || p.sampul.gambar), segera: !PB.sudahTerbit(p) })), cfc).concat(root.PBLayanan ? root.PBLayanan.periksa(S.set) : []);
       isi = `<div class="grid2"><div class="panel sorot"><h2>Bangun website</h2><dl class="dl"><dt>Domain</dt><dd>${PB.domain(pr) && !/contoh\.id$/.test(PB.domain(pr)) ? esc(PB.domain(pr)) : '<span class="kuning">belum diisi (Profil → Website)</span>'}</dd><dt>Buku tampil</dt><dd>${diWeb.filter(PB.sudahTerbit).length} terbit · ${diWeb.filter((p) => !PB.sudahTerbit(p)).length} segera terbit</dd><dt>Call for chapter</dt><dd>${cfc.length} dibuka</dd><dt>Kabar manual</dt><dd>${(S.set.kabar || []).length}</dd></dl>
         ${U.f.cek('Sertakan cuplikan PDF tiap buku terbit (lebih lama, untuk Google Scholar)', 'tmp:web_cuplikan', S.tmp && S.tmp.web_cuplikan != null ? S.tmp.web_cuplikan : true)}
         <div class="aksi"><button class="utama" data-aksi="web-pratinjau">Pratinjau website</button><button class="emas" data-aksi="web-zip">⬇ Ekspor ZIP untuk diunggah</button></div>
@@ -424,8 +424,10 @@ function tanggalID_(iso) { const b = ['Januari', 'Februari', 'Maret', 'April', '
     } else if (tab === 'buku') {
       const daftar = S.proyek.filter((p) => !['ditolak', 'arsip'].includes(p.status)).sort((a, b) => (b.diubah || '').localeCompare(a.diubah || ''));
       isi = `<p class="kecil">Centang buku yang tampil di website. Buku tanpa tanggal terbit (atau tanggalnya di masa depan) tampil dengan label "Segera terbit". Saat paket ISBN diunduh, buku otomatis dicentang karena halaman katalognya wajib ada saat pengajuan.</p><table class="tabel"><tr><th>Tampil</th><th>Buku</th><th>Status</th><th>Alamat halaman</th><th>Kelengkapan</th></tr>${daftar.map((p) => `<tr><td><input type="checkbox" data-web-tampil="${p.id}"${p.web.tampil ? ' checked' : ''}></td><td><a href="#/proyek/${p.id}/isbn">${esc(p.judul || '(tanpa judul)')}</a><div class="kecil">${esc(PB.jenis(p).nama)}</div></td><td>${PB.sudahTerbit(p) ? '<span class="badge b-selesai">Terbit</span>' : '<span class="badge b-peringatan">Segera terbit</span>'}</td><td class="kecil"><code>buku/${esc(PB.slugBuku(p))}/</code></td><td class="kecil">${[p.sampul.jadi || p.sampul.mini ? '' : 'sampul', p.metadata.sinopsis ? '' : 'sinopsis', PB.sudahTerbit(p) && !p.metadata.url_gplay ? 'tautan Google Play' : '', PB.sudahTerbit(p) && !p.metadata.harga_jual ? 'harga' : ''].filter(Boolean).map((x) => `<span class="kuning">${x}</span>`).join(', ') || '<span class="hijau">lengkap</span>'}</td></tr>`).join('') || '<tr><td colspan="5" class="kosong">Belum ada proyek.</td></tr>'}</table>`;
+    } else if (tab === 'layanan') {
+      isi = root.PBHalLayanan ? root.PBHalLayanan.panel() : '<p>Modul layanan belum dimuat. Muat ulang dashboard.</p>';
     } else if (tab === 'konten') {
-      isi = `<p class="kecil">Teks website. Tulis **tebal** dengan dua bintang. Jangan mencantumkan harga jasa atau kalimat yang menawarkan ISBN.</p><div class="grid2"><div>
+      isi = `<p class="kecil">Teks website. Tulis **tebal** dengan dua bintang. Harga jasa cukup diatur di tab Layanan Penerbitan, dan jangan menulis kalimat yang menawarkan ISBN.</p><div class="grid2"><div>
         ${S.set.profil.tagline ? `<p class="kecil"><b>Slogan beranda:</b> ${esc(S.set.profil.tagline)} <span class="redup">(dari Pengaturan → Profil → Tagline)</span></p>` : U.f.teks('Slogan (judul beranda)', 'set:web.tagline', web.tagline, { ket: 'isi Tagline di Profil agar dipakai di semua tempat' })}${U.f.area('Misi (di bawah slogan)', 'set:web.misi', web.misi, { baris: 3 })}${U.f.area('Tentang kami', 'set:web.tentang', web.tentang, { baris: 5 })}
         ${U.f.area('Lini akademik (panel beranda)', 'set:web.lini_akademik', web.lini_akademik, { baris: 2 })}${U.f.area('Lini novel (panel beranda)', 'set:web.lini_novel', web.lini_novel, { baris: 2 })}
         ${U.f.area('Tiga langkah terbit (satu per baris)', 'set:web.langkah', (web.langkah || []).join('\n'), { tipeData: 'baris', baris: 3 })}

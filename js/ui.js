@@ -11,7 +11,7 @@
   root.PBS = S; root.PBU = U; root.PBHal = HAL; root.PBAksi = AKSI; root.PBUnggah = UNGGAH;
 
   U.esc = PB.esc;
-  const KUNCI_SET = ['profil', 'lini', 'harga', 'pajak', 'royalti', 'perjanjian', 'teks_pola', 'checklist', 'kamus', 'nomor', 'tenggat', 'cadangan_terakhir', 'masa_lisensi', 'web', 'kabar', 'impor_form'];
+  const KUNCI_SET = ['profil', 'lini', 'harga', 'pajak', 'royalti', 'perjanjian', 'teks_pola', 'checklist', 'kamus', 'nomor', 'tenggat', 'cadangan_terakhir', 'masa_lisensi', 'web', 'kabar', 'impor_form', 'layanan'];
   U.muat = async () => {
     await Store.buka();
     S.proyek = (await Store.semua('proyek')).map(PB.migrasi);
@@ -32,6 +32,8 @@
     S.set.web = gpBooks(S.set.web); if (typeof S.set.perjanjian === 'string') S.set.perjanjian = gpBooks(S.set.perjanjian); if (S.set.teks_pola) S.set.teks_pola = gpBooks(S.set.teks_pola);
     S.set.web.template_drive = Object.assign({ akademik: '', book_chapter: '', novel: '', folder: '' }, S.set.web.template_drive || {});
     S.set.kabar = S.set.kabar || []; S.set.impor_form = S.set.impor_form || [];
+    // v1.11: Layanan Penerbitan (laman harga di website), tiap layanan tertaut ke satu baris Daftar harga
+    if (root.PBLayanan) { const awal = !S.set.layanan; S.set.layanan = root.PBLayanan.siapkan(S.set.layanan); if (awal) await Store.simpan('layanan', S.set.layanan); if (root.PBLayanan.sinkronHarga(S.set)) await Store.simpan('harga', S.set.harga); }
     S.set.pajak = Object.assign({}, D.PAJAK_BAWAAN, S.set.pajak || {}); S.set.royalti = Object.assign({}, D.ROYALTI_BAWAAN, S.set.royalti || {});
     if (!S.set.checklist) S.set.checklist = PB.salin(D.CHECKLIST);
     S.set.kamus = S.set.kamus || []; S.set.nomor = S.set.nomor || {}; S.set.tenggat = Object.assign({}, D.TENGGAT, S.set.tenggat || {}); S.set.masa_lisensi = S.set.masa_lisensi || 5;

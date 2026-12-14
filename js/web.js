@@ -6,7 +6,8 @@
    chapter, tentang, kebijakan editorial, kabar, kontak, sitemap.
    HANYA konten publik yang diekspor: sampul, sinopsis, cuplikan, profil.
    Naskah lengkap, invoice, kontak penulis, dan data keuangan tidak pernah
-   ikut. Website tidak memuat harga jasa penerbitan (Perpusnas 11/2025 Ps. 5).
+   ikut. Harga jasa hanya tampil di laman Layanan Penerbitan (layanan.js), tanpa
+   menyebut ISBN (Perpusnas 11/2025 Ps. 5 ayat 2 huruf a).
    ========================================================================== */
 (function (root) {
   'use strict';
@@ -113,7 +114,7 @@ footer.situs{background:#14171f;color:#c8ccd4;padding:56px 0 30px;margin-top:40p
 @media (prefers-reduced-motion:reduce){*{transition:none!important;scroll-behavior:auto!important}.muncul{opacity:1;transform:none}}
 @media(max-width:700px){header.situs .wadah{flex-wrap:wrap;gap:4px 12px;padding-top:10px;padding-bottom:6px}.merek span{white-space:nowrap}nav.utama{width:100%;margin:0 -6px}}
 @media(max-width:900px){.hero .wadah,.hero-buku .wadah,.isi-buku,.pita-penulis,.dua-lini,footer.situs .wadah{grid-template-columns:1fr}.langkah,.kabar-grid{grid-template-columns:1fr}.tumpukan{height:330px;max-width:420px}.tumpukan img{width:170px}.hero-buku .wadah{gap:30px}.hero-buku .sampul{max-width:220px}section{padding:52px 0}.filter input{margin-left:0;min-width:0;width:100%}.pita-penulis{padding:36px 26px}}
-`;
+` + (root.PBLayanan ? root.PBLayanan.css() : '');
   W.js = () => `(function(){
 var io='IntersectionObserver' in window?new IntersectionObserver(function(e){e.forEach(function(x){if(x.isIntersecting){x.target.classList.add('tampak');io.unobserve(x.target);}});},{threshold:.12}):null;
 document.querySelectorAll('.muncul').forEach(function(el){io?io.observe(el):el.classList.add('tampak');});
@@ -124,7 +125,7 @@ var g=document.getElementById('katalog');if(g){var f='semua',q='',btn=document.q
 var p=new URLSearchParams(location.search).get('lini');if(p){f=p;}
 function jalan(){var n=0;g.querySelectorAll('.kartu-buku').forEach(function(el){var ok=(f==='semua'||el.dataset.lini===f||(f==='segera'&&el.dataset.status==='segera'))&&(!q||el.dataset.cari.indexOf(q)>-1);el.style.display=ok?'':'none';if(ok)n++;});btn.forEach(function(b){b.classList.toggle('aktif',b.dataset.f===f);});document.getElementById('kosong').style.display=n?'none':'';}
 btn.forEach(function(b){b.addEventListener('click',function(){f=b.dataset.f;jalan();});});if(inp)inp.addEventListener('input',function(){q=inp.value.toLowerCase().trim();jalan();});jalan();}
-})();`;
+})();` + (root.PBLayanan ? '\n' + root.PBLayanan.js() : '');
 
   // ---------------- kerangka halaman ----------------
   const NAV = [['katalog/', 'Katalog'], ['untuk-penulis/', 'Untuk Penulis'], ['tentang/', 'Tentang'], ['kontak/', 'Kontak']];
@@ -133,7 +134,7 @@ btn.forEach(function(b){b.addEventListener('click',function(){f=b.dataset.f;jala
     const og = o.og ? (C.dasar ? C.dasar + o.og : akar + o.og) : (C.dasar ? C.dasar + 'assets/og.jpg' : akar + 'assets/og.jpg');
     const judul = o.judul ? `${o.judul} · ${pr.merek}` : `${pr.merek} · ${C.web.tagline}`;
     const desk = W.ringkas(o.deskripsi || C.web.misi || '', 160);
-    const nav = NAV.map(([href, t]) => `<a href="${akar}${href}"${o.path.startsWith(href) ? ' class="aktif"' : ''}>${t}</a>`).join('');
+    const nav = (C.layanan ? [NAV[0], ['layanan/', 'Layanan']].concat(NAV.slice(1)) : NAV).map(([href, t]) => `<a href="${akar}${href}"${o.path.startsWith(href) ? ' class="aktif"' : ''}>${t}</a>`).join('');
     return `<!DOCTYPE html>
 <html lang="id">
 <head>
@@ -169,7 +170,7 @@ ${W.kaki(C, akar)}
   };
   W.kaki = (C, akar) => { const pr = C.profil; const wa = PB.waLink(pr.wa || pr.telepon, `Halo ${pr.merek}, saya ingin bertanya.`);
     return `<footer class="situs"><div class="wadah"><div><h3>${h(pr.merek)}</h3><p>${h(C.web.tagline)}</p><p class="kecil">${h(pr.nama_pt)}${pr.nib ? ` · NIB ${h(pr.nib)}` : ''}<br>${h([pr.alamat, pr.kota, pr.provinsi, pr.kode_pos].filter(Boolean).join(', '))}</p></div>
-<div><h3>Jelajahi</h3><p><a href="${akar}katalog/">Katalog buku</a><br><a href="${akar}untuk-penulis/">Untuk penulis</a><br><a href="${akar}kebijakan/">Kebijakan editorial</a><br><a href="${akar}kabar/">Kabar</a><br><a href="${akar}tentang/">Tentang kami</a></p></div>
+<div><h3>Jelajahi</h3><p><a href="${akar}katalog/">Katalog buku</a><br>${C.layanan ? `<a href="${akar}layanan/">Layanan penerbitan</a><br>` : ''}<a href="${akar}untuk-penulis/">Untuk penulis</a><br><a href="${akar}kebijakan/">Kebijakan editorial</a><br><a href="${akar}kabar/">Kabar</a><br><a href="${akar}tentang/">Tentang kami</a></p></div>
 <div><h3>Hubungi</h3><p>${pr.email ? `<a href="mailto:${h(pr.email)}">${h(pr.email)}</a><br>` : ''}${wa ? `<a href="${h(wa)}" target="_blank" rel="noopener">WhatsApp ${h(pr.wa || pr.telepon)}</a><br>` : ''}${C.web.instagram || pr.instagram ? `<a href="https://instagram.com/${h(String(C.web.instagram || pr.instagram).replace(/^@/, ''))}" target="_blank" rel="noopener">Instagram @${h(String(C.web.instagram || pr.instagram).replace(/^@/, ''))}</a>` : ''}</p></div>
 <div class="bawah">© ${new Date().getFullYear()} ${h(pr.nama_pt || pr.merek)}. Hak cipta dilindungi.${pr.nama_pt && pr.merek && pr.nama_pt !== pr.merek ? ` ${h(pr.merek)} adalah merek penerbitan ${h(pr.nama_pt)}.` : ''}</div></div></footer>`; };
 
@@ -193,11 +194,21 @@ ${W.kaki(C, akar)}
 
   // ---------------- membangun seluruh situs ----------------
   // opsi: { sampul(p) → dataURL, cuplikan(p) → Blob|null, template(jenis) → Blob, progres(teks) }
+  // konteks bersama semua halaman (juga untuk pratinjau cepat laman Layanan)
+  W.konteks = (S) => {
+    const set = S.set; const pr = set.profil; const web = Object.assign({}, D.WEB_BAWAAN, set.web || {}); if (pr.tagline) web.tagline = pr.tagline;
+    const LY = root.PBLayanan; const layanan = !!(LY && set.layanan && LY.tampil(set).laman);
+    return { profil: pr, web, tema: W.tema(set), dasar: PB.urlDasar(pr), set, adaLogo: !!pr.logo, formNaskah: pr.form_naskah || '', layanan };
+  };
+  // laman Layanan Penerbitan (null bila dimatikan atau tidak ada layanan aktif)
+  W.halLayanan = (C, cfc, kini) => {
+    const isi = C.layanan ? root.PBLayanan.halaman(C, cfc, kini) : null; if (!isi) return null;
+    return W.halaman(C, { path: 'layanan/index.html', judul: 'Layanan Penerbitan', deskripsi: `Layanan penerbitan buku digital ${C.profil.merek}: paket, harga mulai dari, dan alur kerja.`, isi });
+  };
   W.bangun = async (S, opsi) => {
-    opsi = opsi || {}; const prog = opsi.progres || (() => {}); const set = S.set; const pr = set.profil; const web = Object.assign({}, D.WEB_BAWAAN, set.web || {}); if (pr.tagline) web.tagline = pr.tagline; const tema = W.tema(set);
-    const kamus = Object.fromEntries(S.penulis.map((x) => [x.id, x])); const dasar = PB.urlDasar(pr);
+    opsi = opsi || {}; const prog = opsi.progres || (() => {}); const C = W.konteks(S); const { set, web, tema, dasar } = C; const pr = C.profil;
+    const kamus = Object.fromEntries(S.penulis.map((x) => [x.id, x]));
     const files = {}; const tambah = (path, isi) => { files[path] = isi; };
-    const C = { profil: pr, web, tema, dasar, set, adaLogo: !!pr.logo, formNaskah: pr.form_naskah || '' };
     const sitemap = [];
     // ---- aset ----
     tambah('assets/gaya.css', { teks: W.css(tema) }); tambah('assets/situs.js', { teks: W.js() });
@@ -233,6 +244,7 @@ ${W.kaki(C, akar)}
     const kutipan = []; buku.forEach((b) => String(b.p.promosi.kutipan_teks || '').split(/\n\s*\n/).map((x) => x.trim()).filter((x) => x && x.length < 320).forEach((t) => kutipan.push({ t, s: `${b.judul}, ${b.byline}`, u: `buku/${b.slug}/` })));
     tambah('index.html', { teks: halBeranda(C, buku, terbit, segera, kutipan, kabar, cfc, S) }); sitemap.push('');
     tambah('katalog/index.html', { teks: halKatalog(C, buku) }); sitemap.push('katalog/');
+    const hl = W.halLayanan(C, cfc); if (hl) { tambah('layanan/index.html', { teks: hl }); sitemap.push('layanan/'); }
     tambah('untuk-penulis/index.html', { teks: halPenulis(C, cfc, tpl, kamus) }); sitemap.push('untuk-penulis/');
     tambah('tentang/index.html', { teks: halTentang(C) }); sitemap.push('tentang/');
     tambah('kebijakan/index.html', { teks: halKebijakan(C) }); sitemap.push('kebijakan/');
@@ -245,7 +257,7 @@ ${W.kaki(C, akar)}
     if (dasar) { tambah('sitemap.xml', { teks: `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${sitemap.map((u) => `  <url><loc>${h(dasar + u)}</loc></url>`).join('\n')}\n</urlset>\n` }); tambah('robots.txt', { teks: `User-agent: *\nAllow: /\nSitemap: ${dasar}sitemap.xml\n` }); }
     const dom = PB.domain(pr); if (dom && !/github\.io$/i.test(dom) && !/contoh\.id$/.test(dom)) tambah('CNAME', { teks: dom + '\n' });
     tambah('BACA-DULU.txt', { teks: W.petunjuk(pr) });
-    return { files, buku, cfc, kabar, peringatan: W.periksa(C, buku, cfc) };
+    return { files, buku, cfc, kabar, peringatan: W.periksa(C, buku, cfc).concat(root.PBLayanan ? root.PBLayanan.periksa(set) : []) };
   };
 
   // peringatan sebelum unggah
@@ -281,7 +293,7 @@ ${W.kaki(C, akar)}
 ${buku.length ? `<section class="rapat"><div class="wadah"><div style="display:flex;justify-content:space-between;align-items:end;gap:20px;flex-wrap:wrap"><div><span class="label">Rak terbaru</span><h2>Baru terbit${segera.length ? ' & segera terbit' : ''}</h2></div><a href="katalog/">Semua buku →</a></div><div class="rak">${segera.concat(terbit).slice(0, 12).map((b) => kartuBuku(C, b, akar)).join('')}</div></div></section>` : ''}
 <section><div class="wadah dua-lini"><a class="panel-lini akademik muncul" href="katalog/?lini=akademik" style="text-decoration:none"><span class="hiasan">A</span><span class="label" style="color:#fff;opacity:.8">Lini</span><h2>Akademik</h2><p>${h(web.lini_akademik)}</p><span style="color:#fff;font-weight:700">Lihat buku akademik →</span></a><a class="panel-lini novel muncul" href="katalog/?lini=novel" style="text-decoration:none"><span class="hiasan">N</span><span class="label" style="color:#fff;opacity:.8">Lini</span><h2>Novel</h2><p>${h(web.lini_novel)}</p><span style="color:#fff;font-weight:700">Lihat novel →</span></a></div></section>
 ${kutipan.length ? `<section class="kutipan"><div class="wadah"><span class="label">Dari buku kami</span><blockquote><span id="kutipan-teks">${h(kutipan[0].t)}</span><a href="${kutipan[0].u}" style="text-decoration:none"><cite id="kutipan-sumber">${h(kutipan[0].s)}</cite></a></blockquote><script type="application/json" id="data-kutipan">${JSON.stringify(kutipan).replace(/</g, '\\u003c')}</script></div></section>` : ''}
-<section><div class="wadah"><div class="pita-penulis muncul"><div><span class="label">Untuk penulis</span><h2>Punya naskah? Terbitkan bersama kami.</h2><div class="langkah" style="grid-template-columns:1fr;gap:10px;margin-top:18px">${(web.langkah || []).map((x) => `<p style="margin:0">✦ ${h(x)}</p>`).join('')}</div></div><div class="tombol-baris" style="justify-content:flex-start"><a class="tombol emas" href="untuk-penulis/">Panduan & kirim naskah</a>${cfc.length ? `<a class="tombol putih-garis" href="untuk-penulis/#call-for-chapter">Call for chapter (${cfc.length})</a>` : ''}</div></div></div></section>
+<section><div class="wadah"><div class="pita-penulis muncul"><div><span class="label">Untuk penulis</span><h2>Punya naskah? Terbitkan bersama kami.</h2><div class="langkah" style="grid-template-columns:1fr;gap:10px;margin-top:18px">${(web.langkah || []).map((x) => `<p style="margin:0">✦ ${h(x)}</p>`).join('')}</div></div><div class="tombol-baris" style="justify-content:flex-start"><a class="tombol emas" href="untuk-penulis/">Panduan & kirim naskah</a>${C.layanan ? '<a class="tombol putih" href="layanan/">Layanan penerbitan</a>' : ''}${cfc.length ? `<a class="tombol putih-garis" href="untuk-penulis/#call-for-chapter">Call for chapter (${cfc.length})</a>` : ''}</div></div></div></section>
 ${kabar.length ? `<section class="rapat"><div class="wadah"><div style="display:flex;justify-content:space-between;align-items:end"><div><span class="label">Kabar</span><h2>Kabar terbaru</h2></div><a href="kabar/">Semua kabar →</a></div><div class="kabar-grid">${kabar.slice(0, 3).map((k) => kartuKabar(k, akar)).join('')}</div></div></section>` : ''}`;
     return W.halaman(C, { path: 'index.html', isi, meta: `<script type="application/ld+json">${JSON.stringify({ '@context': 'https://schema.org', '@type': 'Organization', name: C.profil.merek, legalName: C.profil.nama_pt, url: C.dasar || undefined, email: C.profil.email || undefined }).replace(/</g, '\\u003c')}</script>` });
   };
@@ -323,7 +335,7 @@ ${!b.segera ? `<div class="kotak"><h3>Cara mengutip (APA)</h3><div class="kutip"
   // ---------------- untuk penulis ----------------
   const halPenulis = (C, cfc, tpl, kamus) => {
     const web = C.web; const pr = C.profil; const wa = PB.waLink(pr.wa || pr.telepon, `Halo ${pr.merek}, saya ingin informasi skema penerbitan.`);
-    const isi = `<div class="halaman-kepala"><div class="wadah"><span class="label">Untuk penulis</span><h1>Terbitkan karya Anda bersama ${h(pr.merek)}</h1><p>Kami menerbitkan buku akademik dan novel dalam format digital. Berikut alur, ketentuan naskah, dan cara mengirimkannya.</p><div class="tombol-baris">${C.formNaskah ? `<a class="tombol" href="${h(C.formNaskah)}" target="_blank" rel="noopener">Kirim naskah</a>` : ''}${wa ? `<a class="tombol garis" href="${h(wa)}" target="_blank" rel="noopener">Tanya skema via WhatsApp</a>` : ''}</div></div></div>
+    const isi = `<div class="halaman-kepala"><div class="wadah"><span class="label">Untuk penulis</span><h1>Terbitkan karya Anda bersama ${h(pr.merek)}</h1><p>Kami menerbitkan buku akademik dan novel dalam format digital. Berikut alur, ketentuan naskah, dan cara mengirimkannya.</p><div class="tombol-baris">${C.formNaskah ? `<a class="tombol" href="${h(C.formNaskah)}" target="_blank" rel="noopener">Kirim naskah</a>` : ''}${C.layanan ? '<a class="tombol emas" href="../layanan/">Lihat layanan penerbitan</a>' : ''}${wa ? `<a class="tombol garis" href="${h(wa)}" target="_blank" rel="noopener">Tanya skema via WhatsApp</a>` : ''}</div></div></div>
 <section class="rapat"><div class="wadah"><h2>Alur penerbitan</h2><div class="langkah">${(web.langkah || []).map((x) => `<div class="muncul"><p style="margin:0;font-weight:600">${h(x)}</p></div>`).join('')}</div></div></section>
 <section class="rapat"><div class="wadah prosa"><h2>Skema penerbitan</h2>${W.md(web.skema)}</div></section>
 <section class="rapat"><div class="wadah"><div class="isi-buku" style="grid-template-columns:1fr 1fr"><div><h2>Ketentuan naskah</h2><ul>${(web.standar || []).map((x) => `<li>${h(x)}</li>`).join('')}</ul><p><a href="../kebijakan/">Baca kebijakan editorial →</a></p></div>

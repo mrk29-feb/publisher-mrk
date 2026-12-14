@@ -1,4 +1,4 @@
-# Publisher Studio MRK (v1.9.0)
+# Publisher Studio MRK (v1.11.0)
 
 Dashboard penerbit buku digital untuk GitHub Pages, **tanpa AI**. Satu tempat untuk seluruh alur satu buku: naskah .docx → cek template → penilaian & telaah → pemeriksaan bahasa → layout PDF/EPUB → sampul & promosi → berkas ISBN → terbit (Google Play, website, Google Scholar) → pascaterbit (serah simpan, HKI, surat keterangan), ditambah modul bisnis dan laporan keuangan.
 
@@ -20,6 +20,7 @@ Lini awal: **Akademik** (buku ajar, buku referensi, monograf, book chapter) dan 
 | `js/dokumen.js` | Dokumen administrasi dalam PDF dan .docx |
 | `js/bisnis.js` | Harga, invoice, royalti, laporan keuangan cash basis |
 | `js/bisac.js` | Daftar kode subjek BISAC pilihan dan pencarian/saran kode |
+| `js/layanan.js`, `js/hal-layanan.js` | Layanan Penerbitan: daftar layanan dengan tombol tampil/sembunyi, promo awal, laman `<website>/layanan/` |
 | `js/kado.js`, `js/hal-kado.js` | Menu Kotak Kado: kado novel bernama penerima (cicip atau utuh), kunci kode, EPUB/PDF bertanda, undangan, kirim ke website |
 | `situs-kado/` | Templat halaman penerima di `<website>/kado/`: kotak berpita, surat dari Lia, pembaca dengan pita pembatas, story dan video 7 detik (MP4 via WebCodecs, pustaka `mp4-muxer.js` dan `fix-webm-duration.js` berlisensi MIT) |
 | `js/hal-hki.js` | Menu HKI: formulir data ciptaan, KTP, surat pernyataan, persetujuan, status pencatatan |
@@ -29,7 +30,15 @@ Lini awal: **Akademik** (buku ajar, buku referensi, monograf, book chapter) dan 
 | `tests/` | Uji otomatis (tidak wajib diunggah ke Pages) |
 
 ## Website penerbit
-Menu **Website → Ekspor** membangun seluruh website statis (ZIP). Unggah isinya ke repository GitHub milik akun penerbit, aktifkan GitHub Pages, lalu pasang domain sendiri (petunjuk lengkap ada di `BACA-DULU.txt` di dalam ZIP). Website hanya memuat konten publik dan tidak memajang harga jasa penerbitan.
+Menu **Website → Ekspor** membangun seluruh website statis (ZIP). Unggah isinya ke repository GitHub milik akun penerbit, aktifkan GitHub Pages, lalu pasang domain sendiri (petunjuk lengkap ada di `BACA-DULU.txt` di dalam ZIP). Website hanya memuat konten publik. Harga jasa hanya muncul di laman Layanan Penerbitan sebagai harga "mulai dari".
+
+## Layanan Penerbitan
+Menu **Website → Layanan Penerbitan** mengatur laman `<website>/layanan/`.
+1. Setiap layanan punya tombol **Tampil di website**. Layanan yang dimatikan tetap tersimpan dan tetap bisa dipakai di invoice. Tambah, ubah, urutkan (↑ ↓), atau hapus layanan di sana. Harga ikut ke Bisnis → Daftar harga (baris bertanda "Layanan Penerbitan"), dan sebaliknya.
+2. Kartu di website memuat nama, harga "mulai dari", 3–5 manfaat, detail alur yang bisa dibuka, pita unggulan (opsional), dan tombol **Hubungi Kami** yang membuka WhatsApp dengan nama paket. Tidak ada keranjang, formulir bayar, atau nomor rekening.
+3. **Promo** (mis. Program Perintis): nyala/mati, persen, tanggal berakhir (akhir hari WITA), kuota, dan kuota terpakai. Kartu menampilkan harga coret, harga promo (dibulatkan ke bawah ke ribuan, bisa diubah), dan sisa kuota. Promo hilang otomatis setelah tanggal berakhir (dicek di browser pengunjung), saat kuota penuh, atau saat dimatikan. Kuota terpakai diperbarui manual, lalu terbitkan ulang website.
+4. Kata ISBN tidak boleh muncul di laman ini (Perpusnas 11/2025 Pasal 5 ayat 2 huruf a). Layanan yang teksnya menyebut ISBN tidak ditampilkan dan muncul peringatan merah.
+5. **Pratinjau laman** untuk melihat hasilnya, lalu **Terbitkan website** (atau Website → Ekspor & unggah).
 
 ## Kotak Kado
 Menu **Kotak Kado** membuat kado novel bernama penerima dari novel yang tata letaknya sudah Selesai.
@@ -60,5 +69,6 @@ Semua data (proyek, naskah, penulis, keuangan, pengaturan) tersimpan **di browse
 node tests/uji_periksa.js
 node tests/uji_penomoran.js
 node tests/uji_bisnis.js
+node tests/uji_layanan.js
 python3 tests/buat_fixture.py && python3 tests/uji_browser.py   # butuh python-docx, Pillow, Playwright
 ```

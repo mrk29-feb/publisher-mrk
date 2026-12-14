@@ -6,7 +6,7 @@
 (function (root) {
   'use strict';
   const D = {};
-  D.VERSI = '1.10.2';
+  D.VERSI = '1.11.0';
 
   // ------------------------------------------------------------------
   // Alur kerja satu buku. Tidak ada tahap yang mengunci tahap lain:
@@ -97,7 +97,8 @@
   // ------------------------------------------------------------------
   // WEBSITE PENERBIT (statis). Semua teks bisa diubah di menu Website → Konten.
   // Aturan: website tidak mempromosikan jasa penerbitan yang menawarkan ISBN
-  // (Peraturan Perpusnas 11/2025 Pasal 5), jadi harga jasa tidak dipajang.
+  // (Peraturan Perpusnas 11/2025 Pasal 5). Harga jasa hanya tampil di laman
+  // Layanan Penerbitan (D.LAYANAN_BAWAAN), tanpa menyebut ISBN.
   // ------------------------------------------------------------------
   D.WEB_BAWAAN = {
     tagline: 'Buku digital yang bermutu, dari kampus dan dari hati.',
@@ -131,6 +132,37 @@
     template_drive: { akademik: '', book_chapter: '', novel: '', folder: '' },
     ambang_statistik: 10,
     instagram: ''
+  };
+  // ------------------------------------------------------------------
+  // LAYANAN PENERBITAN (laman <website>/layanan/). Semua bisa diubah di
+  // Website → Layanan Penerbitan. Larangan: jangan menyebut ISBN di laman ini,
+  // di nama paket, atau di manfaatnya (Perpusnas 11/2025 Pasal 5 ayat 2 huruf a).
+  // Placeholder: {website} {merek} {persen} {kuota} {sisa} {sampai}
+  // ------------------------------------------------------------------
+  D.LAYANAN_BAWAAN = {
+    tampil: true,
+    pengantar: 'Pilih paket yang sesuai dengan naskah Anda. Harga yang tertera adalah harga mulai dari. Rincian akhir kami sampaikan lewat WhatsApp setelah kami melihat naskah Anda.',
+    langkah: ['Klik Hubungi Kami dan ceritakan naskah Anda.', 'Kami kirimkan rincian layanan dan perjanjian penerbitan.', 'Naskah diproses bersama Anda hingga terbit.'],
+    catatan: 'Semua paket untuk buku digital (e-book). Perjanjian dan pembayaran dilakukan setelah konsultasi, tidak melalui website ini.',
+    promo: { aktif: true, nama: 'Program Perintis', persen: 30, sampai: '2027-01-31', kuota: 10, terpakai: 0, bulat: 1000, teks: 'Hemat {persen}% untuk {kuota} penulis pertama yang bergabung bersama {merek}.' },
+    items: [
+      { id: 'terbit_novel', aktif: true, nama: 'Terbit Ebook Novel', lini: 'novel', harga: 349000, satuan: 'judul', unggulan: true, label: 'Rekomendasi', promo: true,
+        ringkas: 'Novel Anda terbit sebagai e-book yang rapi, nyaman dibaca di ponsel, dan siap dipromosikan.',
+        manfaat: ['Pemeriksaan ejaan dan tanda baca', 'Tata letak isi khas {merek} untuk PDF dan EPUB, lengkap dengan halaman hak cipta', 'Desain sampul depan', 'Terbit di Google Play Books dan punya halaman buku di {website}', 'Kartu promosi siap unggah untuk media sosial'],
+        alur: ['Konsultasi dan kirim naskah lewat WhatsApp.', 'Perjanjian penerbitan.', 'Pemeriksaan naskah dan revisi bersama penulis.', 'Tata letak isi dan desain sampul, lalu persetujuan akhir.', 'Terbit di Google Play Books dan {website}.'] },
+      { id: 'terbit_akademik', aktif: true, nama: 'Terbit Ebook Akademik', lini: 'akademik', harga: 449000, satuan: 'judul', unggulan: false, label: '', promo: true,
+        ringkas: 'Untuk buku ajar, buku referensi, dan monograf: rapi, mudah dikutip, dan mudah ditemukan mesin pencari ilmiah.',
+        manfaat: ['Proofreading bahasa, kutipan, dan daftar pustaka', 'Tata letak akademik: daftar isi, tabel, gambar, dan daftar pustaka', 'Desain sampul depan', 'Terbit di Google Play Books dan punya halaman buku di {website}', 'Didaftarkan ke Google Scholar, dengan cara mengutip yang siap disalin'],
+        alur: ['Konsultasi dan kirim naskah dalam template penerbit.', 'Penilaian kelayakan dan perjanjian penerbitan.', 'Proofreading dan revisi bersama penulis.', 'Tata letak, desain sampul, dan persetujuan akhir.', 'Terbit, halaman buku tayang, lalu didaftarkan ke Google Scholar. Waktu terindeks ditentukan oleh Google.'] },
+      { id: 'book_chapter', aktif: true, nama: 'Book Chapter', lini: 'akademik', harga: 175000, satuan: 'bab', unggulan: false, label: '', promo: true, cfc: true,
+        ringkas: 'Tulis satu bab dalam buku kolaboratif bertema. Setiap buku membuka 10 bab untuk dipilih para penulis.',
+        manfaat: ['Pilih satu bab yang masih tersedia', 'Penyuntingan dan tata letak seragam untuk seluruh buku', 'Nama penulis tercantum di bab dan daftar isi', 'Terbit di Google Play Books dan punya halaman buku di {website}', 'Cara mengutip per bab di halaman buku'],
+        alur: ['Pilih tema buku dan bab yang masih tersedia.', 'Kirim abstrak, lalu naskah bab lengkap.', 'Penyuntingan dan revisi.', 'Tata letak buku utuh dan persetujuan akhir.', 'Terbit bersama seluruh penulis.'] },
+      { id: 'rilis_novel', aktif: true, nama: 'Rilis Digital Novel', lini: 'novel', harga: 199000, satuan: 'judul', unggulan: false, label: '', promo: true,
+        ringkas: 'Jalur rilis yang ringkas untuk novel yang naskahnya sudah siap: ditata rapi dan langsung tersedia secara digital.',
+        manfaat: ['Tata letak isi khas {merek} untuk PDF dan EPUB', 'Desain sampul depan', 'Terbit di Google Play Books', 'Halaman buku di {website}', 'Proses lebih singkat'],
+        alur: ['Kirim naskah final lewat WhatsApp.', 'Tata letak isi dan desain sampul.', 'Persetujuan akhir penulis.', 'Rilis di Google Play Books dan {website}.'] }
+    ]
   };
   // Tema warna website (bisa diubah; ikuti logo bila sudah ada)
   D.FAQ_SCHOLAR_LAMA = 'Setiap buku memiliki halaman sendiri di website kami dengan data bibliografis lengkap, sehingga mudah ditemukan mesin pencari.';
