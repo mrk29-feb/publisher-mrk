@@ -1,5 +1,14 @@
 # Changelog — Publisher Studio MRK
 
+## v1.12.0 (2026-12-14)
+- Layanan Penerbitan memakai **harga pasti**, bukan "mulai dari". Isian baru per layanan: minimal halaman, halaman termasuk harga, biaya tambahan per kelipatan halaman (bawaan 50), maksimal halaman per bab/karya, jumlah per buku, harga pertama (mis. bab 1), catatan harga, dan harga bundel. Keterangan di kartu dibangun otomatis dari isian itu.
+- Harga baru: Terbit Ebook Novel Rp349.000 (49–250 hlm, +Rp50.000/50 hlm), Terbit Ebook Akademik Rp449.000 (49–200 hlm, +Rp75.000/50 hlm), Book Chapter Rp175.000/bab (maks. 20 hlm, bab 1 posisi penulis pertama Rp225.000), Rilis Digital Novel Rp199.000 (49–250 hlm, +Rp30.000/50 hlm), paket baru **Antologi** Rp125.000/karya (maks. 10 hlm).
+- Kelompok baru **Pengembangan Naskah (Manuscript Development)**: Pengembangan Outline Buku Rp149.000 (dipotong dari Terbit Ebook Akademik bila lanjut dalam 3 bulan) dan Naskah dari Materi Kuliah Rp299.000 (materi hingga 200 hlm; bersama Terbit Ebook Akademik Rp699.000). Bawaannya tidak ikut Program Perintis; bisa dinyalakan per layanan.
+- Tulisan Google Scholar diganti: "dapat ditemukan di Google Scholar melalui Google Books", tanpa janji pendaftaran.
+- Halaman buku book chapter: tombol **Kutip bab ini** per bab dengan sitasi APA lengkap dan tombol salin. Rentang halaman diambil dari hasil tata letak, dan tidak ditulis bila belum ada.
+- Data layanan dari v1.11.0 diperbarui otomatis saat dashboard dibuka; harga dan teks yang sudah Anda ubah tetap dipakai.
+- Saring lini di laman: Fiksi dan Akademik; layanan Umum tampil di semua saringan.
+
 ## v1.11.0 (2026-12-14)
 - **Laman baru Layanan Penerbitan** (`<website>/layanan/`), bergaya LARAYA (navy dan emas): kartu layanan dengan harga "mulai dari", 3–5 manfaat, detail alur yang bisa dibuka, pita unggulan, saring per lini (Novel/Akademik), langkah "Cara memulai", dan tombol **Hubungi Kami** yang membuka WhatsApp dengan nama paketnya. Tanpa keranjang, formulir bayar, atau nomor rekening. Menu situs dan kaki halaman mendapat tautan Layanan.
 - **Website → Layanan Penerbitan**: tambah, ubah, urutkan, hapus layanan, masing-masing dengan tombol Tampil di website. Empat layanan awal: Terbit Ebook Novel (Rp349.000), Terbit Ebook Akademik (Rp449.000), Book Chapter (Rp175.000/bab), Rilis Digital Novel (Rp199.000). Harga tersambung dua arah dengan Bisnis → Daftar harga.

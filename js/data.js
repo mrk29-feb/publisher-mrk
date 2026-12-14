@@ -6,7 +6,7 @@
 (function (root) {
   'use strict';
   const D = {};
-  D.VERSI = '1.11.0';
+  D.VERSI = '1.12.0';
 
   // ------------------------------------------------------------------
   // Alur kerja satu buku. Tidak ada tahap yang mengunci tahap lain:
@@ -140,28 +140,51 @@
   // Placeholder: {website} {merek} {persen} {kuota} {sisa} {sampai}
   // ------------------------------------------------------------------
   D.LAYANAN_BAWAAN = {
-    tampil: true,
-    pengantar: 'Pilih paket yang sesuai dengan naskah Anda. Harga yang tertera adalah harga mulai dari. Rincian akhir kami sampaikan lewat WhatsApp setelah kami melihat naskah Anda.',
+    versi: 2, tampil: true,
+    pengantar: 'Pilih paket yang sesuai dengan naskah Anda. Harga sudah pasti untuk batas halaman yang tertulis di setiap paket, dan biaya tambahan untuk naskah yang lebih tebal juga tertulis di kartunya.',
     langkah: ['Klik Hubungi Kami dan ceritakan naskah Anda.', 'Kami kirimkan rincian layanan dan perjanjian penerbitan.', 'Naskah diproses bersama Anda hingga terbit.'],
     catatan: 'Semua paket untuk buku digital (e-book). Perjanjian dan pembayaran dilakukan setelah konsultasi, tidak melalui website ini.',
+    kelompok: [
+      { id: 'terbit', nama: 'Paket Penerbitan', sub: '', ket: '' },
+      { id: 'naskah', nama: 'Pengembangan Naskah', sub: 'Manuscript Development', ket: 'Untuk naskah yang belum siap terbit. Isi buku tetap karya Anda; kami membantu menyusun kerangka dan alurnya.' }
+    ],
     promo: { aktif: true, nama: 'Program Perintis', persen: 30, sampai: '2027-01-31', kuota: 10, terpakai: 0, bulat: 1000, teks: 'Hemat {persen}% untuk {kuota} penulis pertama yang bergabung bersama {merek}.' },
     items: [
-      { id: 'terbit_novel', aktif: true, nama: 'Terbit Ebook Novel', lini: 'novel', harga: 349000, satuan: 'judul', unggulan: true, label: 'Rekomendasi', promo: true,
+      { id: 'terbit_novel', kelompok: 'terbit', aktif: true, nama: 'Terbit Ebook Novel', lini: 'novel', harga: 349000, satuan: 'judul', unggulan: true, label: 'Rekomendasi', promo: true,
+        hal_min: 49, hal_termasuk: 250, tambah_harga: 50000, tambah_blok: 50,
         ringkas: 'Novel Anda terbit sebagai e-book yang rapi, nyaman dibaca di ponsel, dan siap dipromosikan.',
         manfaat: ['Pemeriksaan ejaan dan tanda baca', 'Tata letak isi khas {merek} untuk PDF dan EPUB, lengkap dengan halaman hak cipta', 'Desain sampul depan', 'Terbit di Google Play Books dan punya halaman buku di {website}', 'Kartu promosi siap unggah untuk media sosial'],
         alur: ['Konsultasi dan kirim naskah lewat WhatsApp.', 'Perjanjian penerbitan.', 'Pemeriksaan naskah dan revisi bersama penulis.', 'Tata letak isi dan desain sampul, lalu persetujuan akhir.', 'Terbit di Google Play Books dan {website}.'] },
-      { id: 'terbit_akademik', aktif: true, nama: 'Terbit Ebook Akademik', lini: 'akademik', harga: 449000, satuan: 'judul', unggulan: false, label: '', promo: true,
+      { id: 'terbit_akademik', kelompok: 'terbit', aktif: true, nama: 'Terbit Ebook Akademik', lini: 'akademik', harga: 449000, satuan: 'judul', unggulan: false, label: '', promo: true,
+        hal_min: 49, hal_termasuk: 200, tambah_harga: 75000, tambah_blok: 50,
         ringkas: 'Untuk buku ajar, buku referensi, dan monograf: rapi, mudah dikutip, dan mudah ditemukan mesin pencari ilmiah.',
-        manfaat: ['Proofreading bahasa, kutipan, dan daftar pustaka', 'Tata letak akademik: daftar isi, tabel, gambar, dan daftar pustaka', 'Desain sampul depan', 'Terbit di Google Play Books dan punya halaman buku di {website}', 'Didaftarkan ke Google Scholar, dengan cara mengutip yang siap disalin'],
-        alur: ['Konsultasi dan kirim naskah dalam template penerbit.', 'Penilaian kelayakan dan perjanjian penerbitan.', 'Proofreading dan revisi bersama penulis.', 'Tata letak, desain sampul, dan persetujuan akhir.', 'Terbit, halaman buku tayang, lalu didaftarkan ke Google Scholar. Waktu terindeks ditentukan oleh Google.'] },
-      { id: 'book_chapter', aktif: true, nama: 'Book Chapter', lini: 'akademik', harga: 175000, satuan: 'bab', unggulan: false, label: '', promo: true, cfc: true,
-        ringkas: 'Tulis satu bab dalam buku kolaboratif bertema. Setiap buku membuka 10 bab untuk dipilih para penulis.',
-        manfaat: ['Pilih satu bab yang masih tersedia', 'Penyuntingan dan tata letak seragam untuk seluruh buku', 'Nama penulis tercantum di bab dan daftar isi', 'Terbit di Google Play Books dan punya halaman buku di {website}', 'Cara mengutip per bab di halaman buku'],
+        manfaat: ['Proofreading bahasa, kutipan, dan daftar pustaka', 'Tata letak akademik: daftar isi, tabel, gambar, dan daftar pustaka', 'Desain sampul depan', 'Terbit di Google Play Books dan punya halaman buku di {website}', 'Dapat ditemukan di Google Scholar melalui Google Books, dengan cara mengutip yang siap disalin'],
+        alur: ['Konsultasi dan kirim naskah dalam template penerbit.', 'Penilaian kelayakan dan perjanjian penerbitan.', 'Proofreading dan revisi bersama penulis.', 'Tata letak, desain sampul, dan persetujuan akhir.', 'Terbit dan halaman buku tayang. Buku dapat ditemukan di Google Scholar melalui Google Books; waktunya ditentukan oleh Google.'] },
+      { id: 'book_chapter', kelompok: 'terbit', aktif: true, nama: 'Book Chapter', lini: 'akademik', harga: 175000, satuan: 'bab', unggulan: false, label: '', promo: true, cfc: true,
+        hal_maks: 20, per_buku: 10, harga_pertama: 225000, ket_pertama: 'Bab 1 (posisi penulis pertama di data buku)',
+        ringkas: 'Tulis satu bab dalam buku kolaboratif bertema. Setiap buku memuat 10 bab yang bisa dipilih para penulis.',
+        manfaat: ['Pilih satu bab yang masih tersedia', 'Penyuntingan dan tata letak seragam untuk seluruh buku', 'Nama penulis tercantum di bab dan daftar isi', 'Terbit di Google Play Books dan punya halaman buku di {website}', 'Tombol Kutip bab ini di halaman buku'],
         alur: ['Pilih tema buku dan bab yang masih tersedia.', 'Kirim abstrak, lalu naskah bab lengkap.', 'Penyuntingan dan revisi.', 'Tata letak buku utuh dan persetujuan akhir.', 'Terbit bersama seluruh penulis.'] },
-      { id: 'rilis_novel', aktif: true, nama: 'Rilis Digital Novel', lini: 'novel', harga: 199000, satuan: 'judul', unggulan: false, label: '', promo: true,
+      { id: 'rilis_novel', kelompok: 'terbit', aktif: true, nama: 'Rilis Digital Novel', lini: 'novel', harga: 199000, satuan: 'judul', unggulan: false, label: '', promo: true,
+        hal_min: 49, hal_termasuk: 250, tambah_harga: 30000, tambah_blok: 50,
         ringkas: 'Jalur rilis yang ringkas untuk novel yang naskahnya sudah siap: ditata rapi dan langsung tersedia secara digital.',
         manfaat: ['Tata letak isi khas {merek} untuk PDF dan EPUB', 'Desain sampul depan', 'Terbit di Google Play Books', 'Halaman buku di {website}', 'Proses lebih singkat'],
-        alur: ['Kirim naskah final lewat WhatsApp.', 'Tata letak isi dan desain sampul.', 'Persetujuan akhir penulis.', 'Rilis di Google Play Books dan {website}.'] }
+        alur: ['Kirim naskah final lewat WhatsApp.', 'Tata letak isi dan desain sampul.', 'Persetujuan akhir penulis.', 'Rilis di Google Play Books dan {website}.'] },
+      { id: 'antologi', kelompok: 'terbit', aktif: true, nama: 'Antologi', lini: 'novel', harga: 125000, satuan: 'karya', unggulan: false, label: '', promo: true,
+        hal_maks: 10,
+        ringkas: 'Buku bersama berisi cerpen atau puisi dari beberapa penulis dalam satu tema.',
+        manfaat: ['Karya Anda terbit bersama penulis lain dalam satu buku bertema', 'Penyuntingan ejaan dan tanda baca', 'Tata letak isi dan desain sampul untuk seluruh buku', 'Nama penulis tercantum di karya dan daftar isi', 'Terbit di Google Play Books dan punya halaman buku di {website}'],
+        alur: ['Tanyakan tema antologi yang sedang dibuka.', 'Kirim karya sesuai tema dan batas halaman.', 'Penyuntingan dan persetujuan penulis.', 'Tata letak buku utuh dan desain sampul.', 'Terbit bersama seluruh penulis.'] },
+      { id: 'outline_buku', kelompok: 'naskah', aktif: true, nama: 'Pengembangan Outline Buku', lini: '', harga: 149000, satuan: 'judul', unggulan: false, label: '', promo: false,
+        catatan_harga: 'Bila Anda lanjut ke Terbit Ebook Akademik dalam 3 bulan, biaya ini dipotong dari harga paketnya.',
+        ringkas: 'Untuk Anda yang sudah punya ide buku tetapi belum punya kerangka. Kami bantu menyusun outline yang siap ditulis.',
+        manfaat: ['Diskusi tujuan buku dan calon pembacanya', 'Kerangka bab dan subbab beserta pokok isinya', 'Saran urutan dan panjang tiap bab', 'Outline dibahas dan dirapikan bersama Anda', 'Isi buku tetap Anda tulis sendiri'],
+        alur: ['Konsultasi ide dan tujuan buku lewat WhatsApp.', 'Kirim bahan awal: ide, daftar topik, atau tulisan yang sudah ada.', 'Kami susun outline bab dan subbab.', 'Outline dibahas dan dirapikan bersama Anda.', 'Anda mulai menulis. Bila lanjut ke Terbit Ebook Akademik dalam 3 bulan, biaya outline dipotong dari paket.'] },
+      { id: 'naskah_materi', kelompok: 'naskah', aktif: true, nama: 'Naskah dari Materi Kuliah', lini: 'akademik', harga: 299000, satuan: 'judul', unggulan: false, label: '', promo: false,
+        hal_termasuk: 200, kata_termasuk: 'materi hingga', bundel_harga: 699000, bundel_dengan: 'Terbit Ebook Akademik',
+        ringkas: 'Untuk dosen yang ingin menjadikan bahan ajar (slide, modul, atau catatan kuliah) sebagai buku. Isinya tetap karya Anda; kami menata alurnya menjadi naskah buku.',
+        manfaat: ['Pemetaan materi kuliah menjadi bab buku', 'Penyusunan urutan dan alur antarbab', 'Penyelarasan gaya bahasa dan format naskah', 'Catatan bagian yang perlu Anda lengkapi', 'Siap lanjut ke paket Terbit Ebook Akademik'],
+        alur: ['Kirim materi kuliah (slide, modul, atau catatan) lewat WhatsApp.', 'Kami petakan materi menjadi rancangan bab.', 'Materi ditata menjadi naskah buku.', 'Anda melengkapi dan menyetujui naskah.', 'Naskah diserahkan kepada Anda, atau langsung lanjut ke Terbit Ebook Akademik.'] }
     ]
   };
   // Tema warna website (bisa diubah; ikuti logo bila sudah ada)

@@ -1,4 +1,4 @@
-# Publisher Studio MRK (v1.11.0)
+# Publisher Studio MRK (v1.12.0)
 
 Dashboard penerbit buku digital untuk GitHub Pages, **tanpa AI**. Satu tempat untuk seluruh alur satu buku: naskah .docx → cek template → penilaian & telaah → pemeriksaan bahasa → layout PDF/EPUB → sampul & promosi → berkas ISBN → terbit (Google Play, website, Google Scholar) → pascaterbit (serah simpan, HKI, surat keterangan), ditambah modul bisnis dan laporan keuangan.
 
@@ -30,15 +30,17 @@ Lini awal: **Akademik** (buku ajar, buku referensi, monograf, book chapter) dan 
 | `tests/` | Uji otomatis (tidak wajib diunggah ke Pages) |
 
 ## Website penerbit
-Menu **Website → Ekspor** membangun seluruh website statis (ZIP). Unggah isinya ke repository GitHub milik akun penerbit, aktifkan GitHub Pages, lalu pasang domain sendiri (petunjuk lengkap ada di `BACA-DULU.txt` di dalam ZIP). Website hanya memuat konten publik. Harga jasa hanya muncul di laman Layanan Penerbitan sebagai harga "mulai dari".
+Menu **Website → Ekspor** membangun seluruh website statis (ZIP). Unggah isinya ke repository GitHub milik akun penerbit, aktifkan GitHub Pages, lalu pasang domain sendiri (petunjuk lengkap ada di `BACA-DULU.txt` di dalam ZIP). Website hanya memuat konten publik. Harga jasa hanya muncul di laman Layanan Penerbitan.
 
 ## Layanan Penerbitan
 Menu **Website → Layanan Penerbitan** mengatur laman `<website>/layanan/`.
-1. Setiap layanan punya tombol **Tampil di website**. Layanan yang dimatikan tetap tersimpan dan tetap bisa dipakai di invoice. Tambah, ubah, urutkan (↑ ↓), atau hapus layanan di sana. Harga ikut ke Bisnis → Daftar harga (baris bertanda "Layanan Penerbitan"), dan sebaliknya.
-2. Kartu di website memuat nama, harga "mulai dari", 3–5 manfaat, detail alur yang bisa dibuka, pita unggulan (opsional), dan tombol **Hubungi Kami** yang membuka WhatsApp dengan nama paket. Tidak ada keranjang, formulir bayar, atau nomor rekening.
-3. **Promo** (mis. Program Perintis): nyala/mati, persen, tanggal berakhir (akhir hari WITA), kuota, dan kuota terpakai. Kartu menampilkan harga coret, harga promo (dibulatkan ke bawah ke ribuan, bisa diubah), dan sisa kuota. Promo hilang otomatis setelah tanggal berakhir (dicek di browser pengunjung), saat kuota penuh, atau saat dimatikan. Kuota terpakai diperbarui manual, lalu terbitkan ulang website.
+1. Setiap layanan punya tombol **Tampil di website** dan masuk ke salah satu kelompok (**Paket Penerbitan** atau **Pengembangan Naskah**). Layanan yang dimatikan tetap tersimpan dan tetap bisa dipakai di invoice. Tambah, ubah, urutkan (↑ ↓), atau hapus layanan di sana. Harga, harga pertama (mis. bab 1), biaya tambahan halaman, dan harga bundel ikut ke Bisnis → Daftar harga (baris bertanda "Layanan Penerbitan"), dan sebaliknya.
+2. Harga pasti. Keterangan di kartu dibangun otomatis dari isian minimal halaman, halaman termasuk harga, biaya tambahan per kelipatan halaman, maksimal halaman per bab/karya, dan jumlah per buku, misalnya "Minimal 49 halaman, termasuk hingga 250 halaman, +Rp50.000 per 50 halaman berikutnya". Kartu juga memuat 3–5 manfaat, detail alur, pita unggulan (opsional), dan tombol **Hubungi Kami** yang membuka WhatsApp dengan nama paket. Tidak ada keranjang, formulir bayar, atau nomor rekening.
+3. **Promo** (mis. Program Perintis) berlaku untuk harga paket dan harga pertama layanan yang ikut promo: nyala/mati, persen, tanggal berakhir (akhir hari WITA), kuota, dan kuota terpakai. Kartu menampilkan harga coret, harga promo (dibulatkan ke bawah ke ribuan, bisa diubah), dan sisa kuota. Promo hilang otomatis setelah tanggal berakhir (dicek di browser pengunjung), saat kuota penuh, atau saat dimatikan. Kuota terpakai diperbarui manual, lalu terbitkan ulang website.
 4. Kata ISBN tidak boleh muncul di laman ini (Perpusnas 11/2025 Pasal 5 ayat 2 huruf a). Layanan yang teksnya menyebut ISBN tidak ditampilkan dan muncul peringatan merah.
 5. **Pratinjau laman** untuk melihat hasilnya, lalu **Terbitkan website** (atau Website → Ekspor & unggah).
+
+Halaman buku book chapter di website punya tombol **Kutip bab ini** di setiap bab: sitasi APA (penulis bab, tahun, judul bab, editor, judul buku, rentang halaman dari hasil tata letak, penerbit, URL) dengan tombol salin. Bila rentang halaman belum ada, halaman tidak ditulis.
 
 ## Kotak Kado
 Menu **Kotak Kado** membuat kado novel bernama penerima dari novel yang tata letaknya sudah Selesai.

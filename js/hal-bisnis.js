@@ -107,7 +107,7 @@
   // ---------------- rincian layanan (PDF untuk calon penulis) ----------------
   AKSI['rincian-layanan'] = () => {
     S.tmp = S.tmp || {}; S.tmp.rincian = S.tmp.rincian || { lingkup: 'akademik', kepada: '', berlaku: PB.tambahHari(PB.hariIni(), 30), catatan: '' }; const r = S.tmp.rincian;
-    U.modal('Rincian layanan untuk calon penulis', `<p class="kecil">Dikirim pribadi lewat WhatsApp atau email kepada yang bertanya atau mengirim naskah. Website hanya memuat harga "mulai dari" untuk layanan yang dinyalakan di Website → Layanan Penerbitan.</p>
+    U.modal('Rincian layanan untuk calon penulis', `<p class="kecil">Dikirim pribadi lewat WhatsApp atau email kepada yang bertanya atau mengirim naskah. Website memuat harga paket untuk layanan yang dinyalakan di Website → Layanan Penerbitan.</p>
       <div class="grid2">${U.f.pilih('Lingkup', 'tmp:rincian.lingkup', r.lingkup, Object.entries(DK.LINGKUP_RINCIAN).map(([v, t]) => ({ v, t })), { render: false })}${U.f.teks('Kepada (opsional)', 'tmp:rincian.kepada', r.kepada)}${U.f.tanggal('Berlaku sampai', 'tmp:rincian.berlaku', r.berlaku)}${U.f.teks('Catatan tambahan (opsional)', 'tmp:rincian.catatan', r.catatan)}</div>
       ${U.f.cek('Pakai gambar tanda tangan & stempel', 'tmp:pakai_ttd', S.tmp.pakai_ttd)}
       <div class="aksi">${U.tombolFormat('rincian-unduh', {}, 'Unduh:')}</div><h3>Pesan pengantar</h3><pre>${esc(pesanRincian())}</pre><button class="kecil" data-aksi="salin-teks" data-teks="${esc(pesanRincian())}">Salin pesan</button>`);

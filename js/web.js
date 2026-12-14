@@ -42,11 +42,14 @@
     const siapa = PB.bookChapter(p) ? (r.editor.length ? gabungNama(r.editor.map((o) => inisial(o.nama))) + (r.editor.length > 1 ? ' (Eds.)' : ' (Ed.)') : '') : gabungNama(r.penulis.map((o) => inisial(o.nama)));
     return { teks: `${siapa ? siapa + ' ' : ''}(${th}). ${judul}. ${profil.merek}.${url ? ' ' + url : ''}`, html: `${h(siapa ? siapa + ' ' : '')}(${h(th)}). <em>${h(judul)}</em>. ${h(profil.merek)}.${url ? ' ' + h(url) : ''}` };
   };
-  W.apaBab = (bab, p, kamus, profil, rentang) => {
+  // sitasi APA satu bab book chapter; halaman hanya ditulis bila rentangnya ada dari hasil tata letak
+  W.apaBab = (bab, p, kamus, profil, rentang, url) => {
     const r = PB.penulisProyek(p, kamus); const th = (p.metadata.tanggal_terbit || '').slice(0, 4) || 's.a.';
     const pen = gabungNama((bab.penulis_ids || []).map((id) => kamus[id]).filter(Boolean).map((o) => inisial(o.nama)));
     const ed = r.editor.map((o) => { const t = o.nama.trim().split(/\s+/); const akhir = t.pop(); return `${t.map((x) => x[0].toUpperCase() + '.').join(' ')} ${akhir}`.trim(); });
-    return `${pen ? pen + ' ' : ''}(${th}). ${bab.judul}. Dalam ${ed.length ? gabungNama(ed) + (ed.length > 1 ? ' (Eds.), ' : ' (Ed.), ') : ''}${p.judul}${rentang ? ` (hlm. ${rentang.dari}–${rentang.sampai})` : ''}. ${profil.merek}.`;
+    const judulBuku = p.judul + (p.subjudul ? ': ' + p.subjudul : ''); const edT = ed.length ? gabungNama(ed) + (ed.length > 1 ? ' (Eds.), ' : ' (Ed.), ') : ''; const hlm = rentang && rentang.dari && rentang.sampai ? ` (hlm. ${rentang.dari}–${rentang.sampai})` : '';
+    const awal = `${pen ? pen + ' ' : ''}(${th}). ${bab.judul}. Dalam ${edT}`; const akhir = `${hlm}. ${profil.merek}.${url ? ' ' + url : ''}`;
+    return { teks: awal + judulBuku + akhir, html: `${h(awal)}<em>${h(judulBuku)}</em>${h(akhir)}` };
   };
 
   // ---------------- gaya & skrip bersama ----------------
@@ -99,7 +102,7 @@ section{padding:72px 0}section.rapat{padding:44px 0}
 .kotak{background:var(--kartu);border:1px solid var(--garis);border-radius:var(--r);padding:24px;margin-bottom:22px}.kotak h3{font-family:var(--sans);font-weight:700;font-size:1rem;letter-spacing:.06em;text-transform:uppercase;color:var(--redup)}
 table.biblio{width:100%;border-collapse:collapse;font-size:.93rem}table.biblio td{padding:7px 0;border-bottom:1px solid var(--garis);vertical-align:top}table.biblio td:first-child{color:var(--redup);width:42%;padding-right:10px}
 .kutip{font-size:.93rem;background:rgba(0,0,0,.035);border-radius:10px;padding:14px;margin-bottom:10px;word-break:break-word}.salin{font:600 .86rem var(--sans);border:1px solid var(--garis);background:#fff;border-radius:99px;padding:8px 14px;cursor:pointer}.salin svg{width:16px;height:16px;vertical-align:-3px;margin-right:6px}.bagi{display:inline-flex;align-items:center;color:var(--tinta,#222)}
-details.toc{border-top:1px solid var(--garis)}details.toc summary{cursor:pointer;padding:14px 0;font-weight:700}details.toc ol{margin:0 0 18px;padding-left:22px}details.toc li{margin:6px 0}details.toc .bab-kutip{font-size:.82rem;color:var(--redup)}
+details.toc{border-top:1px solid var(--garis)}details.toc summary{cursor:pointer;padding:14px 0;font-weight:700}details.toc ol{margin:0 0 18px;padding-left:22px}details.toc li{margin:6px 0}details.toc .bab-kutip{font-size:.86rem;margin:6px 0 4px}details.toc .bab-kutip summary{display:inline-flex;align-items:center;gap:6px;padding:4px 12px;border:1px solid var(--garis);border-radius:99px;font-weight:600;font-size:.8rem;color:var(--utama);background:#fff;list-style:none}details.toc .bab-kutip summary::-webkit-details-marker{display:none}details.toc .bab-kutip summary::before{content:'\\201C';font:700 1rem/1 Georgia,serif;color:var(--aksen)}details.toc .bab-kutip[open] summary{background:var(--utama);color:#fff;border-color:var(--utama)}details.toc .bab-kutip .kutip{margin:10px 0 8px}
 .orang{display:grid;grid-template-columns:auto 1fr;gap:16px;margin-bottom:20px}.orang .inisial{width:56px;height:56px;border-radius:50%;background:var(--aksen);color:#1b1b1b;display:grid;place-items:center;font:400 1.4rem var(--serif)}
 .halaman-kepala{padding:56px 0 30px}.halaman-kepala p{font-size:1.15rem;color:var(--redup);max-width:44em}
 .filter{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:30px}.filter button{font:600 .92rem var(--sans);border:1px solid var(--garis);background:var(--kartu);padding:9px 16px;border-radius:99px;cursor:pointer;color:var(--tinta)}.filter button.aktif{background:var(--utama);border-color:var(--utama);color:#fff}
@@ -203,7 +206,7 @@ ${W.kaki(C, akar)}
   // laman Layanan Penerbitan (null bila dimatikan atau tidak ada layanan aktif)
   W.halLayanan = (C, cfc, kini) => {
     const isi = C.layanan ? root.PBLayanan.halaman(C, cfc, kini) : null; if (!isi) return null;
-    return W.halaman(C, { path: 'layanan/index.html', judul: 'Layanan Penerbitan', deskripsi: `Layanan penerbitan buku digital ${C.profil.merek}: paket, harga mulai dari, dan alur kerja.`, isi });
+    return W.halaman(C, { path: 'layanan/index.html', judul: 'Layanan Penerbitan', deskripsi: `Layanan penerbitan buku digital ${C.profil.merek}: paket penerbitan dan pengembangan naskah, harga, dan alur kerja.`, isi });
   };
   W.bangun = async (S, opsi) => {
     opsi = opsi || {}; const prog = opsi.progres || (() => {}); const C = W.konteks(S); const { set, web, tema, dasar } = C; const pr = C.profil;
@@ -314,7 +317,7 @@ ${kabar.length ? `<section class="rapat"><div class="wadah"><div style="display:
     // daftar isi
     let toc = '';
     try {
-      if (PB.bookChapter(p)) { const aktif = (p.bab_penulis || []).filter((x) => x.status !== 'ditolak' && x.naskah); toc = aktif.map((x, i) => { const rg = ((p.layout && p.layout.rentang_bab) || []).find((r) => r.i === i); const pen = (x.penulis_ids || []).map((id) => PB.namaLengkap(kamus[id])).filter(Boolean).join(', '); return `<li><strong>${h(x.judul)}</strong>${pen ? `<br><span class="redup kecil">${h(pen)}${rg ? ` · hlm. ${rg.dari}–${rg.sampai}` : ''}</span>` : ''}${b.segera ? '' : `<div class="bab-kutip">${h(W.apaBab(x, p, kamus, pr, rg))}</div>`}</li>`; }).join(''); }
+      if (PB.bookChapter(p)) { const aktif = (p.bab_penulis || []).filter((x) => x.status !== 'ditolak' && x.naskah); toc = aktif.map((x, i) => { const rg = ((p.layout && p.layout.rentang_bab) || []).find((r) => r.i === i); const pen = (x.penulis_ids || []).map((id) => PB.namaLengkap(kamus[id])).filter(Boolean).join(', '); return `<li><strong>${h(x.judul)}</strong>${pen ? `<br><span class="redup kecil">${h(pen)}${rg ? ` · hlm. ${rg.dari}–${rg.sampai}` : ''}</span>` : ''}${b.segera ? '' : `<details class="bab-kutip"><summary>Kutip bab ini</summary><div class="kutip" id="kutip-bab-${i + 1}">${W.apaBab(x, p, kamus, pr, rg, urlKutip).html}</div><button type="button" class="salin" data-salin="kutip-bab-${i + 1}">Salin kutipan</button></details>`}</li>`; }).join(''); }
       else { const B = root.PBTata.susunBuku(p, C.set, kamus); toc = B.bab.map((x) => `<li>${h(x.judul)}</li>`).join(''); }
     } catch (e) { toc = ''; }
     const orang = (PB.bookChapter(p) ? b.r.editor : b.r.penulis); const tahun = (md.tanggal_terbit || '').slice(0, 4);
