@@ -280,13 +280,33 @@
     tutupDaftar();
     return out;
   };
+  // Sel gabungan ke bawah (vMerge di Word): sel lanjutan disatukan dengan sel asal di atasnya (rowSpan).
+  // Hanya bila sel asal ada tepat di atas pada kolom dan lebar yang sama, dan tidak melintasi baris judul tabel.
+  T.gabungTabel = (b) => {
+    const kepala = b.kepala && b.baris.length > 1 ? 1 : 0;
+    const rows = b.baris.map((r) => { let k = 0; return r.map((c) => { const o = { c, k, span: c.colspan || 1, rowSpan: 1, tutup: false }; k += o.span; return o; }); });
+    rows.forEach((r, ri) => r.forEach((o) => {
+      if (!o.c.lanjut || ri === 0) return;
+      for (let u = ri - 1; u >= 0; u--) {
+        const a = rows[u].find((x) => x.k === o.k); if (!a || a.span !== o.span) break;
+        if (kepala && u < kepala && ri >= kepala) break;
+        if (!a.c.lanjut) { a.rowSpan++; o.tutup = true; break; }
+        if (!a.tutup) break;
+      }
+    }));
+    return rows;
+  };
   T.tabelPdf = (b, ctxBab) => {
     const kolom = Math.max(1, ...b.baris.map((r) => r.reduce((n, c) => n + (c.colspan || 1), 0)));
+    const peta = T.gabungTabel(b);
     const body = b.baris.map((r, ri) => {
       const baris = [];
-      r.forEach((c) => {
+      r.forEach((c, ci) => {
+        const o = peta[ri][ci];
+        if (o.tutup) { for (let k = 0; k < (c.colspan || 1); k++) baris.push({}); return; }
         const isi = c.lanjut ? '' : c.paragraf.map((ps) => T.runsPdf(ps, ctxBab)).reduce((a, x, k) => a.concat(k ? [{ text: '\n' }] : [], x), []);
         const sel = { text: isi, bold: ri === 0 && b.kepala ? true : undefined, fillColor: ri === 0 && b.kepala ? '#eef1f5' : undefined };
+        if (o.rowSpan > 1) { sel.rowSpan = o.rowSpan; sel.verticalAlignment = 'middle'; }
         if ((c.colspan || 1) > 1) { sel.colSpan = c.colspan; baris.push(sel); for (let k = 1; k < c.colspan; k++) baris.push({}); } else baris.push(sel);
       });
       while (baris.length < kolom) baris.push({ text: '' });
@@ -587,7 +607,7 @@ table{border-collapse:collapse;width:100%;font-size:.8em;margin:.5em 0 1em;} td,
         else if (b.t === 'gambar') { const g = gambar && gambar[b.rid]; const nama = g ? await simpanGambar(g.data) : null; if (nama) html += `<figure><img src="${nama}" alt="Gambar"/></figure>`; awal = true; }
         else if (b.t === 'karya') { const kartu = []; for (const x of b.daftar) { const g = x.rid && gambar && gambar[x.rid]; const nama = g ? await simpanGambar(g.data) : null; kartu.push(`<div class="karya${b.daftar.length === 1 ? ' tunggal' : ''}">${nama ? `<img src="${nama}" alt="${escX(x.judul)}"/>` : ''}<p class="kj">${escX(x.judul)}</p>${x.tagline ? `<p class="kt">${escX(x.tagline)}</p>` : ''}</div>`); } html += `<div class="daftarkarya">${kartu.join('')}</div>`; awal = true; }
         else if (b.t === 'rumus') html += `<p class="tengah"><i>${escX(b.teks)}</i></p>`;
-        else if (b.t === 'tabel') { html += '<table>' + b.baris.map((r, ri) => '<tr>' + r.map((c) => { const tag = ri === 0 && b.kepala ? 'th' : 'td'; return `<${tag}${c.colspan > 1 ? ` colspan="${c.colspan}"` : ''}>${c.lanjut ? '' : c.paragraf.map((ps) => runsHtml(ps, catat)).join('<br/>')}</${tag}>`; }).join('') + '</tr>').join('') + '</table>'; awal = true; }
+        else if (b.t === 'tabel') { const peta = T.gabungTabel(b); html += '<table>' + b.baris.map((r, ri) => '<tr>' + r.map((c, ci) => { const o = peta[ri][ci]; if (o.tutup) return ''; const tag = ri === 0 && b.kepala ? 'th' : 'td'; return `<${tag}${c.colspan > 1 ? ` colspan="${c.colspan}"` : ''}${o.rowSpan > 1 ? ` rowspan="${o.rowSpan}"` : ''}>${c.lanjut ? '' : c.paragraf.map((ps) => runsHtml(ps, catat)).join('<br/>')}</${tag}>`; }).join('') + '</tr>').join('') + '</table>'; awal = true; }
       }
       tutup(); return html;
     };

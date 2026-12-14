@@ -1,4 +1,4 @@
-# Publisher Studio MRK (v1.12.0)
+# Publisher Studio MRK (v1.13.0)
 
 Dashboard penerbit buku digital untuk GitHub Pages, **tanpa AI**. Satu tempat untuk seluruh alur satu buku: naskah .docx → cek template → penilaian & telaah → pemeriksaan bahasa → layout PDF/EPUB → sampul & promosi → berkas ISBN → terbit (Google Play, website, Google Scholar) → pascaterbit (serah simpan, HKI, surat keterangan), ditambah modul bisnis dan laporan keuangan.
 
@@ -13,7 +13,7 @@ Lini awal: **Akademik** (buku ajar, buku referensi, monograf, book chapter) dan 
 | `js/core.js` | Utilitas, model proyek, tenggat, penomoran surat, terbilang, validasi ISBN |
 | `js/store.js` | Penyimpanan di browser (IndexedDB) dan cadangan JSON |
 | `js/docx.js` | Membaca .docx (berdasarkan Style Word) dan membuat .docx (template naskah, surat) |
-| `js/periksa.js` | Pemeriksa naskah berbasis aturan: ejaan, kata tidak baku, kata depan, tanda baca, sitasi ↔ pustaka, rujukan tabel/gambar |
+| `js/periksa.js` | Pemeriksa naskah berbasis aturan: ejaan, kata tidak baku, kata depan, tanda baca, sitasi ↔ pustaka (termasuk tahun yang beda), keseragaman format daftar pustaka dan sitasi, rujukan tabel/gambar, tabel lebar/bersel gabung, gambar buram/melayang, tabel/gambar tanpa sumber, serta rencana perbaikan aman (Terapkan perbaikan) |
 | `js/kamus.js` | Kamus kata dasar bahasa Indonesia (±30.000 kata, dari Sastrawi, MIT); dimuat hanya saat pemeriksaan |
 | `js/tata.js` | Layout buku: PDF (pdfmake, dua lintasan), PDF ber-watermark untuk ISBN, cuplikan, EPUB 3 |
 | `js/sampul.js` | Sampul depan & belakang, barcode ISBN, prompt artwork, kartu promosi, mockup |
@@ -70,6 +70,7 @@ Semua data (proyek, naskah, penulis, keuangan, pengaturan) tersimpan **di browse
 ```
 node tests/uji_periksa.js
 node tests/uji_penomoran.js
+node tests/uji_perbaikan.js
 node tests/uji_bisnis.js
 node tests/uji_layanan.js
 python3 tests/buat_fixture.py && python3 tests/uji_browser.py   # butuh python-docx, Pillow, Playwright

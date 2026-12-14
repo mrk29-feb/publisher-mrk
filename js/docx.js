@@ -89,7 +89,12 @@
       if (turunan(c, 'txbxContent').length) { tambahTemuan('kotak_teks', 'peringatan', 'Ada kotak teks (text box). Isinya tidak ikut dibaca; pindahkan teksnya ke paragraf biasa.'); return; }
       const blip = turunan(c, 'blip')[0]; const imd = turunan(c, 'imagedata')[0];
       const rid = blip ? (blip.getAttribute('r:embed') || blip.getAttribute('embed')) : imd ? (imd.getAttribute('r:id') || imd.getAttribute('id')) : null;
-      if (rid) { const ext = turunan(c, 'extent')[0]; ctx.gambar.push({ rid, cx: ext ? +ext.getAttribute('cx') : 0, cy: ext ? +ext.getAttribute('cy') : 0 }); await muatGambar(rid); return; }
+      if (rid) {
+        const ext = turunan(c, 'extent')[0]; const g = { rid, cx: ext ? +ext.getAttribute('cx') : 0, cy: ext ? +ext.getAttribute('cy') : 0 };
+        // gambar mengambang (wrap text): <wp:anchor> di DrawingML, atau position:absolute di VML
+        const vml = turunan(c, 'shape')[0]; if (turunan(c, 'anchor').length || (vml && /position\s*:\s*absolute/i.test(vml.getAttribute('style') || ''))) { g.apung = true; tambahTemuan('gambar_apung', 'peringatan', 'Ada gambar yang diatur mengambang (wrap text). Dashboard meletakkannya sesudah paragraf jangkarnya, jadi posisinya bisa bergeser. Di Word: klik gambar → Layout Options → In Line with Text.'); }
+        ctx.gambar.push(g); await muatGambar(rid); return;
+      }
       if (turunan(c, 'chart').length) tambahTemuan('grafik', 'peringatan', 'Ada grafik bawaan Word/Excel. Simpan grafik sebagai gambar lalu sisipkan ulang.');
       else tambahTemuan('objek', 'peringatan', 'Ada objek tertanam (misalnya grafik, SmartArt, atau rumus lama). Ganti dengan gambar PNG/JPG.');
     };
@@ -135,7 +140,7 @@
       if (ctx.komentar) tambahTemuan('komentar', 'info', 'Naskah berisi komentar Word. Komentar tidak ikut dicetak.');
       if (peran === 'abaikan' || peran === 'toc') { if (peran === 'toc') tambahTemuan('daftar_isi_manual', 'info', 'Daftar isi buatan penulis diabaikan; daftar isi dibuat otomatis saat layout.'); return; }
       if (!dalamTabel) stat.paragraf++;
-      if (dalamTabel) { tujuan.push({ t: 'p', runs: rapi }); return; }
+      if (dalamTabel) { tujuan.push(ctx.gambar.length ? { t: 'p', runs: rapi, gambar: ctx.gambar.length } : { t: 'p', runs: rapi }); return; }
       if (numPr && peran === 'p') peran = 'li';
       if (ctx.rumus.length) { stat.rumus += ctx.rumus.length; tambahTemuan('rumus', 'peringatan', 'Ada rumus dari Equation Editor. Rumus ditampilkan sebagai teks sederhana; untuk tampilan rapi, sisipkan rumus sebagai gambar.', ctx.rumus[0].slice(0, 60)); }
       if (!teks && !ctx.gambar.length && !ctx.rumus.length) { stat.kosong = (stat.kosong || 0) + 1; return; }
@@ -152,21 +157,24 @@
         tujuan.push(b);
       }
       ctx.rumus.forEach((r) => tujuan.push({ t: 'rumus', teks: r }));
-      ctx.gambar.forEach((g) => { stat.gambar++; tujuan.push({ t: 'gambar', rid: g.rid, cx: g.cx, cy: g.cy }); });
+      ctx.gambar.forEach((g) => { stat.gambar++; tujuan.push(g.apung ? { t: 'gambar', rid: g.rid, cx: g.cx, cy: g.cy, apung: true } : { t: 'gambar', rid: g.rid, cx: g.cx, cy: g.cy }); });
     };
     const bacaTabel = async (tbl, tujuan) => {
-      stat.tabel++; const baris = []; let adaKepala = false;
+      stat.tabel++; const baris = []; let adaKepala = false; let gambarSel = 0;
       for (const tr of anak(tbl, 'tr')) {
         const trPr = satu(tr, 'trPr'); if (trPr && satu(trPr, 'tblHeader')) adaKepala = true;
         const sel = [];
         for (const tc of anak(tr, 'tc')) {
           const tcPr = satu(tc, 'tcPr'); const span = +(atr(satu(tcPr, 'gridSpan'), 'val') || 1); const vm = satu(tcPr, 'vMerge');
           const isi = []; for (const c of anak(tc)) { if (c.localName === 'p') await bacaParagraf(c, isi, true); else if (c.localName === 'tbl') { tambahTemuan('tabel_bersarang', 'peringatan', 'Ada tabel di dalam tabel. Isinya diratakan menjadi teks.'); for (const pp of turunan(c, 'p')) await bacaParagraf(pp, isi, true); } }
+          gambarSel += isi.reduce((n, x) => n + (x.gambar || 0), 0);
           sel.push({ paragraf: isi.map((x) => x.runs), colspan: span, lanjut: !!vm && atr(vm, 'val') !== 'restart' });
         }
         baris.push(sel);
       }
-      tujuan.push({ t: 'tabel', baris, kepala: adaKepala || baris.length > 1 });
+      const tb = { t: 'tabel', baris, kepala: adaKepala || baris.length > 1 };
+      if (gambarSel) { tb.gambar_sel = gambarSel; tambahTemuan('gambar_dalam_tabel', 'peringatan', 'Ada gambar di dalam sel tabel. Layout hanya membaca teks di dalam sel, jadi gambar itu tidak ikut tampil. Pindahkan gambar ke luar tabel.'); }
+      tujuan.push(tb);
     };
 
     const dok = parseXml(docXml); const body = turunan(dok.documentElement, 'body')[0];

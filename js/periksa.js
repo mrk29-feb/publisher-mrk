@@ -103,6 +103,11 @@
     if (/^[\p{Lu}][\p{L}'’-]+\s+[\p{Lu}]\.?$/u.test(nama)) nama = nama.split(/\s+/)[0];
     return { nama, tahun: y ? (y[1] ? y[1] + (y[2] || '') : y[3] ? y[3] + (y[4] || '') : 'n.d.') : '', teks: s };
   };
+  const cocokNama = (sit, ent) => {
+    const a = normNama(sit.nama), b = normNama(ent.nama); if (!a || !b) return false;
+    const a1 = a.split(/\s+/).pop(), b1 = b.split(/\s+/)[0];
+    return a === b || b.startsWith(a) || a.startsWith(b) || a1 === b1 || b.split(/\s+/).includes(a1) || a.split(/\s+/).includes(b1);
+  };
   const cocok = (sit, ent) => {
     if (!ent.tahun || !sit.tahun) return false;
     if (ent.tahun.replace(/[a-z]$/, '') !== sit.tahun.replace(/[a-z]$/, '')) return false;
@@ -110,6 +115,174 @@
     const a = normNama(sit.nama), b = normNama(ent.nama); if (!a || !b) return false;
     const a1 = a.split(/\s+/).pop(), b1 = b.split(/\s+/)[0];
     return a === b || b.startsWith(a) || a.startsWith(b) || a1 === b1 || b.split(/\s+/).includes(a1) || a.split(/\s+/).includes(b1);
+  };
+
+  // ---------------- FORMAT DAFTAR PUSTAKA (konsistensi) ----------------
+  // Gaya entri: apa = "Nama, A. (2020). Judul."; tahun = "Nama, A. 2020. Judul." (Harvard/gaya lokal);
+  // nomor = "[1] ..." (IEEE/Vancouver); akhir = tahun di akhir entri (MLA/Chicago).
+  K.GAYA_PUSTAKA = { apa: 'APA (tahun dalam kurung sesudah nama penulis)', tahun: 'tahun tanpa kurung sesudah nama penulis (Harvard)', nomor: 'bernomor (IEEE/Vancouver)', akhir: 'tahun di akhir entri (MLA/Chicago)', lain: 'tidak dikenali' };
+  const RE_THN = /\b(1[5-9]\d{2}|20\d{2})[a-z]?\b/;
+  K.gayaEntri = (s) => {
+    s = String(s || '').replace(/\s+/g, ' ').trim();
+    if (/^(\[\d+\]|\d+[.)]\s)/.test(s)) return { gaya: 'nomor' };
+    const kur = /\(\s*((?:1[5-9]\d{2}|20\d{2})[a-z]?(?:,[^)]{0,40})?|n\.\s?d\.|t\.\s?t\.|tanpa tahun|in press|dalam proses terbit)\s*\)/i.exec(s);
+    if (kur && kur.index >= 2 && kur.index <= 260 && !RE_THN.test(s.slice(0, kur.index))) return { gaya: 'apa', penulis: s.slice(0, kur.index), sesudah: s.slice(kur.index + kur[0].length) };
+    const lp = /[.,]\s+((?:1[5-9]\d{2}|20\d{2})[a-z]?|n\.\s?d\.|t\.\s?t\.)[.,]/i.exec(s);
+    if (lp && lp.index >= 2 && lp.index <= 260 && !RE_THN.test(s.slice(0, lp.index))) return { gaya: 'tahun', penulis: s.slice(0, lp.index + 1), sesudah: s.slice(lp.index + lp[0].length - 1) };
+    if (RE_THN.test(s)) return { gaya: 'akhir' };
+    return { gaya: 'lain' };
+  };
+  const KATA_KECIL = /^(dan|di|ke|dari|yang|untuk|pada|dengan|atau|serta|dalam|terhadap|of|the|and|in|on|for|to|a|an|at|by|with|from|as|vs\.?)$/i;
+  const fiturPustaka = (e) => {
+    const s = e.teks; const g = K.gayaEntri(s); const f = { gaya: g.gaya, masalah: [] };
+    if (g.penulis != null) {
+      const pen = g.penulis.replace(/[,\s]+$/, '').replace(/\.{2,}$/, '.');
+      if (/,/.test(pen) && /\p{Ll}/u.test(pen) && !/\b(badan|kementerian|dinas|bank|universitas|lembaga|institute|organization|organisasi|association|asosiasi|pusat|direktorat|world)\b/i.test(pen)) f.inisial = /(^|[\s,.-])\p{Lu}\.(?=[\s,.-]|$)/u.test(pen) ? 'inisial' : 'lengkap';
+      const ph = pen.match(/(?:,|\s)\s*(&|dan|and)\s+\p{Lu}/u); if (ph) f.penghubung = ph[1];
+      if (/\b(et al|dkk)\b/i.test(pen)) f.etal = true;
+    }
+    if (g.gaya === 'apa') f.titikTahun = /^\s*\./.test(g.sesudah) ? 'ya' : 'tidak';
+    if ((e.runs || []).length) f.miring = e.runs.some((r) => r.i && String(r.x).trim()) ? 'ya' : 'tidak';
+    const ujung = s.trim();
+    if (!/(https?:\/\/\S+|\b10\.\d{4,9}\/\S+)$/i.test(ujung)) f.titik = /\.$/.test(ujung) ? 'ya' : 'tidak';
+    const d = s.match(/(https?:\/\/(?:dx\.)?doi\.org\/|doi\s*:\s*|DOI\s+)?(10\.\d{4,9}\/[^\s]+)/i);
+    if (d && !(d[1] && /^https:\/\/doi\.org\/$/i.test(d[1]))) f.masalah.push(`DOI ditulis "${d[0].replace(/[.,;]$/, '')}", sebaiknya https://doi.org/${d[2].replace(/[.,;]$/, '')}`);
+    if (g.gaya === 'apa' || g.gaya === 'tahun') {
+      const ses = g.sesudah || ''; const artikel = /,\s*\d+\s*\(\s*[\w\s.–-]{1,12}\)|\b(vol\.?|volume)\s*\d+/i.test(ses) || /,\s*\d{1,4}\s*,\s*\d+\s*[–-]\s*\d+/.test(ses);
+      const halaman = /\d+\s*[–-]\s*\d+|\b(e\d{2,}|article\s+\d+|art\.\s*\d+|artikel\s+\d+)\b/i.test(ses); const tautan = /https?:\/\/|\bdoi\b|\b10\.\d{4,9}\//i.test(ses);
+      if (!artikel && /\b(jurnal|journal)\b/i.test(ses)) f.masalah.push('nama jurnal ada, tetapi volume/nomor tidak tertulis');
+      else if (artikel && !halaman && !tautan) f.masalah.push('artikel jurnal tanpa halaman (atau nomor artikel/DOI)');
+      const segs = ses.replace(/^\s*\.\s*/, '').split(/\.\s+(?=[\p{Lu}\d])/u).map((x) => x.trim()).filter((x) => x.length > 1);
+      if (!artikel && !tautan && !/\b(in|dalam)\s+\p{Lu}/u.test(ses) && segs.length < 2) f.masalah.push('penerbit tidak tertulis');
+      const kata = (segs[0] || '').replace(/[:.?!].*$/, '').split(/\s+/).filter((w) => /^\p{L}/u.test(w));
+      const isi = kata.slice(1).filter((w) => !KATA_KECIL.test(w));
+      if (isi.length >= 3) { const kap = isi.filter((w) => /^\p{Lu}/u.test(w)).length; f.judul = kap === isi.length ? 'title' : kap <= Math.ceil(isi.length / 3) ? 'sentence' : null; }
+    }
+    return f;
+  };
+  const PESAN_FITUR = {
+    inisial: { lengkap: 'nama depan penulis ditulis lengkap, entri lain memakai inisial', inisial: 'nama depan penulis disingkat, entri lain menulis lengkap' },
+    penghubung: (v, maj) => `memakai "${v}" di antara nama penulis, entri lain "${maj}"`,
+    titikTahun: { tidak: 'tidak ada titik sesudah (tahun)', ya: 'ada titik sesudah (tahun), entri lain tidak' },
+    miring: { tidak: 'tidak ada huruf miring (judul buku atau nama jurnal)', ya: 'memakai huruf miring, entri lain tidak' },
+    titik: { tidak: 'tidak diakhiri titik', ya: 'diakhiri titik, entri lain tidak' },
+    judul: { title: 'judul ditulis Huruf Kapital Tiap Kata, entri lain hanya di awal', sentence: 'judul hanya berhuruf kapital di awal, entri lain Huruf Kapital Tiap Kata' },
+  };
+  K.cekFormatPustaka = (ent, lokasi, tambah) => {
+    if (!ent || ent.length < 2) return;
+    const F = ent.map(fiturPustaka); const hitung = (k) => { const c = {}; F.forEach((f) => { if (f[k] != null) c[f[k]] = (c[f[k]] || 0) + 1; }); return c; };
+    const mayor = (c, minimal, porsi) => { const n = Object.values(c).reduce((a, b) => a + b, 0); const top = Object.entries(c).sort((a, b) => b[1] - a[1])[0]; return n >= minimal && top && top[1] / n >= porsi ? top[0] : null; };
+    // 1. gaya entri
+    const cg = hitung('gaya'); delete cg.lain; const dom = mayor(cg, 2, 0.5);
+    const nm = (e) => `${e.nama} (${e.tahun || 't.t.'})`;
+    if (dom) F.forEach((f, i) => { if (f.gaya !== dom) tambah('pustaka_gaya', 'Gaya entri daftar pustaka tidak seragam', 'peringatan', { lokasi, kata: nm(ent[i]), saran: `gaya entri ini ${K.GAYA_PUSTAKA[f.gaya]}; mayoritas memakai ${K.GAYA_PUSTAKA[dom]}`, konteks: ent[i].teks.slice(0, 160) }, 'Seluruh daftar pustaka sebaiknya memakai satu gaya. Gaya mayoritas dipakai sebagai acuan.'); });
+    else if (Object.keys(cg).length > 1) tambah('pustaka_gaya', 'Gaya entri daftar pustaka tidak seragam', 'peringatan', { lokasi, kata: 'Tidak ada gaya mayoritas', saran: Object.entries(cg).map(([g, n]) => `${n} entri ${K.GAYA_PUSTAKA[g]}`).join('; '), konteks: '' }, 'Seluruh daftar pustaka sebaiknya memakai satu gaya. Gaya mayoritas dipakai sebagai acuan.');
+    // 2. rincian yang tidak seragam (dibandingkan dengan mayoritas)
+    ['inisial', 'penghubung', 'titikTahun', 'miring', 'titik', 'judul'].forEach((k) => {
+      const c = hitung(k); const maj = mayor(c, 3, 0.6); if (!maj) return;
+      F.forEach((f) => { if (f[k] != null && f[k] !== maj) f.masalah.push(typeof PESAN_FITUR[k] === 'function' ? PESAN_FITUR[k](f[k], maj) : PESAN_FITUR[k][f[k]]); });
+    });
+    if (dom === 'apa') F.forEach((f) => { if (f.etal) f.masalah.push('memakai "et al."/"dkk." di daftar pustaka; APA 7 menulis hingga 20 nama penulis'); });
+    const cm = hitung('miring');
+    if (ent.length >= 3 && cm.tidak === ent.length) tambah('pustaka_format', 'Format entri daftar pustaka', 'info', { lokasi, kata: 'Tanpa huruf miring', saran: 'tidak ada huruf miring di seluruh daftar pustaka; miringkan judul buku dan nama jurnal di Word bila naskah ditempel tanpa format', konteks: '' });
+    F.forEach((f, i) => { if (f.masalah.length) tambah('pustaka_format', 'Format entri daftar pustaka', 'info', { lokasi, kata: nm(ent[i]), saran: f.masalah.join('; '), konteks: ent[i].teks.slice(0, 160) }, 'Rincian entri yang berbeda dari kebanyakan entri lain atau yang datanya kurang. Dashboard tidak mengubah daftar pustaka; perbaiki di naskah.'); });
+  };
+  // Sitasi di teks: koma sebelum tahun, "et al." dan "dkk.", "&" dan "dan" di dalam kurung
+  const cekSitasiTeks = (sat, tambah) => {
+    const pakai = { koma: [], tanpa: [], etal: [], dkk: [], amp: [], dan: [] };
+    sat.forEach((s) => {
+      if (s.jenis === 'pustaka' || s.jenis === 'judul') return; const t = s.teks || '';
+      const re = /\(([^()]*?\b(?:1[89]\d{2}|20\d{2})[a-z]?[^()]*?)\)/g; let m;
+      while ((m = re.exec(t))) m[1].split(';').forEach((bag) => {
+        const y = bag.match(/\b(1[89]\d{2}|20\d{2})[a-z]?\b/); if (!y) return; const sebelum = bag.slice(0, bag.indexOf(y[0]));
+        if (!/^\s*\p{Lu}/u.test(sebelum) || sebelum.length > 70) return; const it = { lokasi: s.lokasi, kata: '(' + bag.trim() + ')' };
+        (/,\s*$/.test(sebelum) ? pakai.koma : /[\p{L}.]\s+$/u.test(sebelum) ? pakai.tanpa : []).push(it);
+        if (/\s&\s/.test(sebelum)) pakai.amp.push(it); else if (/\s(dan|and)\s/.test(sebelum)) pakai.dan.push(it);
+      });
+      const re2 = /\b(et al\.?|dkk\.?)(?=[\s,)])/g; while ((m = re2.exec(t))) (/^et/.test(m[1]) ? pakai.etal : pakai.dkk).push({ lokasi: s.lokasi, kata: m[1], konteks: potong(t, m.index) });
+    });
+    const banding = (a, b, pesanA, pesanB) => { if (!pakai[a].length || !pakai[b].length) return; const kecil = pakai[a].length < pakai[b].length ? [a, pesanA] : [b, pesanB]; pakai[kecil[0]].slice(0, 40).forEach((x) => tambah('sitasi_format', 'Penulisan sitasi di teks tidak seragam', 'info', Object.assign({ saran: kecil[1] }, x), 'Bentuk minoritas ditandai; samakan dengan bentuk yang paling banyak dipakai di naskah.')); };
+    banding('tanpa', 'koma', 'tanpa koma sebelum tahun; sitasi lain memakai koma', 'memakai koma sebelum tahun; sitasi lain tanpa koma');
+    banding('dkk', 'etal', 'memakai "dkk.", sitasi lain "et al."', 'memakai "et al.", sitasi lain "dkk."');
+    banding('dan', 'amp', 'memakai "dan" di dalam kurung, sitasi lain "&"', 'memakai "&" di dalam kurung, sitasi lain "dan"');
+  };
+
+  // ---------------- TABEL & GAMBAR ----------------
+  // Ukuran piksel dari data URL (PNG, JPEG, GIF, BMP, WebP) tanpa memuat gambar
+  const dariB64 = (b64, n) => { const k = Math.min(b64.length, Math.floor(Math.ceil(n / 3) * 4 / 4) * 4); const x = b64.slice(0, k - (k % 4)); return typeof atob === 'function' ? atob(x) : Buffer.from(x, 'base64').toString('binary'); };
+  K.ukuranPiksel = (src) => {
+    const m = /^data:image\/(png|jpe?g|gif|bmp|webp);base64,/i.exec(src || ''); if (!m) return null;
+    const b64 = src.slice(m[0].length); const j = m[1].toLowerCase();
+    try {
+      const c = (s, i) => s.charCodeAt(i) & 255; const be16 = (s, i) => (c(s, i) << 8) | c(s, i + 1); const be32 = (s, i) => ((c(s, i) << 24) >>> 0) + (c(s, i + 1) << 16) + (c(s, i + 2) << 8) + c(s, i + 3);
+      const le16 = (s, i) => c(s, i) | (c(s, i + 1) << 8); const le24 = (s, i) => le16(s, i) | (c(s, i + 2) << 16); const le32 = (s, i) => (le24(s, i) | (c(s, i + 3) << 24));
+      let s;
+      if (j === 'png') { s = dariB64(b64, 32); return s.slice(12, 16) === 'IHDR' ? { w: be32(s, 16), h: be32(s, 20) } : null; }
+      if (j === 'gif') { s = dariB64(b64, 12); return { w: le16(s, 6), h: le16(s, 8) }; }
+      if (j === 'bmp') { s = dariB64(b64, 30); return { w: Math.abs(le32(s, 18)), h: Math.abs(le32(s, 22)) }; }
+      if (j === 'webp') {
+        s = dariB64(b64, 32); const ch = s.slice(12, 16);
+        if (ch === 'VP8X') return { w: 1 + le24(s, 24), h: 1 + le24(s, 27) };
+        if (ch === 'VP8 ') return { w: le16(s, 26) & 0x3fff, h: le16(s, 28) & 0x3fff };
+        if (ch === 'VP8L') return { w: 1 + (((c(s, 22) & 0x3f) << 8) | c(s, 21)), h: 1 + (((c(s, 24) & 0xf) << 10) | (c(s, 23) << 2) | ((c(s, 22) & 0xc0) >> 6)) };
+        return null;
+      }
+      // JPEG: cari penanda SOF
+      for (const n of [65536, 1048576, b64.length]) {
+        s = dariB64(b64, n); let i = 2;
+        while (i + 9 < s.length) {
+          if (c(s, i) !== 0xff) { i++; continue; } const mk = c(s, i + 1);
+          if (mk === 0xff || mk === 0x01 || (mk >= 0xd0 && mk <= 0xd8)) { i += mk === 0xff ? 1 : 2; continue; }
+          if (mk >= 0xc0 && mk <= 0xcf && mk !== 0xc4 && mk !== 0xc8 && mk !== 0xcc) return { w: be16(s, i + 7), h: be16(s, i + 5) };
+          i += 2 + be16(s, i + 2);
+        }
+        if (n >= b64.length) break;
+      }
+    } catch (e) { return null; }
+    return null;
+  };
+  const RE_LABEL_KET = /^(Tabel|Gambar|Grafik|Bagan|Table|Figure)\s+\d+(?:\.\d+)*/i;
+  const cekTabelGambar = (str, opsi, tambah) => {
+    const lebarIsi = opsi.lebar_isi_pt || 320; const tinggiMaks = opsi.tinggi_maks_gambar || 380; const mm = (pt) => Math.round(pt / 72 * 25.4);
+    (str.bab || []).forEach((b, bi) => {
+      const lok = `Bab ${bi + 1}`; const B = b.blok || []; let nT = 0, nG = 0;
+      const ketDi = (i, arah) => { for (const d of arah) { const x = B[i + d]; if (!x) continue; if (x.t === 'caption') return teks(x.runs).trim(); if (x.t === 'tabel' || x.t === 'gambar') return ''; } return ''; };
+      const label = (k, cadangan) => ((k.match(RE_LABEL_KET) || [])[0] || cadangan);
+      const adaSumber = (i, k, ekstra) => {
+        if (/\b(sumber|source)\s*:/i.test(k) || ekstra) return true;
+        for (let d = 1; d <= 3; d++) { const x = B[i + d]; if (!x) break; if (['tabel', 'gambar', 'h2', 'h3', 'h4'].includes(x.t)) break; if (x.runs && /^\s*[(*]?\s*(sumber|source)\b/i.test(teks(x.runs))) return true; if (x.t === 'caption' && d > 1) break; }
+        return false;
+      };
+      B.forEach((x, i) => {
+        if (x.t === 'tabel') {
+          nT++; const k = ketDi(i, [-1, -2, 1]); const lab = label(k, `Tabel ke-${nT} (tanpa keterangan)`); const baris = x.baris || [];
+          const kolom = Math.max(1, ...baris.map((r) => r.reduce((n, c) => n + (c.colspan || 1), 0)));
+          const pk = Array(kolom).fill(0);
+          baris.forEach((r) => { let kk = 0; r.forEach((c) => { const sp = c.colspan || 1; if (!c.lanjut && sp === 1 && kk < kolom) { const t = (c.paragraf || []).map(teks).join(' '); pk[kk] = Math.max(pk[kk], ...t.split(/\s+/).map((w) => w.length)); } kk += sp; }); });
+          const minPt = pk.reduce((a, n) => a + Math.max(3, n) * 4.6 + 8, 0);
+          if (kolom > 6 || minPt > lebarIsi) tambah('tabel_lebar', 'Tabel terlalu lebar untuk halaman ebook', 'peringatan', { lokasi: lok, kata: lab, saran: `${kolom} kolom, perkiraan lebar minimum ${mm(minPt)} mm, lebar isi halaman ${mm(lebarIsi)} mm`, konteks: k }, 'Tabel selebar ini menjadi sangat sempit atau terpotong di halaman. Pertimbangkan menukar baris dan kolom, memecah tabel, menyingkat isi sel, atau memindahkannya ke lampiran.');
+          const datar = baris.some((r) => r.some((c) => (c.colspan || 1) > 1)); const tegak = baris.some((r) => r.some((c) => c.lanjut));
+          if (datar || tegak) tambah('sel_gabung', 'Tabel dengan sel gabungan', 'info', { lokasi: lok, kata: lab, saran: [tegak ? 'sel digabung ke bawah' : '', datar ? 'sel digabung ke samping' : ''].filter(Boolean).join(' dan '), konteks: k }, 'Sel gabungan disusun ulang otomatis di PDF dan EPUB. Tetap cek tabel ini di pratinjau layout, terutama bila tabelnya terpotong halaman.');
+          if (x.gambar_sel) tambah('gambar_dalam_tabel', 'Gambar di dalam sel tabel tidak ikut tampil', 'peringatan', { lokasi: lok, kata: lab, saran: `${x.gambar_sel} gambar di dalam sel`, konteks: k }, 'Layout hanya membaca teks di dalam sel tabel. Pindahkan gambar ke luar tabel (dengan keterangan sendiri), atau ganti dengan teks.');
+          const akhir = baris.length ? baris[baris.length - 1].map((c) => (c.paragraf || []).map(teks).join(' ')).join(' ') : '';
+          if (opsi.akademik && !adaSumber(i, k, /^\s*(sumber|source)\b/i.test(akhir))) tambah('tanpa_sumber', 'Tabel atau gambar tanpa baris "Sumber:"', 'info', { lokasi: lok, kata: lab, konteks: k }, 'Tulis "Sumber: ..." tepat di bawah tabel atau gambar, misalnya "Sumber: Badan Pusat Statistik (2023)" atau "Sumber: Data diolah (2024)".');
+        }
+        if (x.t === 'gambar') {
+          nG++; const kb = ketDi(i, [1, 2]); const ka = ketDi(i, [-1]); const k = kb || ka; const lab = label(k, `Gambar ke-${nG} (tanpa keterangan)`);
+          if (/^(tabel|table)\b/i.test(kb) || /^(tabel|table)\b/i.test(ka)) tambah('tabel_gambar', 'Tabel berupa gambar (tangkapan layar)', 'peringatan', { lokasi: lok, kata: label(/^(tabel|table)\b/i.test(ka) ? ka : kb, lab), saran: 'ketik ulang sebagai tabel Word', konteks: /^(tabel|table)\b/i.test(ka) ? ka : kb }, 'Tabel yang ditempel sebagai gambar tidak bisa disalin atau diperbesar dengan tajam oleh pembaca, dan sering buram di ebook.');
+          if (x.apung) tambah('gambar_apung', 'Gambar mengambang (wrap text) di Word', 'peringatan', { lokasi: lok, kata: lab, saran: 'di Word: klik gambar → Layout Options → In Line with Text', konteks: k }, 'Gambar ini diatur mengambang di Word. Dashboard meletakkannya sesudah paragraf tempat gambar itu dijangkarkan, jadi posisinya bisa bergeser dari yang terlihat di Word.');
+          const g = b.gambar && b.gambar[x.rid]; const px = g ? K.ukuranPiksel(g.data) : null;
+          if (px && px.w > 0 && px.h > 0) {
+            let w = x.cx ? x.cx / 914400 * 72 : px.w * 0.75; let h = x.cy ? x.cy / 914400 * 72 : px.h * 0.75;
+            const sk = Math.min(1, lebarIsi / w, tinggiMaks / h); const tampil = w * sk; const ppi = Math.round(px.w / (tampil / 72));
+            const isi = { lokasi: lok, kata: lab, saran: `${px.w}×${px.h} piksel untuk lebar tampil ${mm(tampil)} mm (±${ppi} ppi)`, konteks: k };
+            if (ppi < 100) tambah('gambar_buram', 'Gambar beresolusi rendah (tampak buram)', 'peringatan', isi, 'Resolusinya terlalu kecil untuk ukuran tampilnya. Minta berkas asli yang lebih besar (lebar minimal ±1.000 piksel untuk gambar selebar halaman), atau perkecil ukuran tampilnya di Word.');
+            else if (ppi < 150) tambah('gambar_kurang_tajam', 'Gambar kurang tajam saat diperbesar', 'info', isi, 'Masih terbaca, tetapi kurang tajam bila diperbesar di layar. Gunakan berkas yang lebih besar bila ada.');
+          }
+          if (opsi.akademik && !adaSumber(i, k, false) && !/^(tabel|table)\b/i.test(k)) tambah('tanpa_sumber', 'Tabel atau gambar tanpa baris "Sumber:"', 'info', { lokasi: lok, kata: lab, konteks: k }, 'Tulis "Sumber: ..." tepat di bawah tabel atau gambar, misalnya "Sumber: Badan Pusat Statistik (2023)" atau "Sumber: Data diolah (2024)".');
+        }
+      });
+    });
   };
 
   // ---------------- PEMERIKSAAN UTAMA ----------------
@@ -197,19 +370,25 @@
       const babs = str.bab || [];
       // sitasi ↔ pustaka (per bab bila book chapter, atau seluruh buku)
       const kelompokPustaka = [];
-      const pustakaBuku = (str.belakang || []).filter((x) => x.jenis === 'pustaka').flatMap((x) => x.blok.filter((b) => b.runs).map((b) => teks(b.runs)));
-      const pustakaBab = (b) => { const out = []; let dalam = false; b.blok.forEach((x) => { if (x.t === 'h2' && /^(daftar pustaka|referensi|bibliografi|references|kepustakaan)$/i.test(teks(x.runs).trim())) { dalam = true; return; } if (x.t === 'h2') dalam = false; if (x.t === 'pustaka' || (dalam && x.runs)) out.push(teks(x.runs)); }); return out; };
+      const pustakaBuku = (str.belakang || []).filter((x) => x.jenis === 'pustaka').flatMap((x) => x.blok.filter((b) => b.runs).map((b) => b.runs));
+      const pustakaBab = (b) => { const out = []; let dalam = false; b.blok.forEach((x) => { if (x.t === 'h2' && /^(daftar pustaka|referensi|bibliografi|references|kepustakaan)$/i.test(teks(x.runs).trim())) { dalam = true; return; } if (x.t === 'h2') dalam = false; if (x.t === 'pustaka' || (dalam && x.runs)) out.push(x.runs); }); return out; };
       if (opsi.book_chapter) babs.forEach((b, i) => kelompokPustaka.push({ nama: `Bab ${i + 1}`, sitasi: [].concat(...b.blok.filter((x) => x.runs && x.t !== 'pustaka').map((x) => K.sitasiDari(teks(x.runs)))), pustaka: pustakaBab(b) }));
       else kelompokPustaka.push({ nama: 'Buku', sitasi: [].concat(...sat.filter((s) => s.jenis !== 'pustaka' && s.jenis !== 'judul').map((s) => K.sitasiDari(s.teks))), pustaka: pustakaBuku.concat(...babs.map(pustakaBab)) });
       kelompokPustaka.forEach((g) => {
-        const ent = g.pustaka.map(K.entriPustaka).filter(Boolean);
+        const ent = g.pustaka.map((r) => { const e = K.entriPustaka(teks(r)); if (e) e.runs = r; return e; }).filter(Boolean);
         if (!ent.length && g.sitasi.length) { tambah('pustaka_kosong', 'Daftar pustaka tidak ditemukan', 'galat', { lokasi: g.nama, konteks: `${g.sitasi.length} sitasi ditemukan, tetapi tidak ada bagian Daftar Pustaka (Heading 1 "Daftar Pustaka" atau Style Bibliography).` }); return; }
         const dipakai = new Set(); const sudah = new Set();
-        g.sitasi.forEach((s) => { const k = normNama(s.nama) + '|' + s.tahun; if (sudah.has(k)) return; sudah.add(k); const e = ent.findIndex((x) => cocok(s, x)); if (e < 0) tambah('sitasi_hilang', 'Dikutip di teks, tidak ada di daftar pustaka', 'peringatan', { lokasi: g.nama, kata: s.asli }); else dipakai.add(e); });
+        g.sitasi.forEach((s) => { const k = normNama(s.nama) + '|' + s.tahun; if (sudah.has(k)) return; sudah.add(k); const e = ent.findIndex((x) => cocok(s, x)); if (e >= 0) { dipakai.add(e); return; }
+          // nama penulis cocok tetapi tahunnya lain: satu temuan "tahun berbeda", bukan dua temuan terpisah
+          const calon = ent.map((x, i) => (x.tahun && cocokNama(s, x) ? i : -1)).filter((i) => i >= 0);
+          if (calon.length) { if (calon.length === 1) dipakai.add(calon[0]); tambah('tahun_beda', 'Tahun sitasi berbeda dengan daftar pustaka', 'peringatan', { lokasi: g.nama, kata: s.asli, saran: 'di daftar pustaka: ' + calon.map((i) => `${ent[i].nama} (${ent[i].tahun})`).join(', '), konteks: ent[calon[0]].teks.slice(0, 140) }, 'Nama penulis ditemukan di daftar pustaka, tetapi dengan tahun lain. Samakan tahunnya di teks atau di daftar pustaka.'); return; }
+          tambah('sitasi_hilang', 'Dikutip di teks, tidak ada di daftar pustaka', 'peringatan', { lokasi: g.nama, kata: s.asli }); });
         g.sitasi.forEach((s) => { const e = ent.findIndex((x) => cocok(s, x)); if (e >= 0) dipakai.add(e); });
         ent.forEach((e, i) => { if (!dipakai.has(i)) tambah('pustaka_tak_dikutip', 'Ada di daftar pustaka, tidak ditemukan sitasinya di teks', 'info', { lokasi: g.nama, kata: `${e.nama} (${e.tahun || 'tanpa tahun'})`, konteks: e.teks.slice(0, 140) }); if (!e.tahun) tambah('pustaka_tanpa_tahun', 'Entri pustaka tanpa tahun', 'peringatan', { lokasi: g.nama, konteks: e.teks.slice(0, 140) }); });
         const urut = ent.map((e) => normNama(e.nama)); for (let i = 1; i < urut.length; i++) if (urut[i] && urut[i - 1] && urut[i].localeCompare(urut[i - 1]) < 0) { tambah('pustaka_urut', 'Daftar pustaka tidak urut abjad', 'info', { lokasi: g.nama, konteks: `"${ent[i - 1].nama}" diikuti "${ent[i].nama}"` }); break; }
+        K.cekFormatPustaka(ent, g.nama, tambah);
       });
+      cekSitasiTeks(sat, tambah);
       // rujukan & penomoran tabel/gambar
       babs.forEach((b, i) => {
         const ket = { Tabel: [], Gambar: [] }; const labelKet = { Tabel: [], Gambar: [] }; const sebut = { Tabel: new Set(), Gambar: new Set() };
@@ -238,6 +417,7 @@
       });
       if (!opsi.book_chapter && !(str.belakang || []).some((x) => x.jenis === 'pustaka')) tambah('pustaka_kosong', 'Bagian Daftar Pustaka tidak ditemukan', 'galat', { lokasi: 'Buku', konteks: 'Tambahkan Heading 1 "Daftar Pustaka" di akhir naskah.' });
     }
+    cekTabelGambar(str, opsi, tambah);
     const daftar = Object.values(kel).filter((k) => !opsi.abaikan.includes('kel:' + k.kode));
     const urutTingkat = { galat: 0, peringatan: 1, info: 2 };
     daftar.sort((a, b) => urutTingkat[a.tingkat] - urutTingkat[b.tingkat] || b.jumlah - a.jumlah);
@@ -311,6 +491,77 @@
   };
   K.terapkanPenomoran = (R) => {
     const per = new Map(); R.keterangan.concat(R.rujukan).forEach((e) => { const a = per.get(e.runs) || []; a.push(e); per.set(e.runs, a); });
+    let n = 0;
+    per.forEach((daftar, runs) => {
+      const asli = teks(runs);
+      daftar.sort((a, b) => b.awal - a.awal).forEach((e) => { if (asli.slice(e.awal, e.akhir) === e.lama && K.gantiRentang(runs, e.awal, e.akhir, e.ganti)) n++; });
+    });
+    return n;
+  };
+
+  // ---------------- TERAPKAN PERBAIKAN AMAN ----------------
+  // Hanya perbaikan mekanis yang tidak mengubah makna: spasi, spasi di sekitar tanda baca, penulisan Rp,
+  // dan kata tidak baku → baku dari kamus penerbit. Tebakan ejaan dan isi kalimat tidak pernah diubah otomatis.
+  // Hasil: { item: [{ kode, lokasi, lama, ganti, kiri, kanan, dialog, runs, blok, sel, awal, akhir }], per: { kode: jumlah } }
+  K.JENIS_PERBAIKAN = { spasi_ganda: 'Spasi ganda', spasi_tanda: 'Spasi sebelum tanda baca', spasi_sesudah: 'Spasi sesudah koma/titik koma', spasi_kurung: 'Spasi di dalam tanda kurung', persen: 'Spasi sebelum tanda persen', rupiah: 'Penulisan Rp', tidak_baku: 'Kata tidak baku → baku' };
+  K.rencanaPerbaikan = (str, opsi) => {
+    opsi = Object.assign({ abaikan: [], novel: false, boleh: null }, opsi || {});
+    const mati = (kode) => opsi.abaikan.includes('kel:' + kode);
+    const TB = Object.fromEntries(Object.entries(D.TIDAK_BAKU).filter(([a, b]) => a !== String(b).toLowerCase()));
+    const unit = [];
+    const dariBlok = (blok, lokasi) => (blok || []).forEach((b) => {
+      if (!b || (opsi.boleh && !opsi.boleh(b))) return;
+      if (b.t === 'tabel') (b.baris || []).forEach((r, ri) => r.forEach((c, ci) => (c.paragraf || []).forEach((ps, pi) => unit.push({ lokasi: lokasi + ' (tabel)', runs: ps, blok: b, sel: [ri, ci, pi] }))));
+      else if (b.runs && !['judul', 'h1', 'pustaka'].includes(b.t)) unit.push({ lokasi, runs: b.runs, blok: b, sel: null });
+    });
+    (str.depan || []).forEach((d) => dariBlok(d.blok, d.judul));
+    (str.bab || []).forEach((b, i) => { dariBlok(b.abstrak, `Bab ${i + 1} (abstrak)`); dariBlok(b.blok, `Bab ${i + 1}`); });
+    (str.belakang || []).filter((x) => x.jenis !== 'pustaka').forEach((d) => dariBlok(d.blok, d.judul));
+    const item = []; const per = {};
+    unit.forEach((u) => {
+      if (!u.runs.every((r) => typeof r.x === 'string' || r.x == null)) return;
+      const t = teks(u.runs); if (!t.trim()) return;
+      const lindung = []; let m;
+      const reL = /(https?:\/\/|www\.)\S+|\S+@\S+\.\S+|\b10\.\d{4,9}\/\S+/gi; while ((m = reL.exec(t))) lindung.push([m.index, m.index + m[0].length]);
+      const kena = (a, b) => lindung.some(([x, y]) => a < y && b > x);
+      const kutip = []; if (opsi.novel) { const reQ = /[“"][^“”"]*[”"]/g; while ((m = reQ.exec(t))) kutip.push([m.index, m.index + m[0].length]); }
+      const calon = []; const tambah = (kode, awal, akhir, ganti) => { if (mati(kode) || kena(awal, akhir)) return; calon.push({ kode, awal, akhir, lama: t.slice(awal, akhir), ganti }); };
+      const reG = /(\S)( {2,})(?=\S)/g; while ((m = reG.exec(t))) tambah('spasi_ganda', m.index + 1, m.index + 1 + m[2].length, ' ');
+      const reT = /(\S)([  ]+)([,.;:?!])(?=\s|$)/g; while ((m = reT.exec(t))) { if (m[3] === ':' && /\d/.test(m[1])) continue; if (/[(\[“"'‘]/.test(m[1])) continue; tambah('spasi_tanda', m.index + 1, m.index + 1 + m[2].length, ''); }
+      const reTS = /([\p{L})])( +)([,;])(?=\p{L})/gu; while ((m = reTS.exec(t))) tambah('spasi_tanda', m.index + 1, m.index + 1 + m[2].length + 1, m[3] + ' ');
+      const reS = /([\p{L})])([,;])(?=[\p{L}])/gu; while ((m = reS.exec(t))) tambah('spasi_sesudah', m.index + 1, m.index + 2, m[2] + ' ');
+      const reK = /\(( +)(?=\S)|(\S)( +)\)/g; while ((m = reK.exec(t))) { if (m[1]) tambah('spasi_kurung', m.index + 1, m.index + 1 + m[1].length, ''); else tambah('spasi_kurung', m.index + 1, m.index + 1 + m[3].length, ''); }
+      const reP = /(\d)( +)%/g; while ((m = reP.exec(t))) tambah('persen', m.index + 1, m.index + 1 + m[2].length, '');
+      const reR = /\bRp(\.\s*|\s+)(?=\d)/g; while ((m = reR.exec(t))) tambah('rupiah', m.index + 2, m.index + m[0].length, '');
+      if (!mati('tidak_baku')) {
+        let pos = 0;
+        u.runs.forEach((r) => {
+          const x = r.x || ''; const awal = pos; pos += x.length; if (r.i || r.sup || r.sub) return;
+          const reW = /[\p{L}][\p{L}'’-]*[\p{L}]/gu; let w;
+          while ((w = reW.exec(x))) {
+            const kata = w[0]; const kecil = kata.toLowerCase().replace(/[’']/g, ''); const baku = TB[kecil]; if (!baku || opsi.abaikan.includes('kata:' + kecil)) continue;
+            const ig = awal + w.index; const sebelum = t.slice(0, ig).trimEnd(); const awalKalimat = !sebelum || /[.!?:"“]$/.test(sebelum);
+            if (/^\p{Lu}/u.test(kata) && !awalKalimat) continue; // nama diri
+            const ganti = kata === kata.toUpperCase() && kata.length > 1 ? baku.toUpperCase() : /^\p{Lu}/u.test(kata) ? baku[0].toUpperCase() + baku.slice(1) : baku;
+            if (ganti === kata) continue;
+            tambah('tidak_baku', ig, ig + kata.length, ganti);
+          }
+        });
+      }
+      calon.sort((a, b) => a.awal - b.awal || a.akhir - b.akhir); let batas = -1;
+      calon.forEach((c) => {
+        if (c.awal < batas) return; batas = c.akhir;
+        const kiri = t.slice(Math.max(0, c.awal - 32), c.awal); const kanan = t.slice(c.akhir, c.akhir + 32);
+        const dialog = c.kode === 'tidak_baku' && kutip.some(([a, b]) => c.awal > a && c.akhir < b);
+        item.push(Object.assign(c, { lokasi: u.lokasi, kiri: (c.awal > 32 ? '…' : '') + kiri, kanan: kanan + (c.akhir + 32 < t.length ? '…' : ''), dialog, runs: u.runs, blok: u.blok, sel: u.sel }));
+        per[c.kode] = (per[c.kode] || 0) + 1;
+      });
+    });
+    return { item, per };
+  };
+  // pilih: Set nomor item (indeks di R.item) yang diterapkan. Mengembalikan jumlah perubahan yang benar-benar diterapkan.
+  K.terapkanPerbaikan = (R, pilih) => {
+    const per = new Map(); R.item.forEach((e, i) => { if (pilih && !pilih.has(i)) return; const a = per.get(e.runs) || []; a.push(e); per.set(e.runs, a); });
     let n = 0;
     per.forEach((daftar, runs) => {
       const asli = teks(runs);

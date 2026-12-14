@@ -1,5 +1,15 @@
 # Changelog — Publisher Studio MRK
 
+## v1.13.0 (2026-12-15)
+- Pemeriksaan → **keseragaman format daftar pustaka**: gaya mayoritas dikenali (APA, Harvard/tahun tanpa kurung, bernomor, tahun di akhir) dan entri yang berbeda ditandai. Rincian per entri: inisial vs nama lengkap, "&"/"dan", titik sesudah tahun, huruf miring, titik di akhir, penulisan DOI (https://doi.org/…), jurnal tanpa volume atau halaman, penerbit tidak tertulis, dan huruf kapital judul. Daftar pustaka tidak diubah otomatis.
+- **Tahun sitasi berbeda**: bila nama penulis ada di daftar pustaka tetapi tahunnya lain, temuannya kini "Tahun sitasi berbeda" lengkap dengan tahun di daftar pustaka, bukan "sitasi tidak ada di daftar pustaka".
+- **Sitasi di teks tidak seragam**: koma sebelum tahun, "dkk." vs "et al.", dan "&" vs "dan" di dalam kurung.
+- **Tabel dan gambar**: tabel terlalu lebar untuk halaman ebook (lebih dari 6 kolom atau isi sel tidak muat), tabel bersel gabung, gambar di dalam sel tabel, tabel yang ditempel sebagai gambar, gambar beresolusi rendah (dihitung dari piksel dan ukuran tampil), gambar mengambang (wrap text), serta tabel/gambar tanpa baris "Sumber:" (buku akademik dan book chapter). Semua temuan bersifat peringatan atau catatan dan tidak menghentikan tahap.
+- **Sel yang digabung ke bawah** (merge vertikal di Word) kini tampil sebagai satu sel di PDF dan EPUB, bukan sel kosong.
+- Tombol baru **Terapkan perbaikan** di tab Pemeriksaan: daftar sebelum/sesudah per jenis (spasi ganda, spasi sebelum tanda baca, spasi sesudah koma, spasi di dalam kurung, spasi sebelum %, penulisan Rp, kata tidak baku → baku), semua tercentang dan bisa dikosongkan satu per satu atau per jenis. Judul bab, daftar pustaka, tautan/DOI, dan kata miring tidak disentuh; di novel, kata tidak baku di dalam dialog tidak dicentang. Perbaikan terakhir bisa dikembalikan selama naskah belum diunggah ulang, dan tercatat di Laporan Pemeriksaan.
+- Deteksi gambar mengambang dan gambar di dalam sel tabel berlaku untuk naskah yang diunggah setelah versi ini.
+- Uji baru `tests/uji_perbaikan.js`.
+
 ## v1.12.0 (2026-12-14)
 - Layanan Penerbitan memakai **harga pasti**, bukan "mulai dari". Isian baru per layanan: minimal halaman, halaman termasuk harga, biaya tambahan per kelipatan halaman (bawaan 50), maksimal halaman per bab/karya, jumlah per buku, harga pertama (mis. bab 1), catatan harga, dan harga bundel. Keterangan di kartu dibangun otomatis dari isian itu.
 - Harga baru: Terbit Ebook Novel Rp349.000 (49–250 hlm, +Rp50.000/50 hlm), Terbit Ebook Akademik Rp449.000 (49–200 hlm, +Rp75.000/50 hlm), Book Chapter Rp175.000/bab (maks. 20 hlm, bab 1 posisi penulis pertama Rp225.000), Rilis Digital Novel Rp199.000 (49–250 hlm, +Rp30.000/50 hlm), paket baru **Antologi** Rp125.000/karya (maks. 10 hlm).
