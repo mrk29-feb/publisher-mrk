@@ -238,6 +238,8 @@ ${W.kaki(C, akar)}
     tambah('kebijakan/index.html', { teks: halKebijakan(C) }); sitemap.push('kebijakan/');
     tambah('kabar/index.html', { teks: halKabar(C, kabar) }); sitemap.push('kabar/');
     tambah('kontak/index.html', { teks: halKontak(C) }); sitemap.push('kontak/');
+    // halaman Kotak Kado (larayabooks.com/kado/): pembuka kado & pembaca; isi kado (kado/k/) dikirim dari menu Kotak Kado
+    if (root.PBKado) { try { Object.assign(files, await root.PBKado.berkasSitus(set)); } catch (e) { console.warn('Halaman kado dilewati:', e); } }
     tambah('404.html', { teks: W.halaman(C, { path: '404.html', judul: 'Halaman tidak ditemukan', isi: `<section><div class="wadah prosa"><span class="label">404</span><h1>Halaman tidak ditemukan</h1><p class="redup">Mungkin tautannya sudah berubah. Silakan mulai dari katalog.</p><a class="tombol" href="./katalog/">Lihat katalog</a></div></section>` }).replace(/(href|src)="\.\//g, '$1="/') });
     tambah('assets/og.jpg', { data: await ogSitus(C, buku) });
     if (dasar) { tambah('sitemap.xml', { teks: `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${sitemap.map((u) => `  <url><loc>${h(dasar + u)}</loc></url>`).join('\n')}\n</urlset>\n` }); tambah('robots.txt', { teks: `User-agent: *\nAllow: /\nSitemap: ${dasar}sitemap.xml\n` }); }

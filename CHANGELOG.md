@@ -1,5 +1,15 @@
 # Changelog — Publisher Studio MRK
 
+## v1.10.0 (2026-12-14)
+- **Menu baru Kotak Kado**: kado novel bernama penerima untuk promosi, memakai hasil tata letak LARAYA (logo dan kolofon). Jenis **cicip** (rentang bab bebas, dengan peringatan bila memuat bab yang ditandai titik balik atau bagian akhir) dan **utuh** (novel lengkap untuk teman dekat).
+- **Kode unik NAMA-XXXX** per penerima. Isi kado dikunci (AES-GCM) dan dikirim ke `kado/k/` di repo website dalam satu commit untuk semua draf. "Tarik" menghapus satu kado dari website.
+- **Halaman penerima** di `<website>/kado/`: kotak berpita yang dibuka dengan ketukan (pita emas untuk kado utuh), surat dari Lia, sampul muncul pelan, warna mengikuti genre (romance, komedi romantis, misteri romantis), baris "Ikuti byLia" (Instagram, YouTube, website).
+- **Pembaca di browser**: satu bab per halaman, daftar isi, ukuran huruf, warna halaman kertas/sepia/malam, "Lanjutkan dari Bab X" otomatis, dan pita pembatas berwarna (ketuk "Tandai di sini" atau ketuk dua kali paragraf). Semua tersimpan di perangkat penerima. Akhir kado cicip mengajak lanjut ke KaryaKarsa/Google Play Books atau "Lanjutannya segera".
+- **Unduh EPUB dan PDF** bertanda "Kado untuk (nama)" (PDF: di kaki setiap halaman dan tanda air tipis).
+- **Story 1080×1920 dan video ±6 detik**: kotak terbuka, sampul muncul, label sesuai kado (bocoran + rentang bab, atau edisi kado novel utuh), satu kutipan tanpa bocoran yang direkomendasikan dashboard, nama penerima opsional, ruang stiker tautan, dan caption yang mengingatkan tag @littlefindsbylia.
+- **Undangan** 1080×1350 dengan kode QR dan pesan WA/DM siap salin.
+- Penerbitan website penuh ikut memuat halaman kado dan tidak pernah menghapus isi `kado/k/`.
+
 ## v1.9.0 (2026-12-14)
 - **Promosi buku berlabel** (menu Promosi, panel teratas): centang buku yang dipromosikan, pilih label per buku, lalu buat pratinjau atau unduh paket ZIP. Label tampil sebagai pita di pojok kiri atas sampul dan mockup.
 - **Pilihan label**: Otomatis (Segera terbit sebelum tanggal terbit, Baru terbit sampai 30 hari setelahnya, lalu Terbit), COMING SOON, SEGERA TERBIT, PRA-PESAN, BARU TERBIT, TERBIT, SUDAH TERBIT, BUKU BARU, DISKON, TERLARIS, REKOMENDASI, GRATIS, Kustom (teks dan warna sendiri, maks. 24 karakter), atau Tanpa label. Warna huruf dipilih otomatis (gelap atau putih) dan pita diberi bayangan supaya tetap terbaca di sampul warna apa pun.

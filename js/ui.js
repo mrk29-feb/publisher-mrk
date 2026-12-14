@@ -120,7 +120,7 @@
   };
 
   // ---------------- rute & navigasi ----------------
-  U.NAV = [['beranda', 'Beranda'], ['proyek', 'Proyek'], ['penulis', 'Penulis'], ['bisnis', 'Bisnis'], ['hki', 'HKI'], ['laporan', 'Laporan'], ['website', 'Website'], ['promosi', 'Promosi'], ['pengaturan', 'Pengaturan'], ['cadangan', 'Cadangan'], ['panduan', 'Panduan']];
+  U.NAV = [['beranda', 'Beranda'], ['proyek', 'Proyek'], ['penulis', 'Penulis'], ['bisnis', 'Bisnis'], ['hki', 'HKI'], ['laporan', 'Laporan'], ['website', 'Website'], ['promosi', 'Promosi'], ['kado', 'Kotak Kado'], ['pengaturan', 'Pengaturan'], ['cadangan', 'Cadangan'], ['panduan', 'Panduan']];
   U.ke = (hash) => { if (location.hash === hash) U.render(); else location.hash = hash; };
   const bacaRute = () => { const h = (location.hash || '#/beranda').replace(/^#\/?/, '').split('/'); S.rute = { hal: h[0] || 'beranda', id: h[1] ? decodeURIComponent(h[1]) : '', tab: h[2] || '' }; };
   U.render = async () => {

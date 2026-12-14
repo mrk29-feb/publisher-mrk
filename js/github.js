@@ -41,8 +41,8 @@
     return hex(await crypto.subtle.digest('SHA-1', g));
   };
 
-  // berkas di repo yang tidak pernah dihapus walau tidak dibuat dashboard
-  G.dilindungi = (path) => /^(CNAME|\.nojekyll|\.git[^/]*|\.github\/.*|README[^/]*|LICEN[CS]E[^/]*|google[0-9a-f]+\.html|BingSiteAuth\.xml|yandex_[0-9a-f]+\.html|_pribadi\/.*)$/i.test(path);
+  // berkas di repo yang tidak pernah dihapus walau tidak dibuat dashboard (kado/k/: isi Kotak Kado, hanya dihapus lewat menu Kotak Kado)
+  G.dilindungi = (path) => /^(CNAME|\.nojekyll|\.git[^/]*|\.github\/.*|README[^/]*|LICEN[CS]E[^/]*|google[0-9a-f]+\.html|BingSiteAuth\.xml|yandex_[0-9a-f]+\.html|_pribadi\/.*|kado\/k\/.*)$/i.test(path);
 
   G.urai = (repo) => { const m = String(repo || '').trim().replace(/^https?:\/\/github\.com\//i, '').replace(/\.git$/, '').match(/^([\w.-]+)\/([\w.-]+)$/); return m ? { pemilik: m[1], nama: m[2] } : null; };
 
@@ -76,7 +76,7 @@
       if (!ada[p]) baru.push({ path: p, u8, ukuran: u8.length }); else if (ada[p] !== sha) ubah.push({ path: p, u8, ukuran: u8.length }); else sama++;
     }
     const hapus = pohon.truncated ? [] : Object.keys(ada).filter((p) => !files[p] && !G.dilindungi(p)).sort();
-    return { rp, br, dasar, kepala, pohonDasar: komit.tree.sha, ubah, baru, hapus, sama, terpotong: !!pohon.truncated, kosong: !ubah.length && !baru.length && !hapus.length };
+    return { rp, br, dasar, kepala, pohonDasar: komit.tree.sha, ada, ubah, baru, hapus, sama, terpotong: !!pohon.truncated, kosong: !ubah.length && !baru.length && !hapus.length };
   };
 
   // Tahap 2: unggah blob yang berubah, buat satu tree + satu commit, majukan cabang.

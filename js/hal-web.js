@@ -501,6 +501,14 @@ function tanggalID_(iso) { const b = ['Januari', 'Februari', 'Maret', 'April', '
     await U.simpanSet('web'); U.toast('Token disimpan terenkripsi di browser ini.', 'ok'); U.renderTetap();
   };
   AKSI['gh-token-hapus'] = async () => { if (!U.konfirmasi('Hapus token GitHub dari dashboard ini?')) return; const g = ghSet(); delete g.token; delete g.kedaluwarsa; await U.simpanSet('web'); U.renderTetap(); };
+  // dipakai menu lain (Kotak Kado) yang mengirim berkas ke repo website yang sama
+  HW.ambilToken = async () => {
+    const g = ghSet(); if (!g.token) { U.toast('Simpan token GitHub dulu di menu Website → Ekspor.', 'peringatan'); return null; }
+    const sisa = GH.sisaHari(g.kedaluwarsa); if (sisa != null && sisa < 0) { U.toast('Token sudah kedaluwarsa. Buat token baru lalu simpan di menu Website.', 'galat'); return null; }
+    const sandi = await mintaSandi();
+    try { return { token: await GH.dekripsi(g.token, sandi), repo: g.repo || REPO_BAWAAN, cabang: g.cabang || 'main' }; } catch (e) { if (S.tmp) S.tmp.gh_sandi = null; U.toast(e.message, 'galat'); return null; }
+  };
+  HW.adaToken = () => !!ghSet().token;
   const daftarRingkas = (arr, f) => (arr.length ? `<ul class="kecil" style="max-height:160px;overflow:auto">${arr.slice(0, 200).map((x) => `<li>${esc(f(x))}</li>`).join('')}${arr.length > 200 ? `<li>… dan ${arr.length - 200} lagi</li>` : ''}</ul>` : '');
   const kb = (n) => (n >= 1048576 ? (n / 1048576).toFixed(1).replace('.', ',') + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB');
   AKSI['web-terbit'] = async () => {

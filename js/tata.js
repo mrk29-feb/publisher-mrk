@@ -397,7 +397,7 @@
     for (let i = 0; i < babs.length; i++) {
       const b = babs[i]; const idBab = tandai('bab_' + i); const ctx = ctxKosong(idBab, b.gambar, b.catatan); ctxBabs.push(ctx);
       isi.push(halBaru());
-      const no = babs.slice(0, i + 1).filter((x) => !x.tanpa_nomor).length; const label = b.tanpa_nomor ? ' ' : `BAB ${no}`;
+      const no = b.no_tetap != null ? b.no_tetap : babs.slice(0, i + 1).filter((x) => !x.tanpa_nomor).length; const label = b.tanpa_nomor ? ' ' : `BAB ${no}`;
       isi.push({ id: idBab, text: label, style: 'labelBab', margin: [0, G.ak ? 28 : 40, 0, 6] });
       isi.push({ text: b.judul, style: 'judulBab', margin: [0, 0, 0, 2] });
       isi.push(G.ak ? garisBawah(lebarIsi, lini.sampul && lini.sampul.warna2) : T.ornamen(lebarIsi, G));
@@ -558,6 +558,12 @@ table{border-collapse:collapse;width:100%;font-size:.8em;margin:.5em 0 1em;} td,
 .sampul{margin:0;padding:0;text-align:center;} .sampul img{max-width:100%;max-height:100%;} sup{font-size:.7em;}`;
   const xhtml = (judul, body, lang) => `<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE html>\n<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops" xml:lang="${lang}" lang="${lang}"><head><meta charset="UTF-8"/><title>${escX(judul)}</title><link rel="stylesheet" type="text/css" href="style.css"/></head><body>${body}</body></html>`;
   const runsHtml = (runs, catat) => (runs || []).map((r) => { if (r.fn) { catat.push(r.fn); return `<sup>${catat.length}</sup>`; } let s = escX(r.x).replace(/\n/g, '<br/>'); if (r.b) s = `<b>${s}</b>`; if (r.i) s = `<i>${s}</i>`; if (r.sup) s = `<sup>${s}</sup>`; if (r.sub) s = `<sub>${s}</sub>`; return s; }).join('');
+  // teks halaman balik judul (kolofon) untuk EPUB dan pembaca Kotak Kado
+  T.kolofonTeks = (B) => {
+    const p = B.p; const md = p.metadata; const th = (md.tanggal_terbit || PB.hariIni()).slice(0, 4);
+    const byline = B.book_chapter ? (B.editor.length ? 'Editor: ' + B.editor.map(PB.namaLengkap).join(', ') : '') : B.penulis.map(PB.namaLengkap).join(', ');
+    return [`${B.judul}${B.subjudul ? ': ' + B.subjudul : ''}`, byline, `${md.edisi || 'Edisi pertama'}, ${th}`, p.isbn && p.isbn.pakai ? (p.isbn.nomor ? `ISBN: ${p.isbn.nomor}` : 'ISBN: (dalam proses pengajuan)') : '', p.isbn && p.isbn.kdt ? 'Katalog Dalam Terbitan (KDT): ' + p.isbn.kdt : '', `Diterbitkan oleh ${B.profil.merek || ''}, ${B.profil.nama_pt || ''}. ${[B.profil.kota, B.profil.provinsi].filter(Boolean).join(', ')}. ${[B.profil.email ? 'Surel: ' + B.profil.email : '', B.profil.website ? 'Laman: ' + PB.domain(B.profil) : '', B.profil.instagram ? 'Instagram: @' + String(B.profil.instagram).replace(/^@/, '') : ''].filter(Boolean).join(' · ')}`, `Hak cipta © ${th} pada ${B.book_chapter ? 'Para Penulis' : 'Penulis'}. Hak penerbitan edisi digital pada ${B.profil.nama_pt || B.profil.merek || 'penerbit'}.`, 'Hak cipta dilindungi undang-undang. Dilarang memperbanyak, menyebarluaskan, atau mengalihwujudkan sebagian atau seluruh isi buku ini dalam bentuk apa pun tanpa izin tertulis dari penulis dan penerbit.', md.pernyataan_ai || '', B.akademik ? '' : 'Buku ini adalah karya fiksi. Kemiripan dengan kejadian atau orang nyata adalah kebetulan belaka.'].filter(Boolean);
+  };
   T.epub = async (B, set, opsi) => {
     opsi = opsi || {}; const p = B.p; const zip = new root.JSZip(); const lang = p.bahasa || 'id'; const uid = 'urn:uuid:' + T.uuidDari(p.id);
     zip.file('mimetype', 'application/epub+zip', { compression: 'STORE' });
@@ -587,16 +593,16 @@ table{border-collapse:collapse;width:100%;font-size:.8em;margin:.5em 0 1em;} td,
     };
     if (opsi.sampulDepan) { const g = await T.gambarSiap(opsi.sampulDepan, 2560, 0.9); O.file('images/cover.jpg', g.data.split(',')[1], { base64: true }); tambah('sampul', 'cover.xhtml', 'Sampul', '<div class="sampul"><img src="images/cover.jpg" alt="Sampul"/></div>', false); }
     const byline = B.book_chapter ? (B.editor.length ? 'Editor: ' + B.editor.map(PB.namaLengkap).join(', ') : '') : B.penulis.map(PB.namaLengkap).join(', ');
-    tambah('judulbuku', 'judul.xhtml', B.judul, `<div class="judulbuku"><h1>${escX(B.judul)}</h1>${B.subjudul ? `<p><i>${escX(B.subjudul)}</i></p>` : ''}<p>${escX(byline)}</p><p>${escX(B.profil.merek || '')}</p></div>`, false);
+    tambah('judulbuku', 'judul.xhtml', B.judul, `<div class="judulbuku"><h1>${escX(B.judul)}</h1>${B.subjudul ? `<p><i>${escX(B.subjudul)}</i></p>` : ''}<p>${escX(byline)}</p><p>${escX(B.profil.merek || '')}</p>${opsi.tanda ? `<p><i>${escX(opsi.tanda)}</i></p>` : ''}</div>`, false);
     const md = p.metadata; const th = (md.tanggal_terbit || PB.hariIni()).slice(0, 4);
-    const hak = [`${B.judul}${B.subjudul ? ': ' + B.subjudul : ''}`, byline, `${md.edisi || 'Edisi pertama'}, ${th}`, p.isbn && p.isbn.pakai ? (p.isbn.nomor ? `ISBN: ${p.isbn.nomor}` : 'ISBN: (dalam proses pengajuan)') : '', p.isbn && p.isbn.kdt ? 'Katalog Dalam Terbitan (KDT): ' + p.isbn.kdt : '', `Diterbitkan oleh ${B.profil.merek || ''}, ${B.profil.nama_pt || ''}. ${[B.profil.kota, B.profil.provinsi].filter(Boolean).join(', ')}. ${[B.profil.email ? 'Surel: ' + B.profil.email : '', B.profil.website ? 'Laman: ' + PB.domain(B.profil) : '', B.profil.instagram ? 'Instagram: @' + String(B.profil.instagram).replace(/^@/, '') : ''].filter(Boolean).join(' · ')}`, `Hak cipta © ${th} pada ${B.book_chapter ? 'Para Penulis' : 'Penulis'}. Hak penerbitan edisi digital pada ${B.profil.nama_pt || B.profil.merek || 'penerbit'}.`, 'Hak cipta dilindungi undang-undang. Dilarang memperbanyak, menyebarluaskan, atau mengalihwujudkan sebagian atau seluruh isi buku ini dalam bentuk apa pun tanpa izin tertulis dari penulis dan penerbit.', md.pernyataan_ai || '', B.akademik ? '' : 'Buku ini adalah karya fiksi. Kemiripan dengan kejadian atau orang nyata adalah kebetulan belaka.'].filter(Boolean);
+    const hak = T.kolofonTeks(B);
     let barcodeHtml = ''; if (p.isbn && p.isbn.pakai && PB.isbnSah(p.isbn.nomor) && root.PBSampul) { const bc = root.PBSampul.barcode(p.isbn.nomor, 4); const nama = bc ? await simpanGambar(bc.toDataURL('image/png')) : null; if (nama) barcodeHtml = `<p><img src="${nama}" alt="Barcode ISBN ${escX(p.isbn.nomor)}" style="width:40%;max-width:12em"/></p>`; }
     tambah('hakcipta', 'hakcipta.xhtml', 'Hak Cipta', `<div class="hakcipta">${hak.map((x) => `<p>${escX(x)}</p>`).join('')}${barcodeHtml}</div>`, false);
     if (D.KUTIPAN_UU) { const u = D.KUTIPAN_UU; tambah('uu', 'uu-hak-cipta.xhtml', 'Kutipan UU Hak Cipta', `<div class="hakcipta"><p><b>${escX(u.judul)}</b></p>${u.bagian.map((bg) => `<p><b>${escX(bg.judul)}</b></p>${bg.butir.map((t, i) => `<p>${bg.butir.length > 1 ? `(${i + 1}) ` : ''}${escX(t)}</p>`).join('')}`).join('')}<p><i>${escX(u.catatan)}</i></p></div>`, false); }
     for (let i = 0; i < B.depan.length; i++) { const d = B.depan[i]; const c = []; tambah('depan' + i, `depan${i}.xhtml`, d.judul, `<section>${d.jenis === 'persembahan' ? '' : `<h1>${escX(d.judul)}</h1>`}${await blokHtml(d.blok, d.gambar, c)}</section>`, d.jenis !== 'persembahan'); }
     for (let i = 0; i < B.bab.length; i++) {
       const b = B.bab[i]; const c = [];
-      const noE = B.bab.slice(0, i + 1).filter((x) => !x.tanpa_nomor).length; let kepala = `${b.tanpa_nomor ? '' : `<p class="label">BAB ${noE}</p>`}<h1>${escX(b.judul)}</h1>`;
+      const noE = b.no_tetap != null ? b.no_tetap : B.bab.slice(0, i + 1).filter((x) => !x.tanpa_nomor).length; let kepala = `${b.tanpa_nomor ? '' : `<p class="label">BAB ${noE}</p>`}<h1>${escX(b.judul)}</h1>`;
       if (B.book_chapter) { if (b.penulis && b.penulis.length) kepala += `<p class="penulis">${escX(b.penulis.join(', '))}</p>`; if (b.afiliasi && b.afiliasi.length) kepala += `<p class="afiliasi">${escX(b.afiliasi.join('; '))}</p>`; if (b.abstrak && b.abstrak.length) kepala += `<div class="abstrak"><p class="awal"><b>Abstrak.</b> ${b.abstrak.map((a) => runsHtml(a.runs, c)).join(' ')}</p>${b.kata_kunci ? `<p class="awal"><b>Kata kunci:</b> <i>${escX(b.kata_kunci)}</i></p>` : ''}</div>`; }
       let isi = await blokHtml(b.blok, b.gambar, c);
       if (c.length && b.catatan) isi += '<h3>Catatan</h3>' + c.map((fid, k) => `<p class="awal"><sup>${k + 1}</sup> ${runsHtml(b.catatan[fid] || [], [])}</p>`).join('');

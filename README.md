@@ -20,6 +20,8 @@ Lini awal: **Akademik** (buku ajar, buku referensi, monograf, book chapter) dan 
 | `js/dokumen.js` | Dokumen administrasi dalam PDF dan .docx |
 | `js/bisnis.js` | Harga, invoice, royalti, laporan keuangan cash basis |
 | `js/bisac.js` | Daftar kode subjek BISAC pilihan dan pencarian/saran kode |
+| `js/kado.js`, `js/hal-kado.js` | Menu Kotak Kado: kado novel bernama penerima (cicip atau utuh), kunci kode, EPUB/PDF bertanda, undangan, kirim ke website |
+| `situs-kado/` | Templat halaman penerima di `<website>/kado/`: kotak berpita, surat dari Lia, pembaca dengan pita pembatas, story dan video |
 | `js/hal-hki.js` | Menu HKI: formulir data ciptaan, KTP, surat pernyataan, persetujuan, status pencatatan |
 | `js/ui.js`, `js/hal-*.js` | Antarmuka |
 | `js/kunci.js`, `alat/ganti-sandi.html` | Gerbang kata sandi dan alat ganti sandi |
@@ -28,6 +30,14 @@ Lini awal: **Akademik** (buku ajar, buku referensi, monograf, book chapter) dan 
 
 ## Website penerbit
 Menu **Website → Ekspor** membangun seluruh website statis (ZIP). Unggah isinya ke repository GitHub milik akun penerbit, aktifkan GitHub Pages, lalu pasang domain sendiri (petunjuk lengkap ada di `BACA-DULU.txt` di dalam ZIP). Website hanya memuat konten publik dan tidak memajang harga jasa penerbitan.
+
+## Kotak Kado
+Menu **Kotak Kado** membuat kado novel bernama penerima dari novel yang tata letaknya sudah Selesai.
+1. Pilih novel, jenis kado (**cicip**: rentang bab sebelum rilis, atau **utuh**: novel lengkap), nama penerima, surat, dan satu kutipan dari rekomendasi.
+2. **Buat kado (draf)**: isi kado (teks pembaca, EPUB, PDF bertanda "Kado untuk (nama)") dikunci dengan kode unik NAMA-XXXX dan disimpan di browser.
+3. **Kirim semua draf**: satu commit ke repo website memakai token dari menu Website. Berkas `kado/k/*.bin` terenkripsi; nama penerima tidak terbaca di repo. Tidak ada berkas lain yang dihapus, dan penerbitan website penuh tidak pernah menghapus `kado/k/`.
+4. **Undangan**: gambar 1080×1350 dengan kode QR, plus pesan WA/DM siap salin.
+Penerima membuka `<website>/kado/`, memasukkan kode, membuka kotak, membaca surat dari Lia, melihat sampul, lalu membaca di browser (posisi terakhir dan pita pembatas tersimpan di perangkatnya), mengunduh EPUB/PDF, dan membuat story atau video ±6 detik.
 
 ## Kata sandi
 
