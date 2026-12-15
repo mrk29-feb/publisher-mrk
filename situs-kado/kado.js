@@ -159,7 +159,7 @@
     app.innerHTML = `<div class="layar tengah"><div class="panggung">${kilau}
       <p class="atas">Ada kado untuk</p>
       <h1 class="nama">${esc(K.untuk)}</h1>
-      <p class="dari">dari ${esc(K.dari || 'Lia')} · byLia</p>
+      <p class="dari">dari ${esc(K.dari || 'byLia')}${/bylia/i.test(K.dari || 'byLia') ? '' : ' · byLia'}</p>
       <button class="kotak${emas ? ' emas' : ''}" id="bKotak" aria-label="Buka kado">
         <span class="sinar"></span>
         <span class="badan"><span class="pita-v"></span></span>
@@ -185,7 +185,7 @@
     app.innerHTML = `<div class="layar tengah"><article class="surat">
       <div class="untuk">Untuk ${esc(K.untuk)},</div>
       ${ps}
-      <div class="ttd" style="animation-delay:${(jeda + 0.1).toFixed(2)}s">Peluk hangat,<br>${esc(K.dari || 'Lia')}</div>
+      <div class="ttd" style="animation-delay:${(jeda + 0.1).toFixed(2)}s">Peluk hangat,<br>${esc(K.dari || 'byLia')}</div>
       <div class="aksi" style="animation-delay:${(jeda + 0.6).toFixed(2)}s"><button class="tombol${isCicip() ? '' : ' emas'}" id="bSampul">Lihat kadonya ✨</button></div>
     </article></div>`;
     $('#bSampul').onclick = () => { ST.dibuka = true; simpanStatus(); beranda(true); };
@@ -215,7 +215,7 @@
         <span class="label-kado${emas ? ' emas' : ''}">${esc(labelKado())}</span>
         <div class="tumpuk">
           ${lanjut != null ? `<button class="tombol" id="bLanjut">📖 Lanjutkan dari ${esc(BAG[lanjut].label || BAG[lanjut].judul)}</button><button class="tautan" id="bAwal">Baca dari awal</button>` : '<button class="tombol" id="bAwal">📖 Mulai membaca</button>'}
-          <button class="tombol garis" id="bStory">📸 Bagikan ke story</button>
+          <div class="baris-tombol bagikan"><button class="tombol garis" id="bStoryIg">📸 Bagikan ke Story IG</button><button class="tombol garis" id="bStoryWa">💬 Bagikan ke Status WA</button></div>
         </div>
         <div class="baris-tombol">${unduh.join('')}${pitaNo}</div>
         ${unduh.length ? '<p class="merek-kecil" style="font-size:.8rem">EPUB enak dibuka di aplikasi baca (Google Play Books, Apple Books). PDF bisa dibuka di mana saja.</p>' : ''}
@@ -228,7 +228,7 @@
     if (pertama) setTimeout(() => konfeti(40), 2300);
     if ($('#bLanjut')) $('#bLanjut').onclick = () => baca(ST.posisi.b, ST.posisi.p);
     $('#bAwal').onclick = () => baca(awalBaca(), 0);
-    $('#bStory').onclick = () => studioStory();
+    $('#bStoryIg').onclick = () => studioStory('ig'); $('#bStoryWa').onclick = () => studioStory('wa');
     if ($('#bPitaB')) $('#bPitaB').onclick = () => panelPita(true);
     $('#bUlang').onclick = () => kotak();
     $('#bGanti').onclick = () => { try { localStorage.removeItem('laraya-kado:kode-terakhir'); history.replaceState(null, '', location.pathname); } catch (e) { /* biarkan */ } gerbang(''); };
@@ -404,16 +404,16 @@
         <p>Kamu sudah membaca ${esc(rentangTeks())}${K.rentang.total ? ` dari ${esc(K.rentang.total)} bab` : ''} sebelum novel ini rilis.</p>
         <p>${tb.length ? 'Kalau penasaran, lanjutannya bisa dibaca di sini:' : 'Lanjutannya segera rilis. Ikuti byLia supaya kamu jadi yang pertama tahu, ya.'}</p>
         ${l.catatan ? `<p><i>${esc(l.catatan)}</i></p>` : ''}
-        <div class="tumpuk">${tb.join('')}<button class="tombol garis" id="aStory">📸 Pamerkan kadomu di story</button></div>
+        <div class="tumpuk">${tb.join('')}</div><div class="baris-tombol bagikan"><button class="tombol garis" id="aStoryIg">📸 Bagikan ke Story IG</button><button class="tombol garis" id="aStoryWa">💬 Bagikan ke Status WA</button></div>
         ${ikutiHtml()}</div>`;
     }
     return `<div class="akhir">${HIAS}<h2>Tamat</h2>
       <p>Terima kasih sudah membaca <i>${esc(K.buku.judul)}</i> sampai akhir, ${esc(K.untuk)}.</p>
       <p>Cerita ini kado khusus untukmu. Kalau berkenan, ceritakan kesanmu ke byLia, ya.</p>
-      <div class="tumpuk"><button class="tombol emas" id="aStory">📸 Bagikan ke story</button></div>
+      <div class="baris-tombol bagikan"><button class="tombol emas" id="aStoryIg">📸 Bagikan ke Story IG</button><button class="tombol emas" id="aStoryWa">💬 Bagikan ke Status WA</button></div>
       ${ikutiHtml()}</div>`;
   }
-  function siapkanAkhir() { const b = $('#aStory'); if (b) b.onclick = () => studioStory(); konfeti(30); }
+  function siapkanAkhir() { const i = $('#aStoryIg'), w = $('#aStoryWa'); if (i) i.onclick = () => studioStory('ig'); if (w) w.onclick = () => studioStory('wa'); konfeti(30); }
 
   /* ---------------- 5. story 1080×1920 + video ±6 detik ---------------- */
   let gbSampul = null, gbLogo = null;
@@ -564,14 +564,20 @@
     ctx.fillText(`Diterbitkan ${K.buku.merek || 'LARAYA'} · ${web}`, W / 2, yk);
     ctx.globalAlpha = 1;
   }
-  function teksCaption() {
+  function teksCaption(tujuan) {
     const j = K.buku.judul;
-    const web = (K.tautan && K.tautan.web ? K.tautan.web : 'https://larayabooks.com').replace(/\/$/, '');
-    if (isCicip()) return `Dapat kado bocoran novel "${j}" dari @littlefindsbylia 🎁 ${rentangTeks()} sebelum rilis! ${K.kutipan && K.kutipan.teks ? `\n\n“${K.kutipan.teks}”\n\n` : '\n\n'}Penasaran lanjutannya? Cek ${web.replace(/^https?:\/\//, '')} ✨\n\n#byLia #${(K.buku.merek || 'LARAYA').replace(/\s+/g, '')} #novelindonesia`;
-    return `Dapat kado novel utuh "${j}" dari @littlefindsbylia 🎁✨ Edisi kado, khusus untukku.${K.kutipan && K.kutipan.teks ? `\n\n“${K.kutipan.teks}”` : ''}\n\nKenalan sama byLia di ${web.replace(/^https?:\/\//, '')} 💛\n\n#byLia #${(K.buku.merek || 'LARAYA').replace(/\s+/g, '')} #novelindonesia`;
+    const web = (K.tautan && K.tautan.web ? K.tautan.web : 'https://larayabooks.com').replace(/\/$/, '').replace(/^https?:\/\//, '');
+    const merek = (K.buku.merek || 'LARAYA').replace(/\s+/g, '');
+    if (tujuan === 'wa') {
+      if (isCicip()) return `Dapat kado bocoran novel "${j}" dari byLia 🎁 ${rentangTeks()} sebelum rilis!${K.kutipan && K.kutipan.teks ? `\n\n“${K.kutipan.teks}”` : ''}\n\nPenasaran juga? Cek ${web} ✨ (IG: @littlefindsbylia)`;
+      return `Dapat kado novel utuh "${j}" dari byLia 🎁✨${K.kutipan && K.kutipan.teks ? `\n\n“${K.kutipan.teks}”` : ''}\n\nKenalan sama byLia di ${web} 💛 (IG: @littlefindsbylia)`;
+    }
+    if (isCicip()) return `Dapat kado bocoran novel "${j}" dari @littlefindsbylia 🎁 ${rentangTeks()} sebelum rilis! ${K.kutipan && K.kutipan.teks ? `\n\n“${K.kutipan.teks}”\n\n` : '\n\n'}Penasaran lanjutannya? Cek ${web} ✨\n\n#byLia #${merek} #novelindonesia`;
+    return `Dapat kado novel utuh "${j}" dari @littlefindsbylia 🎁✨ Edisi kado, khusus untukku.${K.kutipan && K.kutipan.teks ? `\n\n“${K.kutipan.teks}”` : ''}\n\nKenalan sama byLia di ${web} 💛\n\n#byLia #${merek} #novelindonesia`;
   }
-  async function studioStory() {
-    const isi = bukaLaci('Bagikan ke story', `<div class="studio-story">
+  async function studioStory(tujuan) {
+    const wa = tujuan === 'wa';
+    const isi = bukaLaci(wa ? 'Bagikan ke Status WA' : 'Bagikan ke Story IG', `<div class="studio-story">
       <canvas id="sKanvas" width="1080" height="1920" aria-label="Pratinjau story"></canvas>
       <div>
         <label><input type="checkbox" id="sNama"> Tampilkan namaku</label>
@@ -582,9 +588,9 @@
         </div>
         <div class="status" id="sStatus"></div>
         <label style="display:block;font-weight:700;font-size:.8rem;letter-spacing:.06em;opacity:.7;margin-top:8px">CAPTION</label>
-        <textarea id="sCaption" readonly>${esc(teksCaption())}</textarea>
+        <textarea id="sCaption" readonly>${esc(teksCaption(tujuan))}</textarea>
         <button class="tombol kecil garis" id="sSalin">📋 Salin caption</button>
-        <p class="tip">💡 Saat unggah ke Instagram Story, <b>tag @littlefindsbylia</b> supaya byLia bisa membagikan ulang. Tambahkan <b>stiker Tautan</b> ke <b>larayabooks.com</b> di ruang kosong bagian bawah, supaya temanmu bisa langsung berkunjung.</p>
+        ${wa ? `<p class="tip">💡 Ketuk <b>Simpan gambar</b> atau <b>Buat video</b>, pilih <b>WhatsApp</b>, lalu <b>Status saya</b>. Salin caption di atas dan tempel sebagai keterangan, supaya temanmu tahu harus ke mana.</p>` : `<p class="tip">💡 Ketuk <b>Simpan gambar</b> atau <b>Buat video</b>, pilih <b>Instagram</b>, lalu <b>Story</b>. <b>Tag @littlefindsbylia</b> supaya byLia bisa membagikan ulang, dan tambahkan <b>stiker Tautan</b> ke <b>larayabooks.com</b> di ruang kosong bagian bawah.</p>`}
       </div></div>`);
     const kv = $('#sKanvas', isi), ctx = kv.getContext('2d');
     const opsi = () => ({ nama: $('#sNama', isi).checked, ruangStiker: $('#sRuang', isi).checked });

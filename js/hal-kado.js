@@ -7,10 +7,10 @@
   const PB = root.PB; const S = root.PBS; const U = root.PBU; const HAL = root.PBHal; const AKSI = root.PBAksi; const KD = root.PBKado; const GH = root.PBGitHub;
   const esc = U.esc;
   const PESAN = {
-    cicip: 'Novel ini belum rilis, tapi aku ingin kamu jadi salah satu yang pertama membacanya.\nIni beberapa bab awalnya, khusus untukmu.\nSemoga kamu betah dan penasaran dengan lanjutannya.',
-    utuh: 'Ini kado kecil dariku: novel utuh, khusus untukmu.\nTerima kasih sudah jadi teman yang selalu ada.\nSemoga ceritanya menemanimu di sela hari yang sibuk.'
+    cicip: 'Novel ini belum rilis, tapi aku ingin kamu jadi salah satu yang pertama membacanya.\nIni beberapa bab awalnya, khusus untukmu.\nSemoga kamu betah dan penasaran dengan lanjutannya.\nKalau suka, bantu kenalkan ke temanmu lewat story ya.',
+    utuh: 'Ini kado kecil dariku: novel utuh, khusus untukmu.\nTerima kasih sudah jadi teman yang selalu ada.\nSemoga ceritanya menemanimu di sela hari yang sibuk.\nKalau suka, bantu kenalkan ke temanmu lewat story ya.'
   };
-  const st = () => { S.tmp = S.tmp || {}; const t = S.tmp.kado || (S.tmp.kado = { proyek: '', jenis: 'cicip', dari: 0, sampai: 2, untuk: '', pengirim: 'Lia', pesan: PESAN.cicip, warna: '', kutipan: '0', kutipan_sendiri: '', pdf: true, epub: true }); return t; };
+  const st = () => { S.tmp = S.tmp || {}; const t = S.tmp.kado || (S.tmp.kado = { proyek: '', jenis: 'cicip', dari: 0, sampai: 2, untuk: '', pengirim: 'byLia', pesan: PESAN.cicip, warna: '', kutipan: '0', kutipan_sendiri: '', pdf: true, epub: true }); return t; };
   const RENDER = { render: true }; // isian yang bergantung pada pilihan ini digambar ulang saat berubah
   const novelSiap = () => S.proyek.filter(KD.siap).sort((a, b) => String(a.judul || '').localeCompare(String(b.judul || ''), 'id'));
   // buku disimpan per novel selama Bapak di halaman ini; dibuang tiap pindah halaman agar naskah yang baru diubah ikut terbaca
@@ -112,7 +112,7 @@
     const kutipan = t.kutipan === 'sendiri' ? String(t.kutipan_sendiri || '').trim() : ((t.rek || [])[+t.kutipan] || {}).teks || '';
     const kutipanBab = t.kutipan === 'sendiri' ? '' : ((t.rek || [])[+t.kutipan] || {}).bab || '';
     const d = KD.data(p);
-    const o = { jenis: t.jenis, dari: +t.dari, sampai: +t.sampai, untuk, pengirim: String(t.pengirim || 'Lia').trim() || 'Lia', pesan: t.pesan, warna: t.warna, kutipan, kutipanBab, pdf: !!t.pdf, epub: !!t.epub, karyakarsa: String(d.url_karyakarsa || '').trim(), gplay: (p.metadata && p.metadata.url_gplay) || '' };
+    const o = { jenis: t.jenis, dari: +t.dari, sampai: +t.sampai, untuk, pengirim: String(t.pengirim || 'byLia').trim() || 'byLia', pesan: t.pesan, warna: t.warna, kutipan, kutipanBab, pdf: !!t.pdf, epub: !!t.epub, karyakarsa: String(d.url_karyakarsa || '').trim(), gplay: (p.metadata && p.metadata.url_gplay) || '' };
     const x = await U.sibuk('Membuat kado…', () => KD.buat(S, p, o, (m) => { const el = document.querySelector('.memuat'); if (el) el.textContent = m; }));
     if (!x) return;
     t.untuk = ''; U.toast(`Kado untuk ${x.untuk} dibuat (draf). Kode: ${x.kode}`, 'ok'); U.renderTetap();

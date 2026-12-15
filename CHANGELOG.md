@@ -26,6 +26,11 @@
 - Penjaga ISBN: layanan yang teksnya menyebut ISBN tidak ditampilkan di website dan diberi peringatan (Perpusnas 11/2025 Pasal 5 ayat 2 huruf a).
 - Uji baru `tests/uji_layanan.js`.
 
+## v1.10.3 (2026-12-15)
+- Kotak Kado: tombol bagikan kini dua, **Bagikan ke Story IG** dan **Bagikan ke Status WA**, di beranda kado dan di halaman akhir. Masing-masing punya caption dan petunjuk sendiri (WA tanpa tagar, menyebut IG @littlefindsbylia). Gambar dan video story tidak berubah.
+- Surat bawaan (cicip dan utuh) ditutup dengan ajakan "Kalau suka, bantu kenalkan ke temanmu lewat story ya." Pesan WA di Undangan juga mengajak berbagi ke story IG atau status WA.
+- Pengirim bawaan kini "byLia" (sebelumnya "Lia"); tulisan "dari byLia · byLia" tidak lagi berulang.
+
 ## v1.10.2 (2026-12-14)
 - Kotak Kado: video story kini benar-benar 7 detik saat dibagikan. Video dibuat bingkai demi bingkai menjadi MP4 utuh (WebCodecs + mp4-muxer, MIT), bukan rekaman potongan yang durasinya terbaca sekitar 1 detik oleh Instagram/WhatsApp. Perangkat lama memakai perekam cadangan dengan durasi WebM yang diperbaiki (fix-webm-duration, MIT).
 - Setelah video jadi, tombol berubah menjadi "Bagikan video" agar berbagi di ponsel tidak ditolak karena menunggu terlalu lama.

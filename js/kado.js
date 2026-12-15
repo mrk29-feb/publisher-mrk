@@ -161,7 +161,7 @@
     const sp = o.sampulDepan ? await root.PBU.gambarKecil(o.sampulDepan, 900, 0.85) : '';
     const logo = pr.logo ? await root.PBU.gambarKecil(pr.logo, 360) : '';
     return {
-      v: 1, jenis: o.jenis, untuk: o.untuk, dari: o.pengirim || 'Lia', pesan: o.pesan || '', dibuat: PB.hariIni(),
+      v: 1, jenis: o.jenis, untuk: o.untuk, dari: o.pengirim || 'byLia', pesan: o.pesan || '', dibuat: PB.hariIni(),
       buku: { judul: B.judul, subjudul: B.subjudul || '', penulis: (B.penulis || []).map(PB.namaLengkap).join(', '), genre: p.genre || '', genre_label: genre ? genre.nama : '', sampul: sp, merek: pr.merek || 'LARAYA', logo, kolofon: T.kolofonTeks(B) },
       bagian,
       rentang: { dari: bab[a] ? (bab[a].no || bab[a].label) : '', sampai: bab[z] ? (bab[z].no || bab[z].label) : '', teks: K.teksRentang(bab, a, z), total: bab.filter((x) => x.no).length },
@@ -205,7 +205,7 @@
     isi.berkas = Object.keys(berkas).length ? berkas : null;
     L('Mengunci kado…');
     await K.idb(sid, await K.kunci(kode, enc.encode(JSON.stringify(isi))));
-    const entri = { id: PB.id('kado'), kode, sid, jenis: o.jenis, untuk: o.untuk, dari: o.pengirim || 'Lia', rentang: isi.rentang.teks, kutipan: o.kutipan || '', pdf: !!berkas.pdf, epub: !!berkas.epub, warna: isi.warna.kunci, status: 'draf', dibuat: new Date().toISOString(), dikirim: '' };
+    const entri = { id: PB.id('kado'), kode, sid, jenis: o.jenis, untuk: o.untuk, dari: o.pengirim || 'byLia', rentang: isi.rentang.teks, kutipan: o.kutipan || '', pdf: !!berkas.pdf, epub: !!berkas.epub, warna: isi.warna.kunci, status: 'draf', dibuat: new Date().toISOString(), dikirim: '' };
     data.daftar.unshift(entri);
     await U.simpanProyek(p, true);
     return entri;
@@ -270,7 +270,7 @@
     g.font = '700 30px "Source Sans 3", sans-serif'; const kodeT = 'Kode: ' + x.kode; const kw = g.measureText(kodeT).width + 70;
     g.fillStyle = w.aksen; bulat(g, W / 2 - kw / 2, 1085, kw, 74, 37); g.fill();
     g.fillStyle = luminans(w.aksen) > 0.45 ? '#1d1d28' : '#fff'; g.fillText(kodeT, W / 2, 1133);
-    g.fillStyle = teks; g.font = 'italic 28px Lora, Georgia, serif'; g.fillText(`dari ${x.dari || 'Lia'} · byLia`, W / 2, 1230);
+    g.fillStyle = teks; g.font = 'italic 28px Lora, Georgia, serif'; g.fillText(/bylia/i.test(x.dari || 'byLia') ? `dari ${x.dari || 'byLia'}` : `dari ${x.dari} · byLia`, W / 2, 1230);
     g.font = '24px "Source Sans 3", sans-serif'; g.globalAlpha = 0.8; g.fillText(`Diterbitkan ${(S.set.profil && S.set.profil.merek) || 'LARAYA'} · @littlefindsbylia`, W / 2, 1290); g.globalAlpha = 1;
     return new Promise((ok) => c.toBlob(ok, 'image/png'));
   };
@@ -280,6 +280,6 @@
     const isi = x.jenis === 'cicip'
       ? `Hai ${x.untuk}! Aku punya kado kecil untukmu: bocoran novel "${p.judul}" (${x.rentang}) sebelum rilis. 🎁`
       : `Hai ${x.untuk}! Aku punya kado untukmu: novel "${p.judul}" versi utuh, khusus untukmu. 🎁`;
-    return `${isi}\n\nBuka di sini: ${url}\nKode kadomu: ${x.kode}\n\nBisa dibaca langsung di HP atau laptop, ada pita pembatasnya juga. Selamat membaca! 💛\n${x.dari || 'Lia'}`;
+    return `${isi}\n\nBuka di sini: ${url}\nKode kadomu: ${x.kode}\n\nBisa dibaca langsung di HP atau laptop, ada pita pembatasnya juga. Selamat membaca! 💛\n\nKalau suka, bantu kenalkan ke temanmu lewat story IG atau status WA ya. Di halaman kadonya ada tombolnya. 🙏\n\n${x.dari || 'byLia'}`;
   };
 })(window);
