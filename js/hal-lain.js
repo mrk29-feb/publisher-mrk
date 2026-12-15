@@ -189,7 +189,7 @@
   };
 
   // ---------------- Panduan ----------------
-  HAL.panduan = async () => `<h1>Panduan singkat</h1><div class="grid2"><div class="panel"><h2>Satu buku dari naskah sampai terbit</h2><ol class="panduan">
+  HAL.panduan = async () => `<h1>Panduan singkat</h1><details class="panel"><summary><b>Tutorial: tarik jawaban Google Form otomatis (Apps Script)</b></summary>${root.PBHalWeb ? root.PBHalWeb.tutorialTarik() : ''}</details><div class="grid2"><div class="panel"><h2>Satu buku dari naskah sampai terbit</h2><ol class="panduan">
     <li><b>Penulis</b>: tambahkan data penulis (nama, gelar, afiliasi, kontak, biodata), atau impor otomatis dari Google Form.</li>
     <li><b>Proyek baru</b>: pilih jenis buku. Lini (akademik/novel) mengikuti jenisnya.</li>
     <li><b>Naskah</b>: kirim template .docx ke penulis, lalu unggah naskahnya. Lihat "Hasil cek template"; bila ada galat, minta penulis memperbaiki Style-nya. Book chapter: isi panel Call for chapter (subtema, kuota, jadwal, tautan formulir), impor pendaftar, putuskan abstrak, lalu satu berkas per bab.</li>

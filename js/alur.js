@@ -44,7 +44,7 @@
     const jalur = [];
     if (md.url_gplay) jalur.push({ id: 'gplay', teks: 'Google Play Books (tautan terpasang)', ok: true });
     else if (gp && p.isbn && p.isbn.alur && p.isbn.alur.gplay_draf) jalur.push({ id: 'gplay', teks: 'Google Play Books (akun disetujui, entri buku sudah disiapkan; tayang 12–24 jam setelah diterbitkan)', ok: true });
-    if (md.url_toko) jalur.push({ id: 'toko', teks: 'Toko langsung (pembayaran dan pengiriman file otomatis)', ok: true });
+    PB.platformJual(p).forEach((x) => jalur.push({ id: 'platform', teks: x.nama, ok: true }));
     if (md.akses_wa && (pr.wa || pr.telepon)) jalur.push({ id: 'wa', teks: 'Pemesanan via WhatsApp (transfer ke rekening PT, file dikirim)', ok: true });
     return { ok: jalur.length > 0, jalur, gp };
   };
@@ -89,7 +89,7 @@
       return out;
     },
     terbit: (p) => {
-      const ak = A.akses(p); const md = p.metadata; const out = [it('tanggal', md.tanggal_terbit ? `Tanggal terbit ${PB.tanggalID(md.tanggal_terbit)}` : 'Tanggal terbit belum diisi', md.tanggal_terbit, { tab: 'isbn' }), it('harga', md.harga_jual ? `Harga jual ${PB.rupiah(md.harga_jual)}` : 'Harga jual belum diisi', md.harga_jual, { tab: 'isbn' }), it('akses', ak.ok ? `Titik akses: ${ak.jalur.map((j) => j.teks).join('; ')}` : 'Belum ada cara memperoleh buku: isi tautan Google Play atau toko langsung, atau aktifkan pemesanan WhatsApp', ak.ok, { tab: 'isbn' }), it('web', 'Halaman buku tampil di website', p.web.tampil, { tab: 'isbn' })];
+      const ak = A.akses(p); const md = p.metadata; const out = [it('tanggal', md.tanggal_terbit ? `Tanggal terbit ${PB.tanggalID(md.tanggal_terbit)}` : 'Tanggal terbit belum diisi', md.tanggal_terbit, { tab: 'isbn' }), it('harga', md.harga_jual ? `Harga jual ${PB.rupiah(md.harga_jual)}` : 'Harga jual belum diisi', md.harga_jual, { tab: 'isbn' }), it('akses', ak.ok ? `Titik akses: ${ak.jalur.map((j) => j.teks).join('; ')}` : 'Belum ada cara memperoleh buku: isi tautan Google Play atau platform lain, atau aktifkan pemesanan WhatsApp', ak.ok, { tab: 'isbn' }), it('web', 'Halaman buku tampil di website', p.web.tampil, { tab: 'isbn' })];
       if (p.isbn.pakai) { out.push(it('nomor', p.isbn.nomor ? `ISBN ${p.isbn.nomor}` : 'ISBN belum diterima', PB.isbnSah(p.isbn.nomor || ''), { tab: 'isbn' })); out.push(it('kolofon', 'ISBN dan KDT masuk balik judul, berkas final dibuat ulang', p.isbn.alur.kolofon, { tab: 'isbn' })); out.push(it('bukti', p.isbn.bukti_terbit ? `Bukti terbit diisi di Perpusnas ${PB.tanggalID(p.isbn.bukti_terbit)}` : 'Bukti terbit (penanda terbit + tautan akses) belum diisi di isbn.perpusnas.go.id', p.isbn.bukti_terbit, { tab: 'isbn' })); }
       const sb = A.bayar(p); out.push(it('lunas', `Pembayaran: ${sb.teks}`, sb.ok, { tab: 'keuangan' }));
       return out;
@@ -120,16 +120,16 @@
       it('g_spkk', p.isbn.spkk_final ? 'SPKK final (tanda tangan penulis + blok penerbit) sudah disusun' : p.isbn.spkk_ttd ? 'SPKK bertanda tangan penulis sudah diunggah, tetapi blok penerbit belum ditempel' : 'SPKK bertanda tangan penulis belum diunggah', p.isbn.spkk_final, { tab: 'isbn' }),
       it('g_lampiran', lm ? `PDF lampiran ber-e-meterai diunggah (${(lm.ukuran / 1048576).toFixed(2).replace('.', ',')} MB${lm.ukuran > 2 * 1048576 ? ', di atas 2 MB' : ''})` : 'PDF lampiran ber-e-meterai belum diunggah', lm && lm.ukuran <= 2 * 1048576, { tab: 'isbn' }),
       it('g_katalog', p.web.tampil && p.isbn.alur.katalog ? 'Halaman katalog buku tayang di website' : 'Halaman katalog buku belum ditandai tayang di website', p.web.tampil && p.isbn.alur.katalog, { tab: 'isbn' }),
-      it('g_akses', ak.ok ? 'Titik akses ketersediaan siap' : `Titik akses belum ada: ${ak.gp ? 'entri buku di Google Play belum disiapkan' : 'akun Google Play belum disetujui'} dan tautan toko langsung kosong`, ak.ok, { tab: 'isbn' })
+      it('g_akses', ak.ok ? 'Titik akses ketersediaan siap' : `Titik akses belum ada (${ak.gp ? 'entri buku di Google Play belum disiapkan' : 'akun Google Play belum disetujui'}, tautan platform lain kosong). Tidak menghalangi pengajuan, tetapi wajib sebelum terbit: e-book harus terbit paling lambat 10 hari kerja setelah ISBN keluar`, ak.ok, { tab: 'isbn', wajib: false })
     ];
   };
   A.gerbangTahap = (p, id) => {
     if (id === 'persetujuan') return [it('g_setuju_tgl', 'Tanggal persetujuan penulis diisi (tab Editorial)', p.persetujuan.tanggal)];
     if (id === 'isbn' && p.isbn.pakai) return [it('g_isbn', 'Nomor ISBN yang sah sudah dicatat', PB.isbnSah(p.isbn.nomor || ''))];
-    if (id === 'terbit') { const sb = A.bayar(p); const ak = A.akses(p); const g = [it('g_setuju', 'Persetujuan penulis tercatat', p.persetujuan.tanggal), it('g_lunas', `Pembayaran lunas: ${sb.teks}`, sb.ok), it('g_akses', 'Ada titik akses ketersediaan buku (Google Play, toko langsung, atau WhatsApp)', ak.ok)]; if (p.isbn.pakai) g.push(it('g_bukti', 'Bukti terbit sudah diisi di isbn.perpusnas.go.id', p.isbn.bukti_terbit)); return g; }
+    if (id === 'terbit') { const sb = A.bayar(p); const ak = A.akses(p); const g = [it('g_setuju', 'Persetujuan penulis tercatat', p.persetujuan.tanggal), it('g_lunas', `Pembayaran lunas: ${sb.teks}`, sb.ok), it('g_akses', 'Ada titik akses ketersediaan buku (Google Play, platform lain, atau WhatsApp)', ak.ok)]; if (p.isbn.pakai) g.push(it('g_bukti', 'Bukti terbit sudah diisi di isbn.perpusnas.go.id', p.isbn.bukti_terbit)); return g; }
     return [];
   };
-  A.siapAjukan = (p) => A.gerbangAjukan(p).every((x) => x.ok);
+  A.siapAjukan = (p) => A.gerbangAjukan(p).every((x) => x.ok || !x.wajib);
 
   // ---------------- tampilan ----------------
   const tombolItem = (p, x) => {
@@ -154,7 +154,7 @@
 
   // ---------------- lintas proyek: kesiapan ISBN dan tugas berikutnya ----------------
   A.kesiapanIsbn = () => S.proyek.filter((p) => p.status === 'aktif' && p.isbn && p.isbn.pakai && !p.isbn.diajukan).map((p) => {
-    const HP = root.PBHalProyek; const cek = HP && HP.cekIsbn ? HP.cekIsbn(p).filter((x) => !x.ok && x.wajib).map((x) => x.teks) : []; const g = A.gerbangAjukan(p).filter((x) => !x.ok).map((x) => x.teks);
+    const HP = root.PBHalProyek; const cek = HP && HP.cekIsbn ? HP.cekIsbn(p).filter((x) => !x.ok && x.wajib).map((x) => x.teks) : []; const g = A.gerbangAjukan(p).filter((x) => !x.ok && x.wajib).map((x) => x.teks);
     const kurang = cek.concat(g); return { p, kurang, warna: !kurang.length ? 'hijau' : kurang.length <= 3 ? 'kuning' : 'merah' };
   }).sort((a, b) => a.kurang.length - b.kurang.length);
   A.tugasBerikutnya = () => {

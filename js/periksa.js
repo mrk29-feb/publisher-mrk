@@ -503,7 +503,7 @@
   // Hanya perbaikan mekanis yang tidak mengubah makna: spasi, spasi di sekitar tanda baca, penulisan Rp,
   // dan kata tidak baku → baku dari kamus penerbit. Tebakan ejaan dan isi kalimat tidak pernah diubah otomatis.
   // Hasil: { item: [{ kode, lokasi, lama, ganti, kiri, kanan, dialog, runs, blok, sel, awal, akhir }], per: { kode: jumlah } }
-  K.JENIS_PERBAIKAN = { spasi_ganda: 'Spasi ganda', spasi_tanda: 'Spasi sebelum tanda baca', spasi_sesudah: 'Spasi sesudah koma/titik koma', spasi_kurung: 'Spasi di dalam tanda kurung', persen: 'Spasi sebelum tanda persen', rupiah: 'Penulisan Rp', tidak_baku: 'Kata tidak baku → baku' };
+  K.JENIS_PERBAIKAN = { spasi_ganda: 'Spasi ganda', spasi_tanda: 'Spasi sebelum tanda baca', spasi_sesudah: 'Spasi sesudah koma/titik koma', spasi_kurung: 'Spasi di dalam tanda kurung', persen: 'Spasi sebelum tanda persen', rupiah: 'Penulisan Rp', tidak_baku: 'Kata tidak baku → baku', pustaka_miring: 'Daftar pustaka: huruf miring (APA)', pustaka_doi: 'Daftar pustaka: penulisan DOI', pustaka_titik: 'Daftar pustaka: titik di akhir entri', pustaka_spasi: 'Daftar pustaka: spasi ganda' };
   K.rencanaPerbaikan = (str, opsi) => {
     opsi = Object.assign({ abaikan: [], novel: false, boleh: null }, opsi || {});
     const mati = (kode) => opsi.abaikan.includes('kel:' + kode);
@@ -559,13 +559,62 @@
     });
     return { item, per };
   };
+  // ---------------- PERBAIKAN MEKANIS DAFTAR PUSTAKA ----------------
+  // Huruf miring gaya APA (nama jurnal + volume pada artikel; judul pada buku), DOI → https://doi.org/…, titik di akhir
+  // entri, spasi ganda. Hanya untuk entri yang polanya jelas; entri yang tidak lazim dilewati, tidak dipaksa.
+  // Ketidaksesuaian isi (sitasi tak ada di pustaka, tahun beda) tidak pernah diubah otomatis.
+  K.entriPustakaRuns = (str) => {
+    const out = []; const ambil = (blok, lokasi) => (blok || []).forEach((b) => { if (b && b.runs && ['p', 'pustaka'].includes(b.t)) out.push({ runs: b.runs, blok: b, lokasi }); });
+    (str.belakang || []).filter((x) => x.jenis === 'pustaka').forEach((d) => ambil(d.blok, d.judul || 'Daftar Pustaka'));
+    (str.bab || []).forEach((b, i) => { let dalam = false; (b.blok || []).forEach((x) => { if (x.t === 'h2') { dalam = /^(daftar pustaka|referensi|bibliografi|references|kepustakaan)$/i.test(teks(x.runs).replace(/^[A-Z\d]+[.)]\s+/, '').trim()); return; } if (dalam && x.runs && ['p', 'pustaka'].includes(x.t)) out.push({ runs: x.runs, blok: x, lokasi: `Bab ${i + 1} (Daftar Pustaka)` }); }); });
+    return out;
+  };
+  K.rencanaPustaka = (str, opsi) => {
+    opsi = Object.assign({ abaikan: [], boleh: null }, opsi || {}); const mati = (kode) => opsi.abaikan.includes('kel:' + kode);
+    const ent = K.entriPustakaRuns(str).filter((e) => (!opsi.boleh || opsi.boleh(e.blok)) && e.runs.every((r) => typeof r.x === 'string' || r.x == null));
+    const gaya = {}; ent.forEach((e) => { const g = K.gayaEntri(teks(e.runs)).gaya; gaya[g] = (gaya[g] || 0) + 1; }); const apaMayor = (gaya.apa || 0) >= Math.max(gaya.tahun || 0, gaya.akhir || 0, gaya.nomor || 0);
+    const item = []; const per = {};
+    ent.forEach((e) => {
+      const t = teks(e.runs); if (!t.trim()) return; const calon = [];
+      const tambah = (kode, awal, akhir, ganti, miring) => { if (mati(kode)) return; calon.push({ kode, awal, akhir, lama: t.slice(awal, akhir), ganti, miring: !!miring }); };
+      let m; const reS = /(\S)( {2,})(?=\S)/g; while ((m = reS.exec(t))) tambah('pustaka_spasi', m.index + 1, m.index + 1 + m[2].length, ' ');
+      const reD = /(?:https?:\/\/(?:dx\.)?doi\.org\/|\bdoi:\s*|\bDOI\s*:?\s*)(10\.\d{4,9}\/[^\s]+?)(?=[.,;]?(?:\s|$))/gi;
+      while ((m = reD.exec(t))) { const baru = 'https://doi.org/' + m[1]; if (m[0] !== baru) tambah('pustaka_doi', m.index, m.index + m[0].length, baru); }
+      const akhirT = t.replace(/\s+$/, ''); if (akhirT && !/[.!?]$/.test(akhirT) && !/(https?:\/\/\S+|doi\.org\/\S+)$/i.test(akhirT)) tambah('pustaka_titik', akhirT.length - 1, akhirT.length, akhirT.slice(-1) + '.');
+      // huruf miring APA, hanya bila entri belum punya huruf miring sama sekali
+      const g = K.gayaEntri(t);
+      if (apaMayor && g.gaya === 'apa' && !e.runs.some((r) => r.i)) {
+        const kur = /\(\s*(?:(?:1[5-9]\d{2}|20\d{2})[a-z]?(?:,[^)]{0,40})?|n\.\s?d\.|t\.\s?t\.)\s*\)\.?\s*/i.exec(t);
+        if (kur) {
+          const p0 = kur.index + kur[0].length; const sisa = t.slice(p0);
+          const j = /^(.+?[.?!])\s+([^.,()]{3,120}?),\s*(\d+)(\s*\(\d+[^)]*\))?\s*,\s*(?:\d|e\d|[A-Za-z]?\d)/.exec(sisa);
+          if (j && !/\b(In|Dalam)\s/.test(j[1])) { const jMulai = p0 + j[0].indexOf(j[2], j[1].length); const vMulai = p0 + j[0].indexOf(j[3], j[0].indexOf(j[2], j[1].length) + j[2].length); tambah('pustaka_miring', jMulai, vMulai + j[3].length, t.slice(jMulai, vMulai + j[3].length), true); }
+          else if (!/\b(In|Dalam)\s[A-Z]/.test(sisa) && !/https?:\/\/(?!(?:dx\.)?doi\.org)/.test(sisa) && !/\d+\s*\(\d+\)/.test(sisa)) {
+            const b = /^(.+?)(\s*\((?:[^)]*(?:ed\.|Ed\.|edisi|Edisi|cet|Vol)[^)]*)\))?\.\s+\S/.exec(sisa);
+            if (b && b[1].length >= 4 && b[1].length <= 250) tambah('pustaka_miring', p0, p0 + b[1].length, b[1], true);
+          }
+        }
+      }
+      calon.sort((a, b) => a.awal - b.awal || a.akhir - b.akhir); let batas = -1;
+      calon.forEach((c) => { if (c.awal < batas) return; batas = c.akhir; item.push(Object.assign(c, { lokasi: e.lokasi, kiri: (c.awal > 32 ? '…' : '') + t.slice(Math.max(0, c.awal - 32), c.awal), kanan: t.slice(c.akhir, c.akhir + 32) + (c.akhir + 32 < t.length ? '…' : ''), runs: e.runs, blok: e.blok, sel: null })); per[c.kode] = (per[c.kode] || 0) + 1; });
+    });
+    return { item, per };
+  };
+  // jadikan miring satu rentang teks (run dipecah bila perlu; teks tidak berubah)
+  K.miringkanRentang = (runs, awal, akhir) => {
+    if (!runs.every((r) => typeof r.x === 'string' || r.x == null)) return false;
+    const baru = []; let pos = 0;
+    runs.forEach((r) => { const x = r.x || ''; const a = pos; const b = pos + x.length; pos = b; const p1 = Math.max(a, Math.min(b, awal)); const p2 = Math.max(a, Math.min(b, akhir));
+      [[a, p1, false], [p1, p2, true], [p2, b, false]].forEach(([u, v, mir]) => { if (v > u) baru.push(Object.assign({}, r, { x: x.slice(u - a, v - a) }, mir ? { i: 1 } : {})); }); });
+    runs.splice(0, runs.length, ...baru); return true;
+  };
   // pilih: Set nomor item (indeks di R.item) yang diterapkan. Mengembalikan jumlah perubahan yang benar-benar diterapkan.
   K.terapkanPerbaikan = (R, pilih) => {
     const per = new Map(); R.item.forEach((e, i) => { if (pilih && !pilih.has(i)) return; const a = per.get(e.runs) || []; a.push(e); per.set(e.runs, a); });
     let n = 0;
     per.forEach((daftar, runs) => {
       const asli = teks(runs);
-      daftar.sort((a, b) => b.awal - a.awal).forEach((e) => { if (asli.slice(e.awal, e.akhir) === e.lama && K.gantiRentang(runs, e.awal, e.akhir, e.ganti)) n++; });
+      daftar.sort((a, b) => b.awal - a.awal).forEach((e) => { if (asli.slice(e.awal, e.akhir) === e.lama && (e.miring ? K.miringkanRentang(runs, e.awal, e.akhir) : K.gantiRentang(runs, e.awal, e.akhir, e.ganti))) n++; });
     });
     return n;
   };

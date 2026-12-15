@@ -58,8 +58,9 @@
   B.LABEL_STATUS = { penawaran: 'Penawaran', belum: 'Belum dibayar', sebagian: 'Dibayar sebagian', lunas: 'Lunas', batal: 'Batal' };
 
   // ---------------- royalti ----------------
-  B.persenRoyalti = (p, set) => (p.keu && p.keu.royalti_persen != null && p.keu.royalti_persen !== '' ? Number(p.keu.royalti_persen) : (p.keu && p.keu.model === 'kurasi' ? (set.royalti || D.ROYALTI_BAWAAN).kurasi_persen : (set.royalti || D.ROYALTI_BAWAAN).berbayar_persen));
+  B.persenRoyalti = (p, set) => (p.keu && p.keu.model === 'tanpa_royalti' ? 0 : p.keu && p.keu.royalti_persen != null && p.keu.royalti_persen !== '' ? Number(p.keu.royalti_persen) : (p.keu && p.keu.model === 'kurasi' ? (set.royalti || D.ROYALTI_BAWAAN).kurasi_persen : (set.royalti || D.ROYALTI_BAWAAN).berbayar_persen));
   B.penerimaRoyalti = (p) => {
+    if (p.keu && p.keu.model === 'tanpa_royalti') return [];
     if (PB.bookChapter(p)) { const ids = []; (p.bab_penulis || []).filter((b) => !['ditolak', 'abstrak'].includes(b.status)).forEach((b) => (b.penulis_ids || []).forEach((id) => { if (!ids.includes(id)) ids.push(id); })); return ids.map((id) => ({ penulis_id: id, porsi: ids.length ? 100 / ids.length : 0 })); }
     const pen = (p.penulis || []).filter((x) => x.peran !== 'editor'); const ada = pen.some((x) => Number(x.porsi) > 0);
     return pen.map((x) => ({ penulis_id: x.penulis_id, porsi: ada ? Number(x.porsi) || 0 : 100 / (pen.length || 1) }));

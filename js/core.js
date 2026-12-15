@@ -83,7 +83,7 @@
       telaah: [], periksa: { abaikan: [], kamus: [], hasil: null, tanggal: '' },
       layout: { halaman_total: 0, halaman_inti: 0, halaman_romawi: 0, posisi_bab: {}, tanggal: '' },
       sampul: { gaya: '', teks: {}, gambar: '', prompt: '', prompt_opsi: {}, belakang: {}, riwayat_prompt: [] },
-      metadata: { sinopsis: '', kata_kunci: [], bisac: '', harga_jual: 0, tanggal_terbit: '', url_gplay: '', url_toko: '', akses_wa: false, url_web: '', harga_langsung: 0, edisi: 'Edisi pertama', pernyataan_ai: '', penyunting: '', penata_letak: '', desain_sampul: '', anggota_ikapi: '' },
+      metadata: { sinopsis: '', kata_kunci: [], bisac: '', harga_jual: 0, tanggal_terbit: '', url_gplay: '', url_toko: '', platform: [], akses_wa: false, url_web: '', harga_langsung: 0, edisi: 'Edisi pertama', pernyataan_ai: '', penyunting: '', penata_letak: '', desain_sampul: '', anggota_ikapi: '' },
       isbn: { pakai: true, nomor: '', tanggal_isbn: '', kdt: '', kdt_gambar: '', diajukan: '', alur: {}, perbaikan: [] },
       masuk: null, // antrean naskah masuk: { status, tanggal, catatan, riwayat[] } (null = sudah diterima / proyek lama)
       revisi: [], // putaran revisi: [{ id, ke, tanggal, catatan_editor, dikirim, disetujui, catatan_penulis, final }]
@@ -116,6 +116,8 @@
     // v1.8: alur ISBN bertahap, berkas SPKK bertanda tangan penulis, putaran revisi, antrean naskah masuk
     p.isbn = Object.assign({}, b.isbn, p.isbn || {}); p.isbn.alur = p.isbn.alur || {}; p.isbn.perbaikan = p.isbn.perbaikan || [];
     p.revisi = p.revisi || []; if (p.masuk === undefined) p.masuk = null;
+    // v1.16: tautan toko langsung → daftar platform
+    if (!Array.isArray(p.metadata.platform)) p.metadata.platform = []; if (p.metadata.url_toko && !p.metadata.platform.length) { p.metadata.platform.push({ nama: 'Toko langsung', url: p.metadata.url_toko }); p.metadata.url_toko = ''; }
     return p;
   };
   PB.jenis = (p) => D.JENIS_BUKU[p.jenis] || { nama: p.jenis, lini: p.lini };
@@ -197,6 +199,8 @@
   // Status tampil di website: terbit (tanggal terbit sudah lewat) atau segera terbit
   PB.sudahTerbit = (p) => !!(p.metadata && p.metadata.tanggal_terbit && p.metadata.tanggal_terbit <= PB.hariIni());
   PB.diWebsite = (p) => !!(p.web && p.web.tampil) && !['ditolak', 'arsip'].includes(p.status);
+  // tautan platform penjualan selain Google Play (Mayar, KaryaKarsa, Lynk, Gumroad, ...): [{ nama, url }]; url_toko lama ikut terbaca
+  PB.platformJual = (p) => { const md = (p && p.metadata) || {}; const out = (Array.isArray(md.platform) ? md.platform : []).filter((x) => x && String(x.url || '').trim()).map((x) => ({ nama: String(x.nama || '').trim() || 'Toko langsung', url: String(x.url).trim() })); if (md.url_toko && !out.some((x) => x.url === md.url_toko)) out.push({ nama: 'Toko langsung', url: md.url_toko }); return out; };
   PB.hargaLangsung = (p) => Number(p.metadata.harga_langsung) || Number(p.metadata.harga_jual) || 0;
 
   // ---------------- call for chapter ----------------

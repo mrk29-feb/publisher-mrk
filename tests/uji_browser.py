@@ -157,7 +157,7 @@ with sync_playwright() as pw:
     inv = page.evaluate("PBS.keu.filter(x => x.jenis === 'invoice' && x.proyek_id === PBS.pk.id && x.otomatis).map(x => ({ total: x.total, baris: x.baris.length, diskon: x.diskon, nomor: x.nomor }))")
     cek('invoice otomatis setelah Layout selesai (harga pasti + promo)', len(inv) == 1 and inv[0]['total'] == harap and inv[0]['diskon'] == 135000, f'{inv} harap {harap} ({hal} hlm)')
     page.goto(f'{B}#/proyek/{pid}/isbn'); page.wait_for_selector('.langkah-isbn')
-    cek('gerbang: paket ISBN terkunci sebelum syarat lengkap', page.locator('button[data-aksi="zip-isbn"]').count() == 0 and 'Gerbang wajib sebelum menyusun berkas ISBN' in page.content())
+    cek('gerbang: paket ISBN terkunci, berkas tetap bisa disiapkan', page.locator('button[data-aksi="zip-isbn"]').count() == 0 and 'Berkas bisa disiapkan sekarang' in page.content() and page.locator('input[data-unggah="spkk-ttd"]').count() == 1 and not page.locator('input[data-unggah="spkk-ttd"]').is_disabled())
     page.evaluate("PBAksi['set-tahap']({ dataset: { tahap: 'persetujuan', status: 'selesai' } })"); page.wait_for_timeout(500)
     cek('gerbang persetujuan: tanggal wajib', page.evaluate("PBS.pk.tahapan.persetujuan.status") != 'selesai' and 'Belum bisa ditandai selesai' in page.inner_text('#modal'))
     page.click('button[data-aksi="tutup-modal"]')
@@ -194,7 +194,7 @@ with sync_playwright() as pw:
     page.wait_for_function("!!PBS.pk.isbn.alur.berkas", timeout=30000); page.wait_for_timeout(500)
     page.set_input_files('input[data-unggah="lampiran-meterai"]', lpz); page.wait_for_function("!!PBS.pk.isbn.lampiran_meterai", timeout=30000); page.wait_for_timeout(300)
     # ---- titik akses, katalog, siap diajukan ----
-    cek('gerbang ajukan: titik akses wajib', any('Titik akses belum ada' in g['teks'] for g in page.evaluate('PBAlur.gerbangAjukan(PBS.pk)')))
+    cek('titik akses: peringatan saat pengajuan, bukan penghalang', any('Titik akses belum ada' in g['teks'] and not g['wajib'] for g in page.evaluate('PBAlur.gerbangAjukan(PBS.pk)')) and any(g['id'] == 'g_akses' for g in page.evaluate("PBAlur.gerbangTahap(PBS.pk, 'terbit')")))
     page.evaluate("PBS.pk.metadata.url_toko = 'https://rakitaksara.myr.id/pl/strategi-bisnis'; PBS.pk.web.tampil = true; PBS.pk.isbn.alur.katalog = PB.hariIni(); PBU.simpanProyek(PBS.pk, true).then(() => PBU.renderTetap())"); page.wait_for_timeout(600)
     web0 = page.evaluate("(async () => { const h = await PBWeb.bangun(PBS); const f = Object.entries(h.files).find(([k]) => k === 'buku/' + PB.slugBuku(PBS.pk) + '/index.html'); return f ? String(f[1].teks || f[1]) : ''; })()")
     i0 = web0.find('Dalam proses pengajuan'); cek('website: baris ISBN belum tampil sebelum siap diajukan', i0 < 0 and len(web0) > 1000, web0[max(0, i0 - 300):i0 + 50] + str(page.evaluate('[PBS.pk.isbn.diajukan, PBS.pk.isbn.siap_ajukan]')))
@@ -454,7 +454,7 @@ with sync_playwright() as pw:
     cek('paket lengkap Novela: persembahan, bab, epilog, halaman pelengkap', sx['depan'] == [['Persembahan', 'persembahan']] and sx['bab'] == [['Tamu Tak Terduga', False], ['Tiga Puluh Hari', False], ['Tentang Hujan', False], ['Epilog', True]] and sx['bel'] == [['Catatan Penulis', 'catatan'], ['Tentang byLia', 'tentang'], ['Karya Lain byLia', 'karya']], json.dumps(sx))
     kr = page.evaluate("(()=>{const b=PBS.pk.naskah.model.blok.find(x=>x.t==='karya'); return b ? {d:b.daftar.map(x=>[x.judul,x.tagline,!!(x.rid&&PBS.pk.naskah.model.gambar[x.rid])])} : null})()")
     cek('Karya Lain: kartu bergambar dari EPUB Novela', kr == {'d': [['Alamat yang Salah di Blok C', 'Kadang alamat yang salah justru menuntun ke pintu yang tepat.', True]]}, json.dumps(kr))
-    cek('pernyataan AI dari Novela', 'kecerdasan buatan' in (sx['ai'] or '') or bool(page.evaluate('window._aiLama')))
+    cek('pernyataan AI dari Novela tidak diisikan otomatis (tombol pakai tersedia)', 'kecerdasan buatan' in (page.evaluate('PBS.pk.metadata.ai_novela') or '') and (sx['ai'] or '') == (page.evaluate('window._aiLama') or ''))
     page.goto(f'{B}#/proyek/{nid}/layout'); npk = unduh(page, lambda: page.click('button[data-aksi="pdf"][data-mode="final"]'), 'novela-paket.pdf'); tunggu_tenang(page)
     tn = ' '.join(subprocess.run(['pdftotext', npk, '-'], capture_output=True, text=True).stdout.split())
     cek('PDF novel: epilog tanpa nomor bab, halaman pelengkap, ajakan LARAYA', 'BAB 3' in tn and 'BAB 4' not in tn and 'Epilog' in tn and 'Catatan Penulis' in tn and 'Karya Lain byLia' in tn and 'Instagram @' in tn and tn.count('Tentang Penulis') == 0, tn[:0])
@@ -506,6 +506,37 @@ with sync_playwright() as pw:
     ctx.unroute('https://script.google.com/**')
     page.goto(f'{B}#/pengaturan/whatsapp'); page.wait_for_selector('.wa-item')
     cek('paket WhatsApp Business: salam, balasan cepat, label', '/layanan' in page.content() and '/rekening' in page.content() and 'Menunggu bayar' in page.content() and 'BSI 7123456789' in page.content())
+    page.goto(f'{B}#/panduan'); page.wait_for_selector('h1'); cek('tutorial Apps Script tersedia di Panduan', 'Tarik jawaban baru' in page.content() and 'Who has access' in page.content())
+    # ---- naskah dari WhatsApp (tidak sesuai template) → rapikan ke template → unduh naskah tertata ----
+    b64 = page.evaluate('''(async () => { const blok = [{ t: 'p', runs: [{ x: 'Kata Pengantar', b: 1 }] }, { t: 'p', runs: [{ x: 'Puji syukur kepada Tuhan atas terbitnya buku ini.' }] },
+      { t: 'p', runs: [{ x: 'Daftar Isi', b: 1 }] }, { t: 'p', runs: [{ x: 'BAB I Pendahuluan ........ 1' }] }, { t: 'p', runs: [{ x: 'BAB II Kajian Teori ........ 9' }] },
+      { t: 'p', runs: [{ x: 'BAB I', b: 1 }] }, { t: 'p', runs: [{ x: 'PENDAHULUAN', b: 1 }] }, { t: 'p', runs: [{ x: '1.1 Latar Belakang', b: 1 }] }, { t: 'p', runs: [{ x: 'Ekonomi biru menjadi agenda penting pembangunan pesisir Indonesia dalam dua dekade terakhir.' }] },
+      { t: 'p', runs: [{ x: 'Tabel 1.1 Produksi perikanan pesisir' }] }, { t: 'p', runs: [{ x: '1.2 Rumusan Masalah', b: 1 }] }, { t: 'p', runs: [{ x: 'Bagaimana peran koperasi nelayan dalam rantai nilai? Kajian ini menjawabnya.' }] },
+      { t: 'p', runs: [{ x: 'BAB II', b: 1 }] }, { t: 'p', runs: [{ x: 'KAJIAN TEORI', b: 1 }] }, { t: 'p', runs: [{ x: 'A. Ekonomi Biru', b: 1 }] }, { t: 'p', runs: [{ x: 'Konsep ekonomi biru menekankan keberlanjutan laut.' }] },
+      { t: 'p', runs: [{ x: 'Daftar Pustaka', b: 1 }] }, { t: 'p', runs: [{ x: 'Porter, M. E. (1990). The competitive advantage of nations. Free Press' }] }];
+      const b = await PBDocx.buat({ judul: 'uji', blok }); const u = await new Promise((ok) => { const r = new FileReader(); r.onload = () => ok(r.result); r.readAsDataURL(b); }); return u.split(',')[1]; })()''')
+    open(os.path.join(OUT, 'naskah-wa.docx'), 'wb').write(base64.b64decode(b64))
+    page.goto(f'{B}#/proyek'); page.click('button[data-aksi="naskah-wa"]'); page.wait_for_selector('form[data-kirim="naskah-wa-simpan"]')
+    page.set_input_files('form[data-kirim="naskah-wa-simpan"] input[name=berkas]', os.path.join(OUT, 'naskah-wa.docx'))
+    page.fill('form[data-kirim="naskah-wa-simpan"] input[name=judul]', 'Ekonomi Biru dan Koperasi Nelayan'); page.fill('form[data-kirim="naskah-wa-simpan"] input[name=nama]', 'Dr. Sari Lestari, S.E., M.M.'); page.fill('form[data-kirim="naskah-wa-simpan"] input[name=wa]', '0813 7777 8888')
+    page.select_option('form[data-kirim="naskah-wa-simpan"] select[name=layanan]', 'terbit_akademik'); page.click('form[data-kirim="naskah-wa-simpan"] button[type=submit]'); page.wait_for_selector('button[data-aksi="rapikan-tinjau"]', timeout=30000)
+    nw = page.evaluate("({ masuk: PBS.pk.masuk && PBS.pk.masuk.sumber, layanan: PBS.pk.layanan.id, wa: PBU.kamus()[PBS.pk.penulis[0].penulis_id].wa, bab: PBDocx.susun(PBS.pk.naskah.model).bab.length })")
+    cek('naskah dari WhatsApp: proyek di antrean, penulis + WA, layanan, naskah terbaca', nw['masuk'] == 'whatsapp' and nw['layanan'] == 'terbit_akademik' and nw['wa'].startswith('0813') and nw['bab'] == 0, str(nw))
+    rr = page.evaluate("PBHalProyek.rencanaRapikan(PBS.pk.naskah.model, PBS.pk.lini).map(x => x.jenis + ':' + x.teks.slice(0, 20))"); print(rr)
+    page.click('button[data-aksi="rapikan-tinjau"]'); page.wait_for_selector('form[data-kirim="rapikan-terapkan"]'); page.click('form[data-kirim="rapikan-terapkan"] button[type=submit]'); page.wait_for_timeout(800)
+    sr_ = page.evaluate("(() => { const s = PBDocx.susun(PBS.pk.naskah.model); return { bab: s.bab.map(b => b.judul), depan: s.depan.map(d => d.judul), bel: s.belakang.map(d => d.judul), h2: s.bab[0] ? s.bab[0].blok.filter(x => x.t === 'h2').map(x => PBDocx.teks(x.runs)) : [], cap: s.bab[0] ? s.bab[0].blok.filter(x => x.t === 'caption').length : 0, di: PBS.pk.naskah.model.blok.some(b => /Daftar Isi/.test(PBDocx.teks(b.runs || []))) }; })()")
+    cek('rapikan ke template: bab, subbab, keterangan, bagian depan/belakang; daftar isi ketikan dibuang', [x.lower() for x in sr_['bab']] == ['pendahuluan', 'kajian teori'] and sr_['depan'] == ['Kata Pengantar'] and sr_['bel'] == ['Daftar Pustaka'] and sr_['h2'] == ['1.1 Latar Belakang', '1.2 Rumusan Masalah'] and sr_['cap'] == 1 and not sr_['di'], json.dumps(sr_))
+    nt = unduh(page, lambda: page.click('button[data-aksi="unduh-naskah-tertata"]'), 'naskah-tertata.docx'); dx_ = zipfile.ZipFile(nt).read('word/document.xml').decode()
+    cek('naskah tertata (.docx) memakai Style template', 'w:val="Heading1"' in dx_ and 'w:val="Heading2"' in dx_ and 'w:val="Caption"' in dx_)
+    # ---- model tanpa royalti, tab Berkas ----
+    page.evaluate("PBS.pk.keu.model = 'tanpa_royalti'; PBU.simpanProyek(PBS.pk, true)")
+    pj = unduh(page, lambda: page.evaluate("PBAksi.dok({ dataset: { jenis: 'perjanjian', penulis: PBS.pk.penulis[0].penulis_id, format: 'pdf' } })"), 'perjanjian-tanpa-royalti.pdf'); tpj = ' '.join(subprocess.run(['pdftotext', pj, '-'], capture_output=True, text=True).stdout.split())
+    cek('tanpa royalti: perjanjian menyesuaikan, royalti 0%', 'tidak menerima royalti' in tpj and 'membayar royalti kepada PENULIS' not in tpj and page.evaluate('PBBisnis.persenRoyalti(PBS.pk, PBS.set)') == 0)
+    page.goto(f'{B}#/proyek/{pid}/berkas'); page.wait_for_selector('button[data-aksi="berkas-zip"]')
+    page.screenshot(path=os.path.join(OUT, '09-berkas.png'), full_page=True)
+    cek('tab Berkas: status per dokumen (jadi/siap/belum + penanda)', 'Kelengkapan berkas' in page.content() and '🔏' in page.content() and '✍' in page.content() and 'Perjanjian penerbitan' in page.content())
+    bz_ = unduh(page, lambda: page.click('button[data-aksi="berkas-zip"]'), 'berkas.zip', timeout=300000); nmz = zipfile.ZipFile(bz_).namelist(); print(nmz)
+    cek('ZIP berkas: surat, invoice, kuitansi, SPKK final, lampiran ber-e-meterai, sertifikat', any('Invoice' in n for n in nmz) and any('Kuitansi' in n for n in nmz) and any('SPKK final' in n for n in nmz) and any('e-meterai' in n for n in nmz) and any('Sertifikat' in n for n in nmz))
     # ---- undangan penulis ----
     page.goto(f'{B}#/promosi'); page.wait_for_selector('button[data-aksi="undangan-buat"]')
     for lini in ['akademik', 'novel']:
@@ -598,10 +629,10 @@ with sync_playwright() as pw:
     cek('beranda: tugas berikutnya & kesiapan ISBN', 'Tugas berikutnya' in page.content() and 'Kesiapan pengajuan ISBN' in page.content())
     page.goto(f'{B}#/cadangan'); cad = unduh(page, lambda: page.click('button[data-aksi="cadangan-unduh"]'), 'cadangan.json')
     isi_cad = open(cad).read(); data = page.evaluate("(async (t) => { const o = JSON.parse(t); const d = o.proyek ? o : await PBStore.bukaCadangan(o, PB_SANDI()); return { proyek: d.proyek.length, keu: d.keu.length, terkunci: !o.proyek }; })", isi_cad)
-    cek('cadangan terkunci sandi, berisi 6 proyek', data['proyek'] == 6 and data['keu'] >= 5 and data['terkunci'], str(data))
+    cek('cadangan terkunci sandi, berisi 7 proyek', data['proyek'] == 7 and data['keu'] >= 5 and data['terkunci'], str(data))
     page.evaluate("indexedDB.deleteDatabase('publisher_studio_mrk')"); page.reload(); page.wait_for_timeout(1500)
     page.goto(f'{B}#/cadangan'); page.select_option('select[data-ikat="tmp:mode_pulih"]', 'ganti'); page.set_input_files('input[data-unggah="cadangan"]', cad); page.wait_for_timeout(2500)
-    cek('cadangan dipulihkan', page.evaluate('PBS.proyek.length') == 6)
+    cek('cadangan dipulihkan', page.evaluate('PBS.proyek.length') == 7)
     print('\nGALAT KONSOL:', len(GALAT)); [print(' ', g[:300]) for g in GALAT[:20]]
     br.close()
 srv.shutdown()

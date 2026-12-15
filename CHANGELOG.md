@@ -1,5 +1,18 @@
 # Changelog — Publisher Studio MRK
 
+## v1.16.0 (2026-12-15)
+- **Berkas ISBN tidak dikunci lagi.** SPKK bertanda tangan penulis bisa diunggah dan berkas disiapkan kapan saja; gerbang lunas/persetujuan kini hanya berlaku saat menandai "Siap diajukan" dan menyusun ZIP ISBN.
+- **Tanda tangan & stempel lebih kecil** sebagai posisi bawaan, dan tombol 👁 pratinjau untuk invoice dan kuitansi. Posisi yang sudah disimpan tetap dipakai; atur ulang lewat pratinjau bila perlu.
+- **Pernyataan AI tidak terisi otomatis dari Novela.** Kolom tetap kosong; ada tombol "Pakai pernyataan dari Novela".
+- **Perbaikan otomatis daftar pustaka:** judul jurnal/buku dimiringkan (APA), DOI dirapikan ke https://doi.org/…, titik akhir, dan spasi ganda.
+- **Sertifikat otomatis saat terbit** untuk semua penulis (ZIP), termasuk Rilis Digital tanpa ISBN (baris ISBN dihilangkan).
+- **Daftar platform jual** (lebih dari satu: Google Play Books, Mayar, KaryaKarsa, dll.) dengan tombol "Beli di …" di website. Titik akses hanya peringatan saat pengajuan ISBN dan wajib di tahap Terbit.
+- **Model tanpa royalti:** seluruh hasil penjualan milik penerbit; perjanjian dan laporan menyesuaikan.
+- **Tab Berkas baru:** kelengkapan semua dokumen proyek dengan status ○ belum bisa · ◐ siap · ✓ jadi · ✍ ditandatangani · 🔏 e-meterai · ✉ dikirim, kekurangan disebut eksplisit, tandai dikirim manual, dan "Unduh semua yang sudah jadi & siap (ZIP)".
+- **Naskah dari WhatsApp:** buat penulis + proyek langsung dari berkas .docx yang dikirim via WhatsApp.
+- **Rapikan ke template:** naskah yang tidak memakai Style template dikenali (bab, subbab, keterangan tabel/gambar, bagian depan/belakang), daftar isi ketikan dibuang, lalu bisa diunduh sebagai naskah tertata (.docx).
+- **Tutorial skrip Google Form (Apps Script)** di Website → Formulir dan menu Panduan, termasuk layar "Google hasn't verified this app" dan pemecahan masalah.
+
 ## v1.15.0 (2026-12-15)
 - **Alur kerja terstruktur dari naskah masuk sampai terbit.** Setiap tahap kini punya tiga bagian: *yang dibutuhkan* (dicentang otomatis bila datanya ada; setiap kekurangan disebut eksplisit, milik siapa, dengan tombol langsung ke tempat mengisinya), *yang dihasilkan otomatis* (dokumen dan pesan WhatsApp tahap itu), dan *gerbang wajib*. Ringkasan tahap sekarang tampil di bawah deretan tahap di setiap proyek; klik nama tahap untuk rinciannya.
 - **Gerbang wajib** hanya di titik berakibat hukum/keuangan: persetujuan penulis (tanggal wajib), berkas dan pengajuan ISBN (persetujuan, pembayaran lunas, SPKK final, lampiran ber-e-meterai ≤ 2 MB, katalog tayang, titik akses), ISBN tercatat, dan terbit (lunas, titik akses, bukti terbit). Tahap lain tetap berupa peringatan.

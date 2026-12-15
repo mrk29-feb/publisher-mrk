@@ -61,8 +61,8 @@
   const TINGGI_AREA = 68;
   Dk.LEBAR_ISI = 483;
   Dk.posisiBawaan = (lebarKolom, materai) => (materai
-    ? { meterai: { x: lebarKolom / 2 - 122, y: 0, w: 70 }, ttd: { x: lebarKolom / 2 - 40, y: 4, w: 104 }, stempel: { x: lebarKolom / 2 - 46, y: -8, w: 70 } }
-    : { ttd: { x: lebarKolom / 2 - 52, y: 4, w: 104 }, stempel: { x: lebarKolom / 2 - 92, y: -8, w: 74 } });
+    ? { meterai: { x: lebarKolom / 2 - 122, y: 0, w: 70 }, ttd: { x: lebarKolom / 2 - 30, y: 10, w: 80 }, stempel: { x: lebarKolom / 2 - 40, y: 0, w: 62 } }
+    : { ttd: { x: lebarKolom / 2 - 40, y: 10, w: 80 }, stempel: { x: lebarKolom / 2 - 78, y: 0, w: 62 } });
   Dk.posisi = (profil, jenis, kunci, lebarKolom, materai) => { const b = Dk.posisiBawaan(lebarKolom, materai); const s = ((profil.tata_ttd || {})[jenis] || {})[kunci] || {}; return { meterai: b.meterai ? Object.assign({}, b.meterai, s.meterai || {}) : null, ttd: Object.assign({}, b.ttd, s.ttd || {}), stempel: Object.assign({}, b.stempel, s.stempel || {}) }; };
   const ttdPdf = async (kolom, kx) => {
     const sel = []; const lebar = Dk.LEBAR_ISI / kolom.length;
@@ -263,7 +263,10 @@
   Dk.perjanjian = (p, c, o) => {
     const { profil, set, nomor } = c; const royalti = p.keu.royalti_persen != null ? p.keu.royalti_persen : (p.keu.model === 'kurasi' ? (set.royalti || D.ROYALTI_BAWAAN).kurasi_persen : (set.royalti || D.ROYALTI_BAWAAN).berbayar_persen);
     const tgl = PB.keTanggal(c.tanggal); const data = { nomor, penerbit: profil.merek, pt: profil.nama_pt, direktur: profil.direktur, alamat_penerbit: [profil.alamat, profil.kota].filter(Boolean).join(', '), penulis: PB.namaLengkap(o), alamat_penulis: o.alamat || '....................', judul: judulLengkap(p), jenis: PB.jenis(p).nama, masa: set.masa_lisensi || 5, royalti, tanggal: `${PB.HARI[tgl.getDay()]}, ${PB.tanggalID(tgl)}`, kota: profil.kota, harga: c.harga ? PB.rupiah(c.harga) + ' sesuai invoice' : (p.keu.model === 'kurasi' ? 'Rp0 (tanpa biaya, model kurasi)' : 'sebagaimana tercantum dalam invoice yang diterbitkan PENERBIT') };
-    const teks = PB.isi(set.perjanjian || D.PERJANJIAN, data).split('\n');
+    let isiP = PB.isi(set.perjanjian || D.PERJANJIAN, data);
+    // model tanpa royalti: penulis membayar jasa; seluruh pendapatan penjualan menjadi pendapatan penerbit
+    if (p.keu.model === 'tanpa_royalti') isiP = isiP.replace(/PENERBIT membayar royalti kepada PENULIS[^\n]*/, 'PENULIS tidak menerima royalti. Seluruh pendapatan dari penjualan edisi elektronik menjadi pendapatan PENERBIT, sesuai paket layanan yang dipilih PENULIS.').replace(/\s*Bila PENERBIT tidak membayar royalti[^\n]*?\./, '');
+    const teks = isiP.split('\n');
     const blok = []; teks.forEach((ln, i) => { const s = ln.trim(); if (i === 0) blok.push({ t: 'judul', teks: s, sebelum: 4 }); else if (/^Nomor:/.test(s)) blok.push({ t: 'nomor', teks: s }); else if (/^Pasal \d+/.test(s)) blok.push({ t: 'p', teks: s, tebal: true, rata: 'tengah', sebelum: 6, sesudah: 2 }); else if (s) blok.push({ t: 'p', teks: s }); });
     blok.push({ t: 'ttd', kolom: [{ atas: 'PENERBIT', jabatan: `${profil.jabatan || 'Direktur'} ${profil.nama_pt || ''}`, kunci: 'penerbit', nama: profil.direktur, ttd: c.pakai_ttd ? (profil.ttd || '') : undefined, stempel: c.pakai_ttd ? true : undefined }, { kunci: 'penulis', atas: 'PENULIS', jabatan: ' ', nama: PB.namaLengkap(o), materai: true }] });
     return { judul: 'Perjanjian Penerbitan', judul_berkas: `Perjanjian Penerbitan - ${o.nama} - ${p.judul}`, blok };
@@ -299,7 +302,7 @@
       { t: 'p', teks: PB.namaLengkap(o), rata: 'tengah', tebal: true, ukuran: 18, sesudah: 2 },
       { t: 'p', teks: kalimat, rata: 'tengah', sesudah: 2 },
       { t: 'p', teks: judulLengkap(p), rata: 'tengah', tebal: true, miring: true, ukuran: 13, sesudah: 4 },
-      { t: 'p', teks: `ISBN ${p.isbn.nomor}${terbit ? ' · terbit ' + PB.tanggalID(terbit) : ''}`, rata: 'tengah', ukuran: 10, sesudah: 2 },
+      { t: 'p', teks: [p.isbn && p.isbn.pakai && PB.isbnSah(p.isbn.nomor || '') ? `ISBN ${p.isbn.nomor}` : '', terbit ? 'terbit ' + PB.tanggalID(terbit) : ''].filter(Boolean).join(' · ') || ' ', rata: 'tengah', ukuran: 10, sesudah: 2 },
       { t: 'p', teks: `diterbitkan oleh ${profil.merek || ''}${profil.nama_pt ? ' (' + profil.nama_pt + ')' : ''}, atas kontribusinya dalam penerbitan buku tersebut.`, rata: 'tengah', ukuran: 10, sesudah: 0 },
       { t: 'ttd', kolom: [ttdPenerbit(profil, c.tanggal, c.pakai_ttd)] }
     ] };
@@ -403,7 +406,7 @@
     baris.push(['', { teks: 'TOTAL', tebal: true }, '', '', { teks: PB.rupiah(inv.total), tebal: true, rata: 'kanan' }]);
     const terbayar = c.terbayar || 0; if (!penawaran && terbayar) { baris.push(['', 'Sudah dibayar', '', '', { teks: PB.rupiah(terbayar), rata: 'kanan' }]); baris.push(['', { teks: 'Sisa tagihan', tebal: true }, '', '', { teks: PB.rupiah(inv.total - terbayar), tebal: true, rata: 'kanan' }]); }
     const rek = profil.rekening || {};
-    return { judul: penawaran ? 'Penawaran Harga' : 'Invoice', judul_berkas: `${penawaran ? 'Penawaran' : 'Invoice'} ${inv.nomor} - ${nama}`, blok: [
+    return { judul: penawaran ? 'Penawaran Harga' : 'Invoice', jenis_pos: penawaran ? 'penawaran' : 'invoice', judul_berkas: `${penawaran ? 'Penawaran' : 'Invoice'} ${inv.nomor} - ${nama}`, blok: [
       { t: 'judul', teks: penawaran ? 'PENAWARAN HARGA' : 'INVOICE' }, { t: 'nomor', teks: 'Nomor: ' + inv.nomor },
       { t: 'tabel', tanpa_garis: true, lebar: [0.5, 0.5], baris: [[{ teks: `Kepada:\n${nama}\n${alamat}` }, { teks: `Tanggal: ${PB.tanggalID(inv.tanggal)}\n${penawaran ? 'Berlaku sampai' : 'Jatuh tempo'}: ${PB.tanggalID(inv.jatuh_tempo || PB.tambahHari(inv.tanggal, 14))}\n${inv.proyek_judul ? 'Untuk: ' + inv.proyek_judul : ''}`, rata: 'kanan' }]] },
       { t: 'tabel', kepala: true, lebar: [0.06, 0.46, 0.14, 0.17, 0.17], baris },
@@ -415,7 +418,7 @@
   };
   Dk.kuitansi = (bayar, inv, c) => {
     const { profil, kamus } = c; const pen = kamus[inv.penulis_id]; const dari = (inv.ditujukan && inv.ditujukan.nama) || PB.namaLengkap(pen) || '-';
-    return { judul: 'Kuitansi', judul_berkas: `Kuitansi ${bayar.nomor} - ${dari}`, blok: [
+    return { judul: 'Kuitansi', jenis_pos: 'kuitansi', judul_berkas: `Kuitansi ${bayar.nomor} - ${dari}`, blok: [
       { t: 'judul', teks: 'KUITANSI' }, { t: 'nomor', teks: 'Nomor: ' + bayar.nomor },
       { t: 'tabel', tanpa_garis: true, lebar: [0.28, 0.72], ukuran: 11, baris: [['Telah terima dari', ': ' + dari], ['Uang sejumlah', ': ' + PB.terbilang(bayar.jumlah)], ['Untuk pembayaran', `: ${inv.baris.map((b) => b.nama).join('; ')} (invoice ${inv.nomor})${inv.proyek_judul ? ', buku "' + inv.proyek_judul + '"' : ''}`], ['Cara bayar', ': ' + (bayar.metode || 'transfer')]] },
       { t: 'p', teks: `**${PB.rupiah(bayar.jumlah)}**`, ukuran: 16, sebelum: 8 },
@@ -424,7 +427,7 @@
   };
   Dk.laporanRoyalti = (r, baris, c) => {
     const { profil, kamus } = c; const o = kamus[baris.penulis_id] || {};
-    return { judul: 'Laporan Royalti', judul_berkas: `Laporan Royalti ${r.periode} - ${o.nama || ''}`, blok: [
+    return { judul: 'Laporan Royalti', jenis_pos: 'royalti', judul_berkas: `Laporan Royalti ${r.periode} - ${o.nama || ''}`, blok: [
       { t: 'judul', teks: 'LAPORAN ROYALTI PENULIS' }, { t: 'nomor', teks: `Periode ${r.periode_label || r.periode}` },
       tabelId([['Penulis', PB.namaLengkap(o)], ['Judul buku', r.proyek_judul || '-'], ['Dasar perhitungan', 'Pendapatan bersih yang diterima penerbit dari penjualan edisi elektronik']]),
       { t: 'tabel', kepala: true, lebar: [0.6, 0.4], baris: [['Uraian', 'Jumlah'], ['Pendapatan bersih buku pada periode ini', { teks: PB.rupiah(r.dasar), rata: 'kanan' }], [`Persentase royalti (${r.persen}%) × porsi penulis (${baris.porsi}%)`, { teks: PB.rupiah(baris.bruto), rata: 'kanan' }], [`Pajak dipotong (${baris.tarif_pph}%)`, { teks: '-' + PB.rupiah(baris.pph), rata: 'kanan' }], [{ teks: 'Royalti diterima', tebal: true }, { teks: PB.rupiah(baris.neto), rata: 'kanan', tebal: true }]] },

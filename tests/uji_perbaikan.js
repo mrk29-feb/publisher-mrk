@@ -88,5 +88,20 @@ K.periksa(str, { akademik: true, lebar_isi_pt: 320 }).then((h) => {
   cek('judul tetap', t(s2.bab[0].blok[0].runs) === 'Judul  bab');
   const P2 = K.rencanaPerbaikan(s2, { novel: true }); cek('setelah diterapkan hanya dialog tersisa', P2.item.every((x) => x.dialog));
   const P3 = K.rencanaPerbaikan(s2, { novel: true, abaikan: ['kel:tidak_baku'] }); cek('abaikan tidak_baku', !P3.item.some((x) => x.kode === 'tidak_baku'));
+
+// ---- perbaikan mekanis daftar pustaka (v1.16) ----
+{
+  const strP = { belakang: [{ jenis: 'pustaka', judul: 'Daftar Pustaka', blok: [
+    { t: 'p', runs: R('Porter, M. E. (1990). The competitive advantage of nations. Free Press') },
+    { t: 'p', runs: R('Barney, J. (1991). Firm resources and sustained competitive advantage. Journal of Management, 17(1), 99–120. doi:10.1177/014920639101700108') },
+    { t: 'p', runs: R('Kesuma, M. R. (2024). Pengembangan SDM. Dalam A. Editor (Ed.), Bunga rampai SDM (hlm. 1–20). Kita Menulis.') },
+    { t: 'p', runs: [{ x: 'Teece, D. J. (2007). Explicating dynamic capabilities. ' }, { x: 'Strategic Management Journal', i: 1 }, { x: ', 28(13), 1319–1350.' }] }] }] };
+  const RP = K.rencanaPustaka(strP, {}); K.terapkanPerbaikan(RP, null);
+  const html = strP.belakang[0].blok.map((b) => b.runs.map((x) => (x.i ? `<i>${x.x}</i>` : x.x)).join(''));
+  cek('pustaka: judul buku dimiringkan + titik akhir', html[0] === 'Porter, M. E. (1990). <i>The competitive advantage of nations</i>. Free Press.');
+  cek('pustaka: nama jurnal + volume miring, DOI https://doi.org/', html[1] === 'Barney, J. (1991). Firm resources and sustained competitive advantage. <i>Journal of Management, 17</i>(1), 99–120. https://doi.org/10.1177/014920639101700108');
+  cek('pustaka: bab dalam buku (Dalam ...) dilewati', html[2].indexOf('<i>') < 0);
+  cek('pustaka: entri yang sudah miring tidak diubah', html[3] === 'Teece, D. J. (2007). Explicating dynamic capabilities. <i>Strategic Management Journal</i>, 28(13), 1319–1350.');
+}
   console.log(gagal ? `\n${gagal} GAGAL` : '\nSEMUA LULUS'); process.exit(gagal ? 1 : 0);
 }).catch((e) => { console.error(e); process.exit(1); });
