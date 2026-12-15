@@ -6,7 +6,7 @@
 (function (root) {
   'use strict';
   const D = {};
-  D.VERSI = '1.18.0';
+  D.VERSI = '1.19.0';
 
   // ------------------------------------------------------------------
   // Alur kerja satu buku. Tidak ada tahap yang mengunci tahap lain:
@@ -48,7 +48,7 @@
       font_isi: 'Lora', ukuran_isi: 10, spasi: 1.32, font_judul: 'DMSerif',
       penomoran_judul: false, daftar_tabel_gambar: false, isbn_wajib: false, epub: true,
       sampul: { gaya: 'ilustrasi', warna: '#2d3047', warna2: '#c8553d', font_judul: 'DM Serif Display', font_teks: 'Lora' },
-      jenis: ['novel']
+      jenis: ['novel', 'antologi']
     }
   ];
 
@@ -57,7 +57,9 @@
     buku_referensi: { nama: 'Buku Referensi', lini: 'akademik', min_halaman_inti: 125, ak: '40 (AK Prestasi, maks. 1 per tahun)', bab_penulis: false },
     monograf: { nama: 'Monograf', lini: 'akademik', min_halaman_inti: 125, ak: '40 (AK Prestasi, maks. 1 per tahun)', bab_penulis: false },
     book_chapter: { nama: 'Book Chapter (Bunga Rampai)', lini: 'akademik', min_halaman_inti: 0, ak: '10 nasional (maks. 1 per tahun)', bab_penulis: true, min_bab: 5 },
-    novel: { nama: 'Novel', lini: 'novel', min_halaman_inti: 0, ak: '', bab_penulis: false }
+    novel: { nama: 'Novel', lini: 'novel', min_halaman_inti: 0, ak: '', bab_penulis: false },
+    // v1.19: antologi (kumpulan karya banyak penulis, lini fiksi). Satu naskah gabungan; SPKK dan kepengarangan surat ISBN memakai editor
+    antologi: { nama: 'Antologi', lini: 'novel', min_halaman_inti: 0, ak: '', bab_penulis: false }
   };
 
   // ------------------------------------------------------------------

@@ -1,5 +1,15 @@
 # Changelog — Publisher Studio MRK
 
+## v1.19.0 (2026-12-16)
+Penyesuaian dengan prosedur ISBN Perpusnas.
+- **SPKK tanpa kop** (Juknis ISBN 2023: "tidak perlu menggunakan kop surat"), untuk versi draf, versi penulis, dan final. Susunan tetap: judul di atas, meterai di tanda tangan penulis/editor, kolom penerbit, catatan (*) dan (**). Alur tetap: penulis menandatangani, penerbit menempel blok penerbit, e-meterai dibubuhkan paling akhir. Surat permohonan ISBN tetap berkop.
+- **Jenis proyek Antologi** (lini fiksi). Satu naskah gabungan seperti novel; semua penulis karya dimasukkan sebagai penulis dan penyunting kumpulan sebagai editor. SPKK ditandatangani editor, kepengarangan di surat permohonan dan lembar isian ISBN memakai editor (Perpusnas: karya bunga rampai dan antologi). Book chapter tidak berubah.
+- **Lembar isian ISBN:** "Memerlukan KDT?" bawaan Ya untuk akademik dan Tidak untuk novel/antologi, bisa diubah per proyek di tab ISBN & Terbit. Bila KDT tidak diminta, langkah "KDT diterima" dan pengingat KDT dilewati. Ruas Distributor dikosongkan bila belum ada tautan Google Play Books (ruas opsional dan berupa tautan).
+- **Alamat halaman buku dikunci.** Slug disimpan saat paket berkas ISBN dibuat dan dikunci saat "Siap diajukan" (juga bila tanggal diajukan atau nomor ISBN sudah diisi). Setelah itu mengubah judul tidak mengubah alamat yang dicatat Perpusnas. Alamat tampil di tab ISBN & Terbit; kolom slug menjadi hanya-baca.
+- **EPUB dan Kotak Kado:** ISBN di halaman hak cipta ditulis "ISBN … (PDF)" karena ISBN diajukan untuk Digital (PDF). PDF tidak berubah.
+- **Sitasi hanya untuk buku akademik:** "Cara mengutip (APA)" dan tag Google Scholar (citation_*) tidak lagi tampil di halaman novel dan antologi; paket website novel tanpa meta-google-scholar.html. "Kutip bab ini" di book chapter tetap.
+- Uji baru: tests/uji_isbn_perpusnas.js.
+
 ## v1.18.0 (2026-12-16)
 - **Tanggal pengajuan ISBN per proyek** (tab ISBN & Terbit, di atas alur pengajuan). Kosong = tanggal hari ini; hanya bisa diisi hari ini atau sesudahnya, jadi tidak bisa memundurkan tanggal. Bila diisi (mis. berkas disiapkan Desember, diajukan 4 Januari 2027):
   - surat permohonan ISBN, SPKK (draf dan versi penulis), dan satu PDF lampiran memakai tanggal itu; nomor surat permohonan ikut bulan dan tahunnya (dibuat ulang otomatis bila bulan/tahun berubah);

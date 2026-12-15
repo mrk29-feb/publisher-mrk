@@ -169,7 +169,7 @@
       ${U.f.area(novel ? 'Sinopsis (untuk sampul belakang, Google Play, website)' : 'Sinopsis/abstrak buku (untuk sampul belakang, Google Play, website)', 'pp:metadata.sinopsis', p.metadata.sinopsis, { baris: 5 })}${root.PBHalSaran.tombol('sinopsis')}
       ${U.f.teks('Kata kunci', 'pp:metadata.kata_kunci', (p.metadata.kata_kunci || []).join(', '), { tipeData: 'daftar', ket: 'pisahkan dengan koma' })}
       </div><div>
-      <div class="panel"><h2>${bc ? 'Editor buku' : 'Penulis'}</h2>${bc ? '<p class="kecil">Penulis bab diatur di tab Naskah. Di sini cukup editor buku.</p>' : ''}
+      <div class="panel"><h2>${bc ? 'Editor buku' : 'Penulis'}</h2>${bc ? '<p class="kecil">Penulis bab diatur di tab Naskah. Di sini cukup editor buku.</p>' : PB.antologi(p) ? '<p class="kecil">Antologi: masukkan semua penulis karya, lalu pilih peran <b>editor</b> untuk penyunting kumpulan. Editor menandatangani SPKK dan ditulis sebagai kepengarangan di surat permohonan ISBN.</p>' : ''}
         <table class="tabel"><tr><th>Nama</th><th>Peran</th><th>Porsi royalti %</th><th></th></tr>${barisOrang || '<tr><td colspan="4" class="kosong">Belum ada.</td></tr>'}</table>
         <div class="baris"><select id="tambah-orang">${U.opsiPenulis(null, '— pilih dari daftar penulis —')}</select><button class="kecil" data-aksi="tambah-orang">Tambah</button><button class="kecil" data-aksi="nav" data-ke="#/penulis">Kelola penulis</button></div></div>
       <div class="panel"><h2>Kredit & pernyataan</h2>
@@ -757,7 +757,7 @@
   HP.alurIsbn = (p) => {
     const a = p.isbn.alur || {}; const pr = S.set.profil; const isbnOk = PB.isbnSah(p.isbn.nomor || ''); const g = (S.set.web && S.set.web.github) || {}; const webTerakhir = g.terakhir && g.terakhir.tanggal ? g.terakhir.tanggal.slice(0, 10) : '';
     const terbuka = (p.isbn.perbaikan || []).filter((x) => !x.selesai);
-    const kdtTelat = isbnOk && p.isbn.tanggal_isbn && !p.isbn.kdt && !p.isbn.kdt_gambar && PB.hariIni() > PB.tambahHariKerja(p.isbn.tanggal_isbn, 3);
+    const kdtTelat = isbnOk && PB.mintaKdt(p) && p.isbn.tanggal_isbn && !p.isbn.kdt && !p.isbn.kdt_gambar && PB.hariIni() > PB.tambahHariKerja(p.isbn.tanggal_isbn, 3);
     return [
       { id: 'penilaian', nama: 'Penilaian mandiri oleh tim penerbit', selesai: !!a.penilaian, tanggal: a.penilaian },
       { id: 'berkas', nama: 'Berkas: SPKK bertanda tangan penulis, blok penerbit, satu PDF lampiran ber-e-meterai', selesai: !!(p.isbn.spkk_final && p.isbn.lampiran_meterai && p.isbn.lampiran_meterai.ukuran <= 2 * 1048576), tanggal: p.isbn.lampiran_meterai && p.isbn.lampiran_meterai.tanggal, info: (() => { const n = [p.isbn.spkk_kirim, p.isbn.spkk_ttd, p.isbn.spkk_final, a.berkas, p.isbn.lampiran_meterai].filter(Boolean).length; return `${n} dari 5 langkah`; })() },
@@ -765,7 +765,7 @@
       { id: 'diajukan', nama: 'Diajukan di isbn.perpusnas.go.id', selesai: !!p.isbn.diajukan, tanggal: p.isbn.diajukan, info: !p.isbn.diajukan && p.isbn.siap_ajukan ? 'siap diajukan sejak ' + PB.tanggalID(p.isbn.siap_ajukan) : '' },
       { id: 'perbaikan', nama: 'Perbaikan bila ada notifikasi masalah', selesai: !!p.isbn.diajukan && !terbuka.length && (isbnOk || (p.isbn.perbaikan || []).length > 0), tanggal: '', info: terbuka.length ? `${terbuka.length} notifikasi belum selesai` : (p.isbn.perbaikan || []).length ? 'semua sudah diperbaiki' : 'tidak ada notifikasi' },
       { id: 'diterima', nama: 'ISBN dan barcode diterima', selesai: isbnOk && !!p.isbn.tanggal_isbn, tanggal: p.isbn.tanggal_isbn },
-      { id: 'kdt', nama: 'KDT diterima', selesai: !!(p.isbn.kdt || p.isbn.kdt_gambar), tanggal: a.kdt, peringatan: kdtTelat },
+      { id: 'kdt', nama: PB.mintaKdt(p) ? 'KDT diterima' : 'KDT (tidak diminta)', selesai: !PB.mintaKdt(p) || !!(p.isbn.kdt || p.isbn.kdt_gambar), tanggal: a.kdt, peringatan: kdtTelat, info: PB.mintaKdt(p) ? '' : 'formulir ISBN diisi "Tidak" untuk KDT' },
       { id: 'kolofon', nama: 'ISBN dan KDT masuk balik judul, berkas final dibuat ulang', selesai: !!a.kolofon, tanggal: a.kolofon },
       { id: 'akses', nama: 'Titik akses ketersediaan buku siap (Google Play, toko langsung, atau WhatsApp)', selesai: root.PBAlur ? root.PBAlur.akses(p).ok : false, tanggal: '', info: root.PBAlur ? (root.PBAlur.akses(p).jalur.map((j) => j.id).join(', ') || 'belum ada') : '' },
       { id: 'terbit', nama: 'Terbit dan bukti terbit diisi di Perpusnas', selesai: PB.sudahTerbit(p) && !!p.isbn.bukti_terbit, tanggal: p.isbn.bukti_terbit },
@@ -783,7 +783,7 @@
       const belum = !setuju || !sb.ok;
       return `${belum ? `<div class="info kuning">Berkas bisa disiapkan sekarang. Pengajuan baru terbuka setelah:<br>${tanda(setuju)} Persetujuan penulis ditandai selesai (data bibliografis dikunci)<br>${tanda(sb.ok)} Pembayaran: ${esc(sb.teks)}</div>` : ''}
       <ol class="kecil langkah-berkas" style="padding-left:18px">
-        <li>${tanda(p.isbn.spkk_kirim)} <b>SPKK versi penulis</b>: berkop dan berisi lengkap, kolom penerbit dibiarkan kosong. Kirim ke ${o ? esc(PB.namaLengkap(o)) : 'penulis'} untuk ditandatangani: ${o ? U.tombolFormat('dok', { jenis: 'spkkPenulis', penulis: o.id }) : '<span class="kosong">Tambahkan penulis.</span>'} <button class="kecil" data-aksi="wa-pesan" data-kode="spkk">Pesan WhatsApp + petunjuk</button> ${p.isbn.spkk_kirim ? `<span class="kecil">dikirim ${PB.tanggalID(p.isbn.spkk_kirim)}</span>` : '<button class="kecil" data-aksi="spkk-tandai-kirim">Tandai sudah dikirim</button>'}
+        <li>${tanda(p.isbn.spkk_kirim)} <b>SPKK versi penulis</b>: tanpa kop (sesuai templat Perpusnas) dan berisi lengkap, kolom penerbit dibiarkan kosong. Kirim ke ${o ? esc(PB.namaLengkap(o)) : 'penulis'} untuk ditandatangani: ${o ? U.tombolFormat('dok', { jenis: 'spkkPenulis', penulis: o.id }) : '<span class="kosong">Tambahkan penulis.</span>'} <button class="kecil" data-aksi="wa-pesan" data-kode="spkk">Pesan WhatsApp + petunjuk</button> ${p.isbn.spkk_kirim ? `<span class="kecil">dikirim ${PB.tanggalID(p.isbn.spkk_kirim)}</span>` : '<button class="kecil" data-aksi="spkk-tandai-kirim">Tandai sudah dikirim</button>'}
           ${o ? `<br><span class="redup">Data yang tercetak: ${esc(DK.namaKtp(o))} · NIK ${o.nik ? 'terisi' : '<b class="merah">kosong</b>'} · alamat ${o.alamat ? 'terisi' : '<b class="merah">kosong</b>'} · HP ${o.wa || o.telepon ? 'terisi' : '<b class="merah">kosong</b>'}. <a href="#" data-aksi="penulis-ubah" data-id="${o.id}">Ubah data penulis</a></span>` : ''}</li>
         <li>${tanda(st)} <b>Unggah SPKK yang sudah ditandatangani penulis</b> (PDF, atau foto/pindaian JPG/PNG). Halaman pertama diratakan menjadi gambar halaman A4 agar tanda tangan pasti tampil: <label class="kecil" style="display:inline-block"><input type="file" accept="application/pdf,image/*" data-unggah="spkk-ttd"></label>
           ${st ? `<br><span class="hijau">${esc(st.nama)} · ${PB.tanggalID(st.tanggal)}</span> <button class="kecil" data-aksi="lihat-berkas-isbn" data-kunci="spkk_ttd">Lihat</button> <button class="kecil bahaya" data-aksi="hapus-berkas-isbn" data-kunci="spkk_ttd">Hapus</button>${st.halaman > 1 ? ` <span class="kuning">Berkas ${st.halaman} halaman; hanya halaman 1 yang dipakai.</span>` : ''}` : ''}</li>
@@ -854,6 +854,13 @@
       <p class="kecil">Tahun di buku saat ini: <b>${thBuku}</b> (${p.metadata.tanggal_terbit ? 'dari Tanggal terbit' : t ? 'dari Tanggal pengajuan ISBN' : 'tahun berjalan'}). Setelah mengubah tanggal ini, buat ulang PDF/layout agar tahun di halaman hak cipta ikut berubah.</p>
       ${t && sudahKeluar ? '<p class="kecil kuning">SPKK versi penulis sudah pernah dikirim atau ditandatangani. Bila tanggalnya harus sama dengan tanggal ini, kirim ulang SPKK versi penulis.</p>' : ''}</div>`;
   };
+  // v1.19: isian formulir ISBN per proyek: KDT (bawaan per lini) dan alamat halaman buku yang dikunci
+  HP.panelDataIsbn = (p) => {
+    const bawaan = p.lini === 'novel' ? 'Tidak' : 'Ya'; const url = PB.urlBuku(p, S.set.profil); const kunci = PB.slugTerkunci(p);
+    return `<div class="panel" style="background:#f7f5ef"><div class="grid2">${U.f.pilih('Memerlukan KDT? (formulir ISBN)', 'pp:isbn.kdt_minta', p.isbn.kdt_minta || '', [{ v: '', t: `Ikuti lini buku (${bawaan})` }, { v: 'ya', t: 'Ya' }, { v: 'tidak', t: 'Tidak' }], { ket: 'bawaan: Ya untuk akademik, Tidak untuk novel' })}
+      <div><b class="kecil">Alamat halaman buku (link publikasi)</b><p class="kecil" style="margin:4px 0">${url ? `<code>${esc(url)}</code>` : '<span class="kuning">isi domain di Profil</span>'}</p><p class="kecil ${kunci ? 'hijau' : ''}">${kunci ? '🔒 Terkunci sejak ISBN siap diajukan. Perpusnas mencatat alamat ini, jadi mengubah judul tidak mengubah alamatnya.' : 'Disimpan saat paket berkas ISBN dibuat, lalu dikunci saat Bapak menekan "Siap diajukan".'}</p></div></div>
+      ${PB.mintaKdt(p) ? '' : '<p class="kecil">Tanpa KDT: langkah "KDT diterima" dilewati, dan balik judul memakai kotak data buku.</p>'}</div>`;
+  };
   const aturTglIsbn = async (p, nilai) => { p.isbn.tanggal_pengajuan = nilai; await U.simpanProyek(p, true); U.renderTetap(); };
   document.addEventListener('change', async (e) => {
     const el = e.target; if (!el || !el.dataset || el.dataset.aksiUbah !== 'isbn-tgl-pengajuan' || !S.pk) return;
@@ -870,7 +877,7 @@
     const isbnOk = PB.isbnSah(p.isbn.nomor || ''); const daftarSert = PB.bookChapter(p) ? orang.editor.map((e) => ({ o: e, peran: 'Editor' })).concat(orang.penulis.map((x) => ({ o: x, peran: 'Penulis bab' }))) : orang.penulis.map((x) => ({ o: x, peran: 'Penulis' })).concat(orang.editor.filter((e) => !orang.penulis.includes(e)).map((e) => ({ o: e, peran: 'Editor' })));
     return `<div class="grid2"><div>
       <div class="panel ${p.isbn.pakai ? 'sorot' : ''}"><h2>Alur pengajuan ISBN</h2>${p.lini === 'novel' ? U.f.cek('Pakai ISBN untuk novel ini', 'pp:isbn.pakai', p.isbn.pakai, { render: true }) : ''}
-      ${p.isbn.pakai ? `${kurang.length ? `<div class="info kuning">Checklist kebijakan belum lengkap (${kurang.length}): ${kurang.map((c) => esc(c.teks.split('.')[0])).join('; ')}.</div>` : ''}${HP.panelTanggalIsbn(p)}${panelAlurIsbn(p)}`
+      ${p.isbn.pakai ? `${kurang.length ? `<div class="info kuning">Checklist kebijakan belum lengkap (${kurang.length}): ${kurang.map((c) => esc(c.teks.split('.')[0])).join('; ')}.</div>` : ''}${HP.panelTanggalIsbn(p)}${HP.panelDataIsbn(p)}${panelAlurIsbn(p)}`
         : '<p class="kecil">Tanpa ISBN. Buku tetap bisa terbit di Google Play (Google memberi kode sendiri). Bila nanti ingin ber-ISBN, terbitkan sebagai edisi baru.</p>'}
         <div class="aksi">${tombolTahap(p, 'isbn')}</div></div>
       <div class="panel"><h2>HKI (pencatatan hak cipta)</h2>${U.f.cek('Penulis memesan pengurusan HKI', 'pp:hki.pilih', p.hki.pilih, { render: true, ket: 'masuk rincian biaya layanan' })}
@@ -885,7 +892,7 @@
           ${U.f.cek('Terima pemesanan via WhatsApp (transfer ke rekening PT, file dikirim manual)', 'pp:metadata.akses_wa', p.metadata.akses_wa, { render: true })}
           <p class="kecil">${root.PBAlur && root.PBAlur.akses(p).ok ? '<span class="hijau">✓ Titik akses siap.</span>' : '<span class="merah">✗ Belum ada cara memperoleh buku. Wajib ada sebelum tahap Terbit (bukti terbit Perpusnas memerlukan tautan akses).</span>'}</p></div>
         <div class="panel" style="background:#f7f5ef"><b>Website</b>${U.f.cek('Tampilkan di website penerbit' + (PB.sudahTerbit(p) ? '' : ' (dengan label "Segera terbit")'), 'pp:web.tampil', p.web.tampil, { render: true, ket: 'Wajib dicentang sebelum ISBN diajukan: halaman katalog judul yang diajukan harus sudah ada di website.' })}
-          <div class="grid2">${U.f.teks('Alamat halaman (slug)', 'pp:web.slug', p.web.slug, { ket: 'kosong = ' + PB.slug(p.judul), render: true })}${U.f.teks('Tautan khusus (opsional)', 'pp:metadata.url_web', p.metadata.url_web, { ket: 'kosong = otomatis' })}</div>
+          <div class="grid2">${PB.slugTerkunci(p) ? U.f.teks('Alamat halaman (slug)', 'pp:web.slug', PB.slugBuku(p), { ket: '🔒 terkunci: ISBN sudah diajukan dengan alamat ini', atr: { readonly: true } }) : U.f.teks('Alamat halaman (slug)', 'pp:web.slug', p.web.slug, { ket: 'kosong = ' + PB.slug(p.judul) + '; dikunci saat ISBN siap diajukan', render: true })}${U.f.teks('Tautan khusus (opsional)', 'pp:metadata.url_web', p.metadata.url_web, { ket: 'kosong = otomatis' })}</div>
           <p class="kecil">Alamat: ${PB.urlBuku(p, S.set.profil) ? `<code>${esc(PB.urlBuku(p, S.set.profil))}</code>` : `<code>buku/${esc(PB.slugBuku(p))}/</code> <span class="kuning">(isi domain di Profil)</span>`} · <a href="#/website/ekspor">Bangun website →</a></p>
           <div class="aksi"><button class="kecil emas" data-aksi="web-terbit">🚀 Perbarui website</button></div></div>
         <div class="panel" style="background:#f7f5ef"><b>Kode subjek BISAC</b>
@@ -967,7 +974,7 @@
   AKSI['spkk-tandai-kirim'] = async () => { const p = S.pk; p.isbn.spkk_kirim = PB.hariIni(); S.tmp = S.tmp || {}; S.tmp.isbn_buka = 'berkas'; await U.simpanProyek(p, true); U.renderTetap(); };
   AKSI['isbn-siap'] = async () => {
     const p = S.pk; const kurang = root.PBAlur.gerbangAjukan(p).filter((x) => !x.ok && x.wajib); if (kurang.length) return U.toast('Belum siap: ' + kurang.map((x) => x.teks).join('; '), 'peringatan');
-    p.isbn.siap_ajukan = PB.hariIni(); S.tmp = S.tmp || {}; S.tmp.isbn_buka = 'diajukan'; await U.simpanProyek(p, true); U.renderTetap();
+    p.isbn.siap_ajukan = PB.hariIni(); PB.kunciSlug(p); S.tmp = S.tmp || {}; S.tmp.isbn_buka = 'diajukan'; await U.simpanProyek(p, true); U.renderTetap();
     if (AKSI['web-terbit'] && U.konfirmasi('Perbarui website sekarang agar halaman buku memuat "ISBN: Dalam proses pengajuan"?')) await AKSI['web-terbit']();
   };
   UNGGAH['lampiran-meterai'] = async (f) => {
@@ -1015,7 +1022,7 @@
     if (manual && (p.sampul.nama_mode || 'semua') === 'semua' && !PB.bookChapter(p)) cek(manual.length === urut.length && manual.every((n, i) => sama(n, urut[i])), 'Urutan nama penulis di sampul sama dengan urutan di halaman judul, kolofon, dan SPKK');
     if (p.sampul.jadi) cek(false, 'Sampul jadi (gambar): periksa sendiri bahwa judul dan urutan nama penulisnya sama persis', false);
     const o = DK.penandaSpkk(p, k);
-    if (!o) cek(false, 'Penanda tangan SPKK belum ada: tambahkan penulis (book chapter: editor)');
+    if (!o) cek(false, 'Penanda tangan SPKK belum ada: tambahkan penulis (book chapter dan antologi: editor)');
     else { const kurang = [[o.nik, 'NIK'], [o.alamat, 'alamat'], [o.wa || o.telepon, 'nomor HP']].filter(([v]) => !v).map(([, t]) => t); cek(!kurang.length, kurang.length ? `Identitas ${PB.namaLengkap(o)} untuk isi SPKK: ${kurang.join(', ')} belum diisi` : `Identitas ${PB.namaLengkap(o)} untuk isi SPKK lengkap (nama KTP, NIK, alamat, HP)`); out[out.length - 1].tombol = { aksi: 'penulis-ubah', data: { id: o.id }, label: 'Isi data penulis' }; }
     const kp = [[pr.nama_pt, 'nama PT'], [pr.direktur, 'nama direktur'], [pr.admin_isbn, 'admin ISBN'], [pr.alamat, 'alamat']].filter(([v]) => !v).map(([, t]) => t);
     cek(!kp.length, kp.length ? `Profil penerbit: ${kp.join(', ')} belum diisi (Pengaturan → Profil)` : 'Profil penerbit lengkap (nama PT, direktur, admin ISBN, alamat)'); cek(pr.ttd, pr.ttd ? 'Tanda tangan direktur diunggah' : 'Tanda tangan direktur belum diunggah (Pengaturan → Profil)', false);
@@ -1025,18 +1032,18 @@
   // lembar isian formulir "Tambah Permohonan ISBN" di isbn.perpusnas.go.id
   HP.lembarIsbn = (p, nama) => {
     const k = U.kamus(); const r = PB.penulisProyek(p, k); const lini = U.lini(p.lini); const L = p.layout || {}; const md = p.metadata; const pr = S.set.profil;
-    const kep = (PB.bookChapter(p) ? r.editor.map((o) => ['editor', PB.namaLengkap(o)]) : r.penulis.map((o) => ['penulis', PB.namaLengkap(o)]).concat(r.editor.map((o) => ['editor', PB.namaLengkap(o)])));
+    const kep = (PB.karyaEditor(p) ? r.editor.map((o) => ['editor', PB.namaLengkap(o)]) : r.penulis.map((o) => ['penulis', PB.namaLengkap(o)]).concat(r.editor.map((o) => ['editor', PB.namaLengkap(o)])));
     const tgl = md.tanggal_terbit || PB.tambahHari(PB.tanggalDokIsbn(p), 30); const gbr = (PB.bookChapter(p) ? (p.bab_penulis || []).some((b) => b.naskah && Object.keys(b.naskah.model.gambar || {}).length) : p.naskah && Object.keys(p.naskah.model.gambar || {}).length);
     const baris = [['Jenis permohonan ISBN', 'Lepas'], ['Judul buku', p.judul + (p.subjudul ? ' : ' + p.subjudul : '')], ['Kepengarangan (peran — nama, sesuai urutan di buku)', kep.map(([a, b]) => `${a} — ${b}`).join('\n')],
       ['Media terbitan ISBN', 'Digital (PDF)'], ['Kelompok pembaca', p.lini === 'novel' ? 'Dewasa' : 'Dewasa'], ['Jenis pustaka', p.lini === 'novel' ? 'Fiksi' : 'Non Fiksi'], ['Kategori jenis pustaka', 'Non Terjemahan'],
-      ['Memerlukan KDT?', 'Ya'], ['Perkiraan bulan dan tahun terbit', `${PB.BULAN[+tgl.slice(5, 7) - 1]} ${tgl.slice(0, 4)}`], ['Provinsi tempat terbit', pr.provinsi || ''], ['Kota/kabupaten tempat terbit', pr.kota || ''],
-      ['Distributor', md.url_gplay || 'Google Play Books (tautan menyusul setelah terbit)'], ['Deskripsi / abstrak buku', md.sinopsis || ''], ['Jumlah halaman', L.halaman_total ? `${PB.romawi(L.halaman_romawi || 0).toLowerCase()}, ${L.halaman_arab || ''}` : '(buat PDF final dulu di tab Layout)'],
+      ['Memerlukan KDT?', PB.mintaKdt(p) ? 'Ya' : 'Tidak'], ['Perkiraan bulan dan tahun terbit', `${PB.BULAN[+tgl.slice(5, 7) - 1]} ${tgl.slice(0, 4)}`], ['Provinsi tempat terbit', pr.provinsi || ''], ['Kota/kabupaten tempat terbit', pr.kota || ''],
+      ['Distributor (opsional, berupa tautan)', md.url_gplay || '(kosongkan; tautan Google Play Books belum ada)'], ['Deskripsi / abstrak buku', md.sinopsis || ''], ['Jumlah halaman', L.halaman_total ? `${PB.romawi(L.halaman_romawi || 0).toLowerCase()}, ${L.halaman_arab || ''}` : '(buat PDF final dulu di tab Layout)'],
       ['Tinggi buku (cm)', String(lini.ukuran.tinggi_mm / 10).replace('.', ',')], ['Edisi buku', md.edisi || 'Edisi pertama'], ['Seri buku', md.seri || ''], ['Ada ilustrasi?', gbr ? 'Ya' : 'Tidak'],
       ['Dummy buku yang akan terbit (unggah)', nama.dummy], ['File attachment (unggah)', nama.lampiran + '  ← bubuhkan e-meterai dulu'], ['Cover buku (unggah)', nama.sampul], ['URL / link publikasi buku', PB.urlBuku(p, pr) || '']];
-    return `LEMBAR ISIAN FORMULIR PERMOHONAN ISBN\n${p.judul}\n\nMasuk isbn.perpusnas.go.id → Permohonan Baru, lalu isi sesuai urutan berikut.\n\n${baris.map(([a, v]) => `${a}:\n${v}\n`).join('\n')}\nCatatan:\n- Judul dan urutan nama penulis harus sama persis di surat, sampul, halaman judul, balik judul, dan kata pengantar.\n- Link publikasi adalah halaman buku di website penerbit (bukan Google Drive, bukan tautan toko). Tautan Google Play diisi di ruas Distributor.\n- Setelah ISBN keluar: isi nomor ISBN di dashboard, buat ulang PDF/EPUB final, terbitkan paling lambat 2 minggu, lalu isi bukti terbit.\n`;
+    return `LEMBAR ISIAN FORMULIR PERMOHONAN ISBN\n${p.judul}\n\nMasuk isbn.perpusnas.go.id → Permohonan Baru, lalu isi sesuai urutan berikut.\n\n${baris.map(([a, v]) => `${a}:\n${v}\n`).join('\n')}\nCatatan:\n- Judul dan urutan nama penulis harus sama persis di surat, sampul, halaman judul, balik judul, dan kata pengantar.\n- Link publikasi adalah halaman buku di website penerbit (bukan Google Drive, bukan tautan toko). Alamat ini sudah dikunci di dashboard, jadi tidak berubah walau judul diubah.\n- Ruas Distributor opsional dan berupa tautan: isi tautan Google Play Books bila sudah ada, kosongkan bila belum.\n- Setelah ISBN keluar: isi nomor ISBN di dashboard, buat ulang PDF/EPUB final, terbitkan paling lambat 2 minggu, lalu isi bukti terbit.\n`;
   };
   AKSI['zip-isbn'] = async () => {
-    const p = S.pk; const b = await U.sibuk('Menyusun paket berkas ISBN…', async () => {
+    const p = S.pk; PB.kunciSlug(p); const b = await U.sibuk('Menyusun paket berkas ISBN…', async () => {
       const zip = new root.JSZip(); const c = await ctxDok(p, 'suratIsbn'); const profil = S.set.profil; const k = U.kamus();
       const nama = { lampiran: `1 Lampiran (File Attachment) - ${namaFile(p)}.pdf`, dummy: `2 Dummy (naskah ber-watermark) - ${namaFile(p)}.pdf`, sampul: `3 Cover - ${namaFile(p)}.jpg` };
       const lm = p.isbn.lampiran_meterai; const r = await HP.pdfLampiran(p); const surat = r.surat; const spkk = r.spkk; const pre = { blob: r.pre };
@@ -1114,8 +1121,9 @@
       zip.file('data.json', JSON.stringify(data, null, 2));
       const url = md.url_web || `https://${S.set.profil.website || 'contoh.id'}/buku/${slug}/`;
       const meta = [`<meta name="citation_title" content="${esc(p.judul + (p.subjudul ? ': ' + p.subjudul : ''))}">`, ...penulis.map((n2) => `<meta name="citation_author" content="${esc(n2)}">`), `<meta name="citation_publication_date" content="${esc((md.tanggal_terbit || PB.hariIni()).replace(/-/g, '/'))}">`, `<meta name="citation_publisher" content="${esc(S.set.profil.merek)}">`, p.isbn.nomor ? `<meta name="citation_isbn" content="${esc(PB.isbnDigit(p.isbn.nomor))}">` : '', `<meta name="citation_language" content="${p.bahasa}">`, `<meta name="citation_abstract_html_url" content="${esc(url)}">`, `<meta name="citation_pdf_url" content="${esc(url + slug + '-cuplikan.pdf')}">`, (md.kata_kunci || []).length ? `<meta name="citation_keywords" content="${esc(md.kata_kunci.join('; '))}">` : ''].filter(Boolean).join('\n');
-      zip.file('meta-google-scholar.html', `<!-- Tempel di <head> halaman buku: ${url} -->\n${meta}\n`);
-      zip.file('BACA.txt', `Paket untuk halaman buku "${p.judul}" di website penerbit.\n\n- data.json: data buku untuk katalog.\n- sampul-katalog.jpg: gambar sampul untuk daftar buku.\n- ${slug}-cuplikan.pdf: cuplikan (bagian depan + bab 1), di bawah 5 MB, untuk diunduh bebas.\n- meta-google-scholar.html: tag yang ditempel di <head> halaman buku agar Google Scholar mengenali buku ini.\n\nSyarat Google Scholar: satu halaman per buku, minimal abstrak/sinopsis dapat dibaca tanpa login, dan PDF berteks (bukan hasil pindai).\n`);
+      // v1.19: tag Google Scholar hanya untuk buku akademik
+      if (p.lini !== 'novel') zip.file('meta-google-scholar.html', `<!-- Tempel di <head> halaman buku: ${url} -->\n${meta}\n`);
+      zip.file('BACA.txt', `Paket untuk halaman buku "${p.judul}" di website penerbit.\n\n- data.json: data buku untuk katalog.\n- sampul-katalog.jpg: gambar sampul untuk daftar buku.\n- ${slug}-cuplikan.pdf: cuplikan (bagian depan + bab 1), di bawah 5 MB, untuk diunduh bebas.\n${p.lini !== 'novel' ? '- meta-google-scholar.html: tag yang ditempel di <head> halaman buku agar Google Scholar mengenali buku ini.\n\nSyarat Google Scholar: satu halaman per buku, minimal abstrak/sinopsis dapat dibaca tanpa login, dan PDF berteks (bukan hasil pindai).\n' : ''}`);
       return zip.generateAsync({ type: 'blob' });
     }); if (b) U.unduh(b, namaFile(p, 'paket website') + '.zip');
   };

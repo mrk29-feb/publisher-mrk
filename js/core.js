@@ -120,10 +120,17 @@
     p.revisi = p.revisi || []; if (p.masuk === undefined) p.masuk = null;
     // v1.16: tautan toko langsung → daftar platform
     if (!Array.isArray(p.metadata.platform)) p.metadata.platform = []; if (p.metadata.url_toko && !p.metadata.platform.length) { p.metadata.platform.push({ nama: 'Toko langsung', url: p.metadata.url_toko }); p.metadata.url_toko = ''; }
+    // v1.19: proyek yang ISBN-nya sudah siap diajukan/diajukan: alamat halaman buku disimpan agar tidak ikut berubah bila judul diubah
+    if (PB.slugTerkunci(p)) PB.kunciSlug(p);
     return p;
   };
   PB.jenis = (p) => D.JENIS_BUKU[p.jenis] || { nama: p.jenis, lini: p.lini };
   PB.bookChapter = (p) => p.jenis === 'book_chapter';
+  // v1.19: antologi (lini fiksi, banyak penulis). Perpusnas: karya bunga rampai dan antologi → SPKK ditandatangani editor
+  PB.antologi = (p) => p.jenis === 'antologi';
+  PB.karyaEditor = (p) => PB.bookChapter(p) || PB.antologi(p);
+  // v1.19: KDT diminta di formulir ISBN: bawaan Ya untuk lini akademik, Tidak untuk novel; bisa diubah per proyek (p.isbn.kdt_minta 'ya'/'tidak')
+  PB.mintaKdt = (p) => { const m = p && p.isbn && p.isbn.kdt_minta; return m === 'ya' ? true : m === 'tidak' ? false : !!p && p.lini !== 'novel'; };
   PB.setTahap = (p, id, status, catatan) => { const t = p.tahapan[id] || (p.tahapan[id] = {}); t.status = status; t.tanggal = PB.hariIni(); if (catatan != null) t.catatan = catatan; };
   PB.tahapAktif = (p) => { const t = D.TAHAPAN.find((x) => !['selesai', 'lewati'].includes((p.tahapan[x.id] || {}).status)); return t || null; };
   PB.kemajuan = (p) => { const n = D.TAHAPAN.filter((x) => ['selesai', 'lewati'].includes((p.tahapan[x.id] || {}).status)).length; return Math.round((n / D.TAHAPAN.length) * 100); };
@@ -157,7 +164,7 @@
       const batas = PB.tambahHariKerja(p.isbn.tanggal_isbn, T.terbit_setelah_isbn_hari_kerja);
       out.push({ jenis: 'terbit', keras: true, teks: `Terbit dan isi bukti terbit di Perpusnas paling lambat ${PB.tanggalID(batas)} (${T.terbit_setelah_isbn_hari_kerja} hari kerja setelah ISBN keluar). Lewat tenggat, layanan ISBN penerbit dibekukan.`, batas, sisa: PB.sisaHariKerja(batas), satuan: 'hari kerja' });
     }
-    if (p.isbn && p.isbn.tanggal_isbn && !p.isbn.kdt && !p.isbn.kdt_gambar) {
+    if (p.isbn && p.isbn.tanggal_isbn && PB.mintaKdt(p) && !p.isbn.kdt && !p.isbn.kdt_gambar) {
       const batas = PB.tambahHariKerja(p.isbn.tanggal_isbn, 3);
       out.push({ jenis: 'kdt', teks: `KDT belum diterima. Bila belum ada sampai ${PB.tanggalID(batas)} (3 hari kerja setelah ISBN keluar), konfirmasi ke isbn@mail.perpusnas.go.id.`, batas, sisa: PB.selisihHari(PB.hariIni(), batas) });
     }
@@ -194,6 +201,10 @@
   // alamat halaman: maksimal 60 karakter, dipotong di batas kata (tidak di tengah kata)
   PB.slug = (t) => { const x = String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, ''); if (x.length <= 60) return x || 'buku'; const k = x.slice(0, 61).lastIndexOf('-'); return x.slice(0, k > 20 ? k : 60) || 'buku'; };
   PB.slugBuku = (p) => (p.web && p.web.slug) || PB.slug(p.judul);
+  // v1.19: alamat halaman buku dikunci setelah ISBN siap diajukan/diajukan (Perpusnas mencatat tautan katalog yang permanen).
+  // Saat dikunci, slug disimpan di p.web.slug sehingga perubahan judul tidak mengubah alamat.
+  PB.slugTerkunci = (p) => !!(p && p.isbn && p.isbn.pakai && (p.isbn.siap_ajukan || p.isbn.diajukan || p.isbn.nomor));
+  PB.kunciSlug = (p) => { if (!p) return ''; p.web = p.web || { tampil: false, slug: '' }; if (!p.web.slug) p.web.slug = PB.slug(p.judul); return p.web.slug; };
   PB.domain = (profil) => String((profil && profil.website) || '').trim().replace(/^https?:\/\//, '').replace(/\/+$/, '');
   PB.urlDasar = (profil) => { const d = PB.domain(profil); return d ? `https://${d}/` : ''; };
   PB.urlBuku = (p, profil) => (p.metadata && p.metadata.url_web) || (PB.urlDasar(profil) ? `${PB.urlDasar(profil)}buku/${PB.slugBuku(p)}/` : '');

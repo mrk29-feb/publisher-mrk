@@ -184,10 +184,10 @@
   // ---------------- Surat-surat ISBN: mengikuti format resmi Perpusnas (unduhan menu SURAT di isbn.perpusnas.go.id) ----------------
   const alamatLengkap = (pr) => [pr.alamat, pr.kota, pr.provinsi, pr.kode_pos].filter(Boolean).join(', ');
   const tglKota = (pr, t) => `${pr.kota || '..........'}, ${PB.tanggalID(t || PB.hariIni())}`;
-  // kepengarangan sesuai urutan di buku: penulis dulu; book chapter: editor
-  Dk.kepengarangan = (p, kamus) => { const r = PB.penulisProyek(p, kamus); return PB.bookChapter(p) ? r.editor.map((o) => `${PB.namaLengkap(o)} (editor)`).join('; ') : r.penulis.map(PB.namaLengkap).join('; ') + (r.editor.length ? '; ' + r.editor.map((o) => `${PB.namaLengkap(o)} (editor)`).join('; ') : ''); };
-  // penanda tangan SPKK (FAQ Perpusnas): karya perorangan = penulis; karya bersama = penulis pertama; bunga rampai = editor
-  Dk.penandaSpkk = (p, kamus) => { const r = PB.penulisProyek(p, kamus); return PB.bookChapter(p) ? (r.editor[0] || null) : (r.penulis[0] || r.editor[0] || null); };
+  // kepengarangan sesuai urutan di buku: penulis dulu; book chapter dan antologi: editor
+  Dk.kepengarangan = (p, kamus) => { const r = PB.penulisProyek(p, kamus); return PB.karyaEditor(p) ? r.editor.map((o) => `${PB.namaLengkap(o)} (editor)`).join('; ') : r.penulis.map(PB.namaLengkap).join('; ') + (r.editor.length ? '; ' + r.editor.map((o) => `${PB.namaLengkap(o)} (editor)`).join('; ') : ''); };
+  // penanda tangan SPKK (FAQ Perpusnas): karya perorangan = penulis; karya bersama = penulis pertama; bunga rampai dan antologi = editor
+  Dk.penandaSpkk = (p, kamus) => { const r = PB.penulisProyek(p, kamus); return PB.karyaEditor(p) ? (r.editor[0] || null) : (r.penulis[0] || r.editor[0] || null); };
   // nama untuk surat: nama sesuai KTP, dengan nama pena dalam kurung bila berbeda
   Dk.namaKtp = (o) => (o ? (o.nama_ktp && o.nama_ktp.trim() && o.nama_ktp.trim() !== o.nama ? `${o.nama_ktp.trim()} (${PB.namaLengkap(o)})` : PB.namaLengkap(o)) : '');
   // 1. Surat permohonan ISBN
@@ -216,13 +216,14 @@
       { t: 'ttd', kolom: [{ atas: ' ' }, { kunci: 'penerbit', atas: tglKota(pr, c.tanggal), jabatan: 'Pimpinan penerbit,', nama: pr.direktur || '', materai: true, ttd: c.pakai_ttd ? (pr.ttd || '') : undefined, stempel: c.pakai_ttd ? true : undefined }] }
     ] };
   };
-  // 2. Surat pernyataan keaslian karya (SPKK): berkop, satu penanda tangan sesuai jenis karya, bermeterai
+  // 2. Surat pernyataan keaslian karya (SPKK): tanpa kop (Juknis ISBN 2023: "tidak perlu menggunakan kop surat", sama dengan templat Perpusnas),
+  //    satu penanda tangan sesuai jenis karya, bermeterai
   Dk.keaslian = (p, c, o) => {
-    const pr = c.profil; const kamus = c.kamus || {}; o = o || Dk.penandaSpkk(p, kamus) || {}; const r = PB.penulisProyek(p, kamus); const bc = PB.bookChapter(p);
+    const pr = c.profil; const kamus = c.kamus || {}; o = o || Dk.penandaSpkk(p, kamus) || {}; const r = PB.penulisProyek(p, kamus); const bc = PB.bookChapter(p); const ed = PB.karyaEditor(p);
     const semua = bc ? r.penulis.map(PB.namaLengkap).join(', ') || r.editor.map(PB.namaLengkap).join(', ') : r.penulis.map(PB.namaLengkap).join(', ');
-    return { judul: 'Surat Pernyataan Keaslian Karya', judul_berkas: `Surat Pernyataan Keaslian Karya - ${p.judul}`, kop: true, jenis_pos: 'keaslian',
-      catatan_kaki: 'Catatan :\n*   Cantumkan nama penulis pertama' + (bc ? ' (untuk bunga rampai: editor)' : '') + '\n** Cantumkan nama semua penulis', blok: [
-      { t: 'judul', teks: 'SURAT PERNYATAAN KEASLIAN KARYA', garis: true, sebelum: 6 }, { t: 'spasi' },
+    return { judul: 'Surat Pernyataan Keaslian Karya', judul_berkas: `Surat Pernyataan Keaslian Karya - ${p.judul}`, kop: false, jenis_pos: 'keaslian',
+      catatan_kaki: 'Catatan :\n*   Cantumkan nama penulis pertama' + (ed ? ' (untuk bunga rampai dan antologi: editor)' : '') + '\n** Cantumkan nama semua penulis', blok: [
+      { t: 'judul', teks: 'SURAT PERNYATAAN KEASLIAN KARYA', garis: true, sebelum: 24 }, { t: 'spasi' },
       { t: 'p', teks: 'Yang bertandatangan di bawah ini :', sesudah: 2 },
       { t: 'baris_kv', indent: 24, baris: [['Nama (*)', Dk.namaKtp(o)], ['Alamat', o.alamat || ''], ['NIK', o.nik || ''], ['Telp./HP', o.wa || o.telepon || '']], sesudah: 8 },
       { t: 'p', teks: 'menyatakan dengan sesungguhnya, bahwa :', sesudah: 2 },
@@ -234,12 +235,12 @@
       { t: 'ttd', kolom: [
         c.mode_spkk === 'penulis' ? { kunci: 'penerbit', atas: ' ', jabatan: 'Penanggung jawab Penerbit,', kosong: true, nama_kosong: true }
           : { kunci: 'penerbit', atas: ' ', jabatan: 'Penanggung jawab Penerbit,', nama: pr.direktur || '', ttd: c.pakai_ttd ? (pr.ttd || '') : undefined, stempel: c.pakai_ttd ? true : undefined },
-        { kunci: 'penulis', atas: ' ', jabatan: bc ? 'Editor,' : 'Penulis,', nama: Dk.namaKtp(o), materai: true }] }
+        { kunci: 'penulis', atas: ' ', jabatan: ed ? 'Editor,' : 'Penulis,', nama: Dk.namaKtp(o), materai: true }] }
     ], watermark: c.mode_spkk === 'draf' ? 'DRAF - PERIKSA DATA' : undefined };
   };
   // SPKK (tanda tangan penulis TIDAK pernah ditempel otomatis):
   //  - draf   : tanpa tanda tangan siapa pun, bertanda DRAF, untuk dicek datanya oleh penulis
-  //  - penulis: berkop dan berisi lengkap, kolom penerbit KOSONG (tanpa nama direktur, tanda tangan, stempel).
+  //  - penulis: tanpa kop dan berisi lengkap, kolom penerbit KOSONG (tanpa nama direktur, tanda tangan, stempel).
   //             Penulis menandatangani, mengunggah hasilnya; dashboard menempel blok penerbit di kolomnya
   //             tanpa mengubah isi surat, lalu menggabungkannya ke PDF lampiran. E-meterai dibubuhkan paling akhir.
   //  - (lama) final: penerbit sudah bertanda tangan; tidak dipakai di alur baru.

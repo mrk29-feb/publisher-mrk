@@ -48,7 +48,8 @@
   U.simpanSet = async (k) => { await Store.simpan(k, S.set[k]); };
   const tunda = {};
   U.simpan = (kol, o, segera) => { const k = kol + o.id; clearTimeout(tunda[k]); const jalan = () => Store.simpanItem(kol, o).catch((e) => U.toast('Gagal menyimpan: ' + e.message, 'galat')); if (segera) return jalan(); tunda[k] = setTimeout(jalan, 350); return Promise.resolve(); };
-  U.simpanProyek = (p, segera) => U.simpan('proyek', p, segera);
+  // v1.19: begitu ISBN siap diajukan/diajukan, alamat halaman buku disimpan (dikunci) sebelum proyek disimpan
+  U.simpanProyek = (p, segera) => { if (PB.slugTerkunci(p)) PB.kunciSlug(p); return U.simpan('proyek', p, segera); };
   U.kamus = () => Object.fromEntries(S.penulis.map((x) => [x.id, x]));
   U.proyek = (id) => S.proyek.find((x) => x.id === id);
   U.ctx = (p) => ({ lini: root.PBTata.lini(p, S.set), profil: S.set.profil, kamus: U.kamus(), set: S.set });
