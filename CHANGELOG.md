@@ -1,5 +1,15 @@
 # Changelog — Publisher Studio MRK
 
+## v1.18.0 (2026-12-16)
+- **Tanggal pengajuan ISBN per proyek** (tab ISBN & Terbit, di atas alur pengajuan). Kosong = tanggal hari ini; hanya bisa diisi hari ini atau sesudahnya, jadi tidak bisa memundurkan tanggal. Bila diisi (mis. berkas disiapkan Desember, diajukan 4 Januari 2027):
+  - surat permohonan ISBN, SPKK (draf dan versi penulis), dan satu PDF lampiran memakai tanggal itu; nomor surat permohonan ikut bulan dan tahunnya (dibuat ulang otomatis bila bulan/tahun berubah);
+  - tahun di buku (halaman hak cipta, baris edisi, kota-tahun di PDF, EPUB, kolofon Kotak Kado) memakai Tanggal terbit bila ada, lalu tahun Tanggal pengajuan ISBN, lalu tahun berjalan;
+  - perkiraan bulan terbit di lembar isian formulir ISBN dihitung dari tanggal itu + 30 hari;
+  - dokumen lain (invoice, kuitansi, perjanjian, surat keterangan, sertifikat) tetap memakai tanggal saat dibuat.
+  Ada pengingat untuk membuat ulang PDF/layout setelah tanggal diubah, dan peringatan bila SPKK versi penulis sudah pernah dikirim atau ditandatangani.
+- **Surat keterangan baru menjadi "terbit" setelah tanggal terbit lewat.** Sebelum itu tetap "Surat Keterangan Penerimaan Naskah". Sertifikat hanya mencantumkan tanggal terbit setelah tanggal itu lewat; pesan WhatsApp "Buku terbit" berbunyi "dijadwalkan terbit pada …" bila tanggalnya belum tiba, dan pesan sertifikat menyebut surat keterangan yang sesuai.
+- Uji baru: tests/uji_tanggal_isbn.js.
+
 ## v1.17.0 (2026-12-16)
 - **Satu dokumen untuk penulis: "Perjanjian dan Persetujuan Penerbitan".** Perjanjian dan persetujuan naskah akhir digabung, ditandatangani sekali oleh penerbit dan semua penulis (tabel penulis + porsi royalti). Book chapter: satu dokumen per bab. Salinan PDF yang identik dan ditandatangani terpisah tetap sah (klausul salinan). Perjanjian per penulis yang sudah ada tetap tampil sebagai "versi lama" dan tetap berlaku.
 - **Meterai opsional** (bawaan mati) lewat centang di tab Dokumen; meterai adalah bea dokumen, bukan syarat sah perjanjian.

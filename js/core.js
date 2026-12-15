@@ -200,6 +200,12 @@
   PB.urlCfc = (p, profil) => (PB.urlDasar(profil) ? `${PB.urlDasar(profil)}call-for-chapter/${PB.slugBuku(p)}/` : '');
   // Status tampil di website: terbit (tanggal terbit sudah lewat) atau segera terbit
   PB.sudahTerbit = (p) => !!(p.metadata && p.metadata.tanggal_terbit && p.metadata.tanggal_terbit <= PB.hariIni());
+  // Tanggal pengajuan ISBN (p.isbn.tanggal_pengajuan): kosong = hari ini. Hanya berlaku bila buku memakai ISBN.
+  // Dipakai surat permohonan ISBN, SPKK, PDF lampiran, dan nomor suratnya; dokumen lain tetap memakai tanggal sebenarnya.
+  PB.tanggalPengajuanIsbn = (p) => { const t = p && p.isbn && p.isbn.pakai ? String(p.isbn.tanggal_pengajuan || '') : ''; return /^\d{4}-\d{2}-\d{2}$/.test(t) ? t : ''; };
+  PB.tanggalDokIsbn = (p) => PB.tanggalPengajuanIsbn(p) || PB.hariIni();
+  // Tahun di buku (hak cipta, edisi, kota-tahun): tanggal terbit → tanggal pengajuan ISBN → hari ini
+  PB.tahunBuku = (p) => ((p && p.metadata && p.metadata.tanggal_terbit) || PB.tanggalPengajuanIsbn(p) || PB.hariIni()).slice(0, 4);
   PB.diWebsite = (p) => !!(p.web && p.web.tampil) && !['ditolak', 'arsip'].includes(p.status);
   // tautan platform penjualan selain Google Play (Mayar, KaryaKarsa, Lynk, Gumroad, ...): [{ nama, url }]; url_toko lama ikut terbaca
   PB.platformJual = (p) => { const md = (p && p.metadata) || {}; const out = (Array.isArray(md.platform) ? md.platform : []).filter((x) => x && String(x.url || '').trim()).map((x) => ({ nama: String(x.nama || '').trim() || 'Toko langsung', url: String(x.url).trim() })); if (md.url_toko && !out.some((x) => x.url === md.url_toko)) out.push({ nama: 'Toko langsung', url: md.url_toko }); return out; };

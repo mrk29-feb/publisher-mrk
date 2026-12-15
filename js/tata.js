@@ -327,7 +327,7 @@
     const lebarIsi = W - mg[0] - mg[2];
     const isi = []; const idHalaman = []; // id node yang dicatat posisinya
     const tandai = (id) => { idHalaman.push(id); return id; };
-    const tahun = (p.metadata.tanggal_terbit || PB.hariIni()).slice(0, 4);
+    const tahun = PB.tahunBuku(p);
     const daftarIsi = []; const daftarKet = [];
     const halBaru = () => ({ text: '', pageBreak: 'before' });
     // 1. sampul
@@ -580,7 +580,7 @@ table{border-collapse:collapse;width:100%;font-size:.8em;margin:.5em 0 1em;} td,
   const runsHtml = (runs, catat) => (runs || []).map((r) => { if (r.fn) { catat.push(r.fn); return `<sup>${catat.length}</sup>`; } let s = escX(r.x).replace(/\n/g, '<br/>'); if (r.b) s = `<b>${s}</b>`; if (r.i) s = `<i>${s}</i>`; if (r.sup) s = `<sup>${s}</sup>`; if (r.sub) s = `<sub>${s}</sub>`; return s; }).join('');
   // teks halaman balik judul (kolofon) untuk EPUB dan pembaca Kotak Kado
   T.kolofonTeks = (B) => {
-    const p = B.p; const md = p.metadata; const th = (md.tanggal_terbit || PB.hariIni()).slice(0, 4);
+    const p = B.p; const md = p.metadata; const th = PB.tahunBuku(p);
     const byline = B.book_chapter ? (B.editor.length ? 'Editor: ' + B.editor.map(PB.namaLengkap).join(', ') : '') : B.penulis.map(PB.namaLengkap).join(', ');
     return [`${B.judul}${B.subjudul ? ': ' + B.subjudul : ''}`, byline, `${md.edisi || 'Edisi pertama'}, ${th}`, p.isbn && p.isbn.pakai ? (p.isbn.nomor ? `ISBN: ${p.isbn.nomor}` : 'ISBN: (dalam proses pengajuan)') : '', p.isbn && p.isbn.kdt ? 'Katalog Dalam Terbitan (KDT): ' + p.isbn.kdt : '', `Diterbitkan oleh ${B.profil.merek || ''}, ${B.profil.nama_pt || ''}. ${[B.profil.kota, B.profil.provinsi].filter(Boolean).join(', ')}. ${[B.profil.email ? 'Surel: ' + B.profil.email : '', B.profil.website ? 'Laman: ' + PB.domain(B.profil) : '', B.profil.instagram ? 'Instagram: @' + String(B.profil.instagram).replace(/^@/, '') : ''].filter(Boolean).join(' · ')}`, `Hak cipta © ${th} pada ${B.book_chapter ? 'Para Penulis' : 'Penulis'}. Hak penerbitan edisi digital pada ${B.profil.nama_pt || B.profil.merek || 'penerbit'}.`, 'Hak cipta dilindungi undang-undang. Dilarang memperbanyak, menyebarluaskan, atau mengalihwujudkan sebagian atau seluruh isi buku ini dalam bentuk apa pun tanpa izin tertulis dari penulis dan penerbit.', md.pernyataan_ai || '', B.akademik ? '' : 'Buku ini adalah karya fiksi. Kemiripan dengan kejadian atau orang nyata adalah kebetulan belaka.'].filter(Boolean);
   };
@@ -614,7 +614,7 @@ table{border-collapse:collapse;width:100%;font-size:.8em;margin:.5em 0 1em;} td,
     if (opsi.sampulDepan) { const g = await T.gambarSiap(opsi.sampulDepan, 2560, 0.9); O.file('images/cover.jpg', g.data.split(',')[1], { base64: true }); tambah('sampul', 'cover.xhtml', 'Sampul', '<div class="sampul"><img src="images/cover.jpg" alt="Sampul"/></div>', false); }
     const byline = B.book_chapter ? (B.editor.length ? 'Editor: ' + B.editor.map(PB.namaLengkap).join(', ') : '') : B.penulis.map(PB.namaLengkap).join(', ');
     tambah('judulbuku', 'judul.xhtml', B.judul, `<div class="judulbuku"><h1>${escX(B.judul)}</h1>${B.subjudul ? `<p><i>${escX(B.subjudul)}</i></p>` : ''}<p>${escX(byline)}</p><p>${escX(B.profil.merek || '')}</p>${opsi.tanda ? `<p><i>${escX(opsi.tanda)}</i></p>` : ''}</div>`, false);
-    const md = p.metadata; const th = (md.tanggal_terbit || PB.hariIni()).slice(0, 4);
+    const md = p.metadata; const th = PB.tahunBuku(p);
     const hak = T.kolofonTeks(B);
     let barcodeHtml = ''; if (p.isbn && p.isbn.pakai && PB.isbnSah(p.isbn.nomor) && root.PBSampul) { const bc = root.PBSampul.barcode(p.isbn.nomor, 4); const nama = bc ? await simpanGambar(bc.toDataURL('image/png')) : null; if (nama) barcodeHtml = `<p><img src="${nama}" alt="Barcode ISBN ${escX(p.isbn.nomor)}" style="width:40%;max-width:12em"/></p>`; }
     tambah('hakcipta', 'hakcipta.xhtml', 'Hak Cipta', `<div class="hakcipta">${hak.map((x) => `<p>${escX(x)}</p>`).join('')}${barcodeHtml}</div>`, false);

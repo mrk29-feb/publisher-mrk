@@ -331,7 +331,7 @@
   };
   // 4. Surat keterangan terbit / diterima (LoA)
   Dk.keteranganTerbit = (p, c, o) => {
-    const { profil, nomor, kamus } = c; const terbit = !!p.metadata.tanggal_terbit; const bab = o.bab;
+    const { profil, nomor, kamus } = c; const terbit = PB.sudahTerbit(p); const bab = o.bab; // "terbit" hanya setelah tanggal terbit lewat
     const baris = [['Judul buku', judulLengkap(p)], ['Jenis', PB.jenis(p).nama]];
     if (bab) { baris.push(['Judul bab', bab.judul]); baris.push(['Penulis bab', (bab.penulis_ids || []).map((id) => PB.namaLengkap(kamus[id])).join(', ')]); if (o.rentang) baris.push(['Halaman', `${o.rentang.dari}–${o.rentang.sampai}`]); }
     else if (o.semua) { const r = PB.penulisProyek(p, kamus); baris.push(['Penulis', r.penulis.map(PB.namaLengkap).join('; ') || '-']); }
@@ -351,7 +351,7 @@
   };
   // Sertifikat penulis/editor untuk buku yang sudah ber-ISBN
   Dk.sertifikat = (p, c, o, peran) => {
-    const { profil, nomor } = c; const terbit = p.metadata.tanggal_terbit; peran = peran || 'Penulis';
+    const { profil, nomor } = c; const terbit = PB.sudahTerbit(p) ? p.metadata.tanggal_terbit : ''; peran = peran || 'Penulis';
     const kalimat = { Penulis: 'sebagai penulis buku', Editor: 'sebagai editor buku', 'Penulis bab': 'sebagai penulis bab dalam buku' }[peran] || 'sebagai penulis buku';
     return { judul: 'Sertifikat ' + peran, judul_berkas: `Sertifikat ${peran} - ${PB.namaLengkap(o)} - ${p.judul}`, kop: false, orientasi: 'landscape', jenis_pos: 'sertifikat', blok: [
       { t: 'logo' },
