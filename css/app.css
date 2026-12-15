@@ -93,3 +93,10 @@ hr{border:none;border-top:1px solid var(--garis);margin:14px 0}code{background:#
 .fl-pratinjau{max-width:460px;margin:0 auto}
 .fl-paket{display:grid;gap:4px;margin:6px 0 8px}
 @media(max-width:900px){.fl-editor{grid-template-columns:1fr}.fl-pratinjau-panel{position:static}}
+/* v1.15: alur kerja terstruktur */
+.ceklis{list-style:none;padding-left:0;margin:.3em 0}.ceklis li{padding:3px 0;font-size:.9rem}.ceklis li.hijau{color:#256b3c}.ceklis li.merah{color:#a12a1c}.ceklis li.kuning{color:#8a5a00}.ceklis li button,.ceklis li a.kecil{margin-left:6px}
+.tahap-ringkas{margin:6px 0 10px;background:#fbfaf6;border:1px solid #e6e1d4;border-radius:10px;padding:6px 10px}.tahap-ringkas>summary{cursor:pointer;font-size:.92rem}.tahap-ringkas .panel{margin-top:8px}
+.tahap-panel h3{font-size:.9rem;margin:.8em 0 .2em}
+.lampu{display:inline-block;width:10px;height:10px;border-radius:50%;vertical-align:middle}.lampu.hijau{background:#2f9e5b}.lampu.kuning{background:#e0a000}.lampu.merah{background:#d0402b}
+.langkah-berkas li{margin-bottom:8px}
+.info.merah{background:#fdeeea;border-color:#f1c4ba}.info.kuning{background:#fff7e6;border-color:#f0dcaa}.info.hijau{background:#eaf6ee;border-color:#c4e3cf}

@@ -6,7 +6,7 @@
 (function (root) {
   'use strict';
   const D = {};
-  D.VERSI = '1.14.0';
+  D.VERSI = '1.15.0';
 
   // ------------------------------------------------------------------
   // Alur kerja satu buku. Tidak ada tahap yang mengunci tahap lain:
@@ -203,7 +203,9 @@
   ];
   D.PROMO_UKURAN = { feed: { nama: 'Feed IG 4:5', w: 1080, h: 1350 }, story: { nama: 'Story IG / status WA 9:16', w: 1080, h: 1920 }, wa: { nama: 'Grup WA 1:1', w: 1080, h: 1080 } };
 
-  D.TENGGAT = { terbit_setelah_isbn_hari_kerja: 10, serah_simpan_hari: 90, cadangan_hari: 7 };
+  // Hari libur nasional & cuti bersama (SKB 3 Menteri; 2027: SKB 15 September 2026). Bisa diubah di Pengaturan → Tenggat.
+  D.LIBUR_BAWAAN = ['2026-12-24', '2026-12-25', '2027-01-01', '2027-01-05', '2027-02-05', '2027-02-06', '2027-03-08', '2027-03-09', '2027-03-10', '2027-03-11', '2027-03-12', '2027-03-15', '2027-03-25', '2027-03-26', '2027-03-28', '2027-05-01', '2027-05-06', '2027-05-17', '2027-05-18', '2027-05-19', '2027-05-20', '2027-06-01', '2027-06-06', '2027-08-15', '2027-08-17', '2027-12-24', '2027-12-25', '2027-12-26'];
+  D.TENGGAT = { terbit_setelah_isbn_hari_kerja: 10, serah_simpan_hari: 90, cadangan_hari: 7, libur: D.LIBUR_BAWAAN.slice() };
 
   // ------------------------------------------------------------------
   // Checklist kebijakan per lini (wajib dicentang sebelum ISBN; tidak memblokir alur)

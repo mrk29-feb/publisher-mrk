@@ -30,7 +30,8 @@
       { k: 'jenis', n: 'Jenis buku / lini', re: /jenis|lini|kategori/i },
       { k: 'judul', n: 'Judul naskah', re: /judul/i, wajib: 1 },
       { k: 'sinopsis', n: 'Sinopsis/ringkasan', re: /sinopsis|ringkasan|abstrak|deskripsi/i },
-      { k: 'berkas', n: 'Tautan berkas naskah', re: /unggah|upload|berkas|file|naskah/i, kecuali: /judul|jenis/i }
+      { k: 'berkas', n: 'Tautan berkas naskah', re: /unggah|upload|berkas|file|naskah/i, kecuali: /judul|jenis/i },
+      { k: 'layanan', n: 'Layanan/paket (opsional; bisa dipilih nanti di proyek)', re: /layanan|paket/i }
     ],
     cfc: [
       { k: 'waktu', n: 'Stempel waktu', re: /stempel|timestamp|waktu/i },
@@ -46,7 +47,11 @@
     ]
   };
   const tebakKolom = (kepala, mode) => { const pakai = new Set(); const out = {}; KOLOM[mode].forEach((f) => { const i = kepala.findIndex((h, j) => !pakai.has(j) && f.re.test(h) && !(f.kecuali && f.kecuali.test(h))); if (i >= 0) { out[f.k] = i; pakai.add(i); } else out[f.k] = ''; }); return out; };
-  const kunciBaris = (r, m) => [r[m.waktu], r[m.email], r[m.judul], r[m.nama]].map((x) => String(x || '').trim().toLowerCase()).join('|');
+  // stempel waktu dinormalkan (angka-angkanya diurutkan) agar CSV Spreadsheet (format lokal) dan tarikan Apps Script dikenali sama
+  const normWaktu = (w) => { const a = String(w || '').match(/\d+/g); return a ? a.map(Number).sort((x, y) => x - y).join('.') : ''; };
+  const kunciBaris = (r, m) => [normWaktu(r[m.waktu]), r[m.email], r[m.judul], r[m.nama]].map((x) => String(x || '').trim().toLowerCase()).join('|');
+  const normKunci = (k) => { const i = k.indexOf(':', k.indexOf(':') + 1); if (i < 0) return k; const rest = k.slice(i + 1).split('|'); rest[0] = normWaktu(rest[0]); return k.slice(0, i + 1) + rest.join('|'); };
+  const setSudah = () => new Set((S.set.impor_form || []).map(normKunci));
   const cariAtauBuatPenulis = async (nama, data) => {
     const u = U.uraiNama(nama); if (!u.nama) return null; const email = String(data.email || '').trim().toLowerCase();
     let o = S.penulis.find((x) => (email && (x.email || '').toLowerCase() === email) || x.nama.trim().toLowerCase() === u.nama.trim().toLowerCase());
@@ -57,7 +62,7 @@
   const jenisDari = (t) => { t = String(t || '').toLowerCase(); if (/novel|fiksi/.test(t)) return 'novel'; if (/chapter|rampai|bab/.test(t)) return 'book_chapter'; if (/monograf/.test(t)) return 'monograf'; if (/ajar|teks/.test(t)) return 'buku_ajar'; return 'buku_referensi'; };
   HW.modalImpor = (mode, proyekId, rows) => {
     S.tmp = S.tmp || {}; S.tmp.impor = { mode, proyekId, rows }; const kepala = rows[0]; const m = tebakKolom(kepala, mode);
-    const sudah = new Set(S.set.impor_form || []); const baru = rows.slice(1).filter((r) => !sudah.has(mode + ':' + (proyekId || '') + ':' + kunciBaris(r, m))).length;
+    const sudah = setSudah(); const baru = rows.slice(1).filter((r) => !sudah.has(mode + ':' + (proyekId || '') + ':' + kunciBaris(r, m))).length;
     const opsi = (sel) => `<option value="">—</option>` + kepala.map((x, i) => `<option value="${i}"${String(sel) === String(i) ? ' selected' : ''}>${esc(x.slice(0, 60))}</option>`).join('');
     U.modal(mode === 'cfc' ? 'Impor pendaftar call for chapter' : 'Impor kiriman naskah', `<p class="kecil">${rows.length - 1} baris di CSV, <b>${baru}</b> belum pernah diimpor. Periksa pasangan kolom di bawah (ditebak otomatis dari judul kolom formulir).</p>
       <form data-kirim="impor-jalan"><div class="grid2">${KOLOM[mode].map((f) => `<label>${esc(f.n)}${f.wajib ? ' *' : ''}<select name="${f.k}">${opsi(m[f.k])}</select></label>`).join('')}</div>
@@ -67,7 +72,7 @@
   AKSI['impor-jalan'] = async (f) => {
     const d = U.dataForm(f); const { mode, proyekId, rows } = S.tmp.impor; const m = {}; KOLOM[mode].forEach((k) => { m[k.k] = d[k.k] === '' ? '' : +d[k.k]; });
     if (KOLOM[mode].some((k) => k.wajib && m[k.k] === '')) return U.toast('Kolom bertanda * wajib dipilih.', 'peringatan');
-    const ambil = (r, k) => (m[k] === '' ? '' : String(r[m[k]] || '').trim()); const sudah = new Set(S.set.impor_form || []); let n = 0, lewat = 0;
+    const ambil = (r, k) => (m[k] === '' ? '' : String(r[m[k]] || '').trim()); const sudah = setSudah(); let n = 0, lewat = 0;
     const p = proyekId ? U.proyek(proyekId) : null;
     for (const r of rows.slice(1)) {
       const kunci = mode + ':' + (proyekId || '') + ':' + kunciBaris(r, m); if (sudah.has(kunci)) { lewat++; continue; }
@@ -76,6 +81,8 @@
       if (mode === 'naskah') {
         const jenis = jenisDari(ambil(r, 'jenis')); const pr = PB.proyekBaru({ judul, jenis }); pr.metadata.sinopsis = ambil(r, 'sinopsis'); pr.penulis = [{ penulis_id: o.id, peran: PB.bookChapter(pr) ? 'editor' : 'penulis', porsi: '' }];
         pr.formulir = { waktu: ambil(r, 'waktu'), berkas: ambil(r, 'berkas') }; PB.setTahap(pr, 'masuk', 'proses', 'Dari formulir. Unduh naskah dari Google Drive lalu unggah di tab Naskah.');
+        pr.masuk = { status: 'masuk', tanggal: PB.hariIni(), catatan: '', riwayat: [{ status: 'masuk', tanggal: PB.hariIni() }] };
+        const lyT = ambil(r, 'layanan').toLowerCase(); const lyIt = lyT && S.set.layanan ? S.set.layanan.items.find((x) => lyT.includes(x.nama.toLowerCase()) || x.nama.toLowerCase().includes(lyT)) : null; if (lyIt) pr.layanan = Object.assign({}, pr.layanan, { id: lyIt.id });
         pr.catatan.push({ tanggal: PB.hariIni(), teks: `Masuk lewat Google Form${pr.formulir.waktu ? ' (' + pr.formulir.waktu + ')' : ''}.${pr.formulir.berkas ? ' Berkas: ' + pr.formulir.berkas : ''}` });
         S.proyek.push(pr); await U.simpanProyek(pr, true);
       } else if (p) {
@@ -89,6 +96,64 @@
     if (p) await U.simpanProyek(p, true);
     S.set.impor_form = Array.from(sudah); await U.simpanSet('impor_form'); U.tutupModal();
     U.toast(`${n} baris diimpor${lewat ? `, ${lewat} dilewati (sudah pernah diimpor)` : ''}.`, n ? 'ok' : 'peringatan'); U.renderTetap();
+  };
+  // ---------------- tarik jawaban Google Form otomatis (Apps Script, kunci rahasia) ----------------
+  // Skrip ditempel di editor Apps Script milik Google Form (Ekstensi → Apps Script), di-deploy sebagai aplikasi web.
+  // Skrip hanya menjawab permintaan yang membawa kunci; kunci disimpan terenkripsi dengan kata sandi dashboard.
+  HW.skripTarik = (kunci) => `/**
+ * Publisher Studio MRK: tarik jawaban formulir kirim naskah.
+ * Tempel di Google Form → Ekstensi → Apps Script, lalu Deploy → Deployment baru →
+ * jenis "Aplikasi web", Jalankan sebagai: Saya, Siapa yang memiliki akses: Siapa saja.
+ * Salin URL aplikasi web ke dashboard. Tanpa kunci di bawah, skrip tidak memberi data apa pun.
+ */
+const KUNCI = '${kunci}';
+
+function doGet(e) {
+  if (!e || !e.parameter || e.parameter.kunci !== KUNCI) return keluar_({ galat: 'kunci tidak cocok' });
+  const form = FormApp.getActiveForm();
+  const lewati = [FormApp.ItemType.SECTION_HEADER, FormApp.ItemType.PAGE_BREAK, FormApp.ItemType.IMAGE, FormApp.ItemType.VIDEO];
+  const butir = form.getItems().filter(function (i) { return lewati.indexOf(i.getType()) < 0; });
+  const pakaiEmail = form.collectsEmail();
+  const kepala = ['Timestamp'].concat(pakaiEmail ? ['Email Address'] : []).concat(butir.map(function (i) { return i.getTitle(); }));
+  const zona = Session.getScriptTimeZone();
+  const baris = form.getResponses().map(function (r) {
+    const peta = {};
+    r.getItemResponses().forEach(function (ir) {
+      var v = ir.getResponse();
+      if (ir.getItem().getType() === FormApp.ItemType.FILE_UPLOAD) v = [].concat(v).map(function (id) { return 'https://drive.google.com/open?id=' + id; }).join(', ');
+      else if (Array.isArray(v)) v = v.join(', ');
+      peta[ir.getItem().getId()] = String(v);
+    });
+    return [Utilities.formatDate(r.getTimestamp(), zona, 'dd/MM/yyyy HH:mm:ss')].concat(pakaiEmail ? [r.getRespondentEmail() || ''] : []).concat(butir.map(function (i) { return peta[i.getId()] || ''; }));
+  });
+  return keluar_({ kepala: kepala, baris: baris, judul: form.getTitle() });
+}
+
+function keluar_(o) {
+  return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON);
+}
+`;
+  const kunciAcak = () => { const a = new Uint8Array(18); crypto.getRandomValues(a); return Array.from(a).map((x) => x.toString(16).padStart(2, '0')).join(''); };
+  AKSI['tarik-skrip'] = async () => {
+    const web = S.set.web; web.tarik = web.tarik || {}; let kunci = '';
+    const sandi = await mintaSandi(); if (web.tarik.kunci && !U.konfirmasi('Buat kunci baru? Skrip lama di Google Form harus diganti dengan skrip baru.')) { kunci = await root.PBGitHub.dekripsi(web.tarik.kunci, sandi); }
+    else { kunci = kunciAcak(); web.tarik.kunci = await root.PBGitHub.enkripsi(kunci, sandi); web.tarik.dibuat = PB.hariIni(); await U.simpanSet('web'); }
+    U.modal('Skrip Apps Script: tarik jawaban formulir', `<ol class="kecil"><li>Buka Google Form kirim naskah (akun Google penerbit) → menu ⋮ → <b>Apps Script</b>.</li><li>Hapus isi editor, tempel skrip di bawah, simpan.</li><li><b>Deploy → Deployment baru</b> → jenis <b>Aplikasi web</b>; Jalankan sebagai: <b>Saya</b>; Siapa yang memiliki akses: <b>Siapa saja</b>. Izinkan akses saat diminta.</li><li>Salin <b>URL aplikasi web</b> (berakhiran /exec) ke kolom di Website → Formulir.</li></ol>
+      <textarea class="kode" rows="14" style="width:100%" id="skrip-tarik">${esc(HW.skripTarik(kunci))}</textarea><div class="aksi"><button class="utama" data-aksi="salin-skrip-tarik">Salin skrip</button></div><p class="kecil">Skrip memuat kunci rahasia: jangan dibagikan. Tanpa kunci, URL aplikasi web tidak memberi data apa pun.</p>`, { lebar: true });
+    U.renderTetap();
+  };
+  AKSI['salin-skrip-tarik'] = () => U.salinTeks(document.getElementById('skrip-tarik').value);
+  HW.tarikJawaban = async (url, kunci) => {
+    const u = url + (url.includes('?') ? '&' : '?') + 'kunci=' + encodeURIComponent(kunci);
+    let r; try { r = await fetch(u, { redirect: 'follow' }); } catch (e) { throw new Error('Tidak bisa menghubungi aplikasi web Apps Script. Periksa URL dan akses "Siapa saja".'); }
+    const j = await r.json().catch(() => null); if (!j) throw new Error('Jawaban Apps Script tidak terbaca. Pastikan skrip sudah di-deploy sebagai Aplikasi web.'); if (j.galat) throw new Error('Apps Script menolak: ' + j.galat + '. Tempel ulang skrip dari dashboard.');
+    return [j.kepala].concat(j.baris || []);
+  };
+  AKSI['tarik-jawaban'] = async () => {
+    const t = (S.set.web || {}).tarik || {}; if (!t.url || !t.kunci) return U.toast('Isi URL aplikasi web dan buat skrip dulu.', 'peringatan');
+    const sandi = await mintaSandi(); const rows = await U.sibuk('Menarik jawaban formulir…', async () => HW.tarikJawaban(t.url, await root.PBGitHub.dekripsi(t.kunci, sandi))); if (!rows) return;
+    S.set.web.tarik.terakhir = new Date().toISOString(); await U.simpanSet('web');
+    if (rows.length < 2) return U.toast('Belum ada jawaban di formulir.', 'peringatan'); HW.modalImpor('naskah', '', rows);
   };
   UNGGAH['impor-naskah'] = async (f) => { const rows = U.uraiCsv(await U.bacaTeks(f)); if (rows.length < 2) return U.toast('CSV kosong.', 'peringatan'); HW.modalImpor('naskah', '', rows); };
   UNGGAH['impor-cfc'] = async (f) => { const rows = U.uraiCsv(await U.bacaTeks(f)); if (rows.length < 2) return U.toast('CSV kosong.', 'peringatan'); HW.modalImpor('cfc', S.pk.id, rows); };
@@ -456,7 +521,11 @@ function tanggalID_(iso) { const b = ['Januari', 'Februari', 'Maret', 'April', '
       isi = `<div class="grid2"><div class="panel"><h2>Formulir kirim naskah</h2>${U.f.teks('Tautan Google Form kirim naskah', 'set:profil.form_naskah', pr.form_naskah)}<p class="kecil">Tampil sebagai tombol "Kirim naskah" di website, di undangan penulis, dan di pesan Rincian Layanan.</p>
         <h3>Pertanyaan yang disarankan</h3><ol class="kecil"><li>Nama lengkap dengan gelar</li><li>Institusi/afiliasi</li><li>Email</li><li>Nomor WhatsApp</li><li>NIDN/NIP (opsional)</li><li>Jenis buku (Buku ajar / Buku referensi / Monograf / Book chapter / Novel)</li><li>Judul naskah</li><li>Sinopsis atau ringkasan</li><li>Unggah naskah (.docx saja)</li><li>Centang: pernyataan keaslian karya</li><li>Centang: menyetujui kebijakan editorial</li></ol>
         <p class="kecil">Pertanyaan unggah file mewajibkan pengirim masuk akun Google, dan berkas tersimpan di Google Drive pemilik formulir. Buat formulir dari akun Google penerbit.</p>
-        <h3>Impor jawaban</h3><p class="kecil">Google Form → Jawaban → Tautkan ke Spreadsheet → File → Download → .csv, lalu unggah di sini. Baris yang sudah diimpor dilewati.</p><label>CSV jawaban formulir naskah<input type="file" accept=".csv,.txt" data-unggah="impor-naskah"></label><p class="kecil">${(S.set.impor_form || []).filter((x) => x.startsWith('naskah:')).length} baris pernah diimpor.</p></div>
+        <h3>Impor jawaban</h3><p class="kecil">Google Form → Jawaban → Tautkan ke Spreadsheet → File → Download → .csv, lalu unggah di sini. Baris yang sudah diimpor dilewati.</p><label>CSV jawaban formulir naskah<input type="file" accept=".csv,.txt" data-unggah="impor-naskah"></label>
+        <h3>Tarik jawaban otomatis (Apps Script)</h3><p class="kecil">Tanpa unduh-unggah CSV: sekali pasang skrip kecil di Google Form, lalu cukup tekan "Tarik jawaban baru". Formulirnya tidak diubah.</p>
+        <div class="aksi"><button class="kecil" data-aksi="tarik-skrip">${(S.set.web.tarik || {}).kunci ? 'Lihat/buat ulang skrip' : '1. Buat skrip + kunci rahasia'}</button></div>
+        ${U.f.teks('2. URL aplikasi web (berakhiran /exec)', 'set:web.tarik.url', (S.set.web.tarik || {}).url || '', { render: true })}
+        <div class="aksi"><button class="utama" data-aksi="tarik-jawaban"${(S.set.web.tarik || {}).url && (S.set.web.tarik || {}).kunci ? '' : ' disabled'}>⟳ Tarik jawaban baru</button>${(S.set.web.tarik || {}).terakhir ? ` <span class="kecil">terakhir ${PB.tanggalID((S.set.web.tarik || {}).terakhir)}</span>` : ''}</div><p class="kecil">${(S.set.impor_form || []).filter((x) => x.startsWith('naskah:')).length} baris pernah diimpor.</p></div>
         <div class="panel"><h2>Formulir call for chapter</h2><p class="kecil">Satu Google Form untuk setiap judul book chapter. Tautannya diisi di tab Naskah proyek (panel Call for chapter), dan jawabannya diimpor di sana.</p><h3>Pertanyaan yang disarankan</h3><ol class="kecil"><li>Judul buku (isi otomatis lewat "Dapatkan link isian otomatis")</li><li>Nama penulis utama dengan gelar</li><li>Penulis lain (pisahkan dengan titik koma)</li><li>Institusi/afiliasi</li><li>Email</li><li>Nomor WhatsApp</li><li>Subtema (pilihan ganda, sama persis dengan subtema di dashboard)</li><li>Judul bab</li><li>Abstrak (150–250 kata)</li></ol></div></div>`;
     }
     return `<h1>Website</h1><div class="tabs">${TAB_W.map(([k, n]) => `<button class="tab${tab === k ? ' aktif' : ''}" data-aksi="nav" data-ke="#/website/${k}">${n}</button>`).join('')}</div><div class="panel">${isi}</div>`;

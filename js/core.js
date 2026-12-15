@@ -22,8 +22,12 @@
   PB.bulanID = (ym) => { const [y, m] = String(ym).split('-').map(Number); return m ? `${BULAN[m - 1]} ${y}` : String(y); };
   PB.HARI = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
   PB.tambahHari = (t, n) => { const d = new Date(PB.keTanggal(t)); d.setDate(d.getDate() + n); return PB.iso(d); };
-  // Hari kerja: Senin-Jumat (hari libur nasional tidak dihitung otomatis)
-  PB.tambahHariKerja = (t, n) => { const d = new Date(PB.keTanggal(t)); let sisa = n; while (sisa > 0) { d.setDate(d.getDate() + 1); const h = d.getDay(); if (h !== 0 && h !== 6) sisa--; } return PB.iso(d); };
+  // Hari kerja: Senin-Jumat, di luar hari libur nasional dan cuti bersama (Pengaturan → Tenggat)
+  PB.libur = () => { const t = root.PBS && root.PBS.set && root.PBS.set.tenggat; return new Set((t && Array.isArray(t.libur) ? t.libur : (D.TENGGAT && D.TENGGAT.libur)) || []); };
+  PB.hariKerja = (t, libur) => { const d = PB.keTanggal(t); const h = d.getDay(); return h !== 0 && h !== 6 && !(libur || PB.libur()).has(PB.iso(d)); };
+  PB.tambahHariKerja = (t, n) => { const lb = PB.libur(); const d = new Date(PB.keTanggal(t)); let sisa = n; while (sisa > 0) { d.setDate(d.getDate() + 1); if (PB.hariKerja(d, lb)) sisa--; } return PB.iso(d); };
+  // sisa hari kerja dari hari ini sampai batas (batas ikut dihitung); negatif bila lewat
+  PB.sisaHariKerja = (batas, dari) => { const lb = PB.libur(); const a = PB.iso(dari || new Date()); const b = PB.iso(batas); if (a === b) return 0; const maju = a < b; const d = new Date(PB.keTanggal(a)); let n = 0; let jaga = 0; while (PB.iso(d) !== b && jaga++ < 4000) { d.setDate(d.getDate() + (maju ? 1 : -1)); if (PB.hariKerja(d, lb)) n += maju ? 1 : -1; } return n; };
   PB.selisihHari = (a, b) => Math.round((PB.keTanggal(b) - PB.keTanggal(a)) / 86400000);
   PB.dalamPeriode = (tgl, dari, sampai) => { const t = PB.iso(tgl); return (!dari || t >= dari) && (!sampai || t <= sampai); };
   PB.romawi = (n) => { const m = [[1000, 'm'], [900, 'cm'], [500, 'd'], [400, 'cd'], [100, 'c'], [90, 'xc'], [50, 'l'], [40, 'xl'], [10, 'x'], [9, 'ix'], [5, 'v'], [4, 'iv'], [1, 'i']]; let s = ''; let x = Math.max(0, n | 0); for (const [v, r] of m) while (x >= v) { s += r; x -= v; } return s; };
@@ -79,7 +83,7 @@
       telaah: [], periksa: { abaikan: [], kamus: [], hasil: null, tanggal: '' },
       layout: { halaman_total: 0, halaman_inti: 0, halaman_romawi: 0, posisi_bab: {}, tanggal: '' },
       sampul: { gaya: '', teks: {}, gambar: '', prompt: '', prompt_opsi: {}, belakang: {}, riwayat_prompt: [] },
-      metadata: { sinopsis: '', kata_kunci: [], bisac: '', harga_jual: 0, tanggal_terbit: '', url_gplay: '', url_web: '', harga_langsung: 0, edisi: 'Edisi pertama', pernyataan_ai: '', penyunting: '', penata_letak: '', desain_sampul: '', anggota_ikapi: '' },
+      metadata: { sinopsis: '', kata_kunci: [], bisac: '', harga_jual: 0, tanggal_terbit: '', url_gplay: '', url_toko: '', akses_wa: false, url_web: '', harga_langsung: 0, edisi: 'Edisi pertama', pernyataan_ai: '', penyunting: '', penata_letak: '', desain_sampul: '', anggota_ikapi: '' },
       isbn: { pakai: true, nomor: '', tanggal_isbn: '', kdt: '', kdt_gambar: '', diajukan: '', alur: {}, perbaikan: [] },
       masuk: null, // antrean naskah masuk: { status, tanggal, catatan, riwayat[] } (null = sudah diterima / proyek lama)
       revisi: [], // putaran revisi: [{ id, ke, tanggal, catatan_editor, dikirim, disetujui, catatan_penulis, final }]
@@ -87,6 +91,7 @@
       hki: { pilih: false, status: 'belum', nomor: '', tanggal: '' },
       serah_simpan: { tanggal: '' },
       keu: { model: 'berbayar', royalti_persen: null, harga_khusus: {} },
+      layanan: { id: '', promo: false, promo_nama: '', promo_persen: 0, promo_tanggal: '' }, // layanan yang dipilih penulis (Website → Layanan) dan promo yang dikunci
       promosi: { kutipan: [], poin: [], cfc: {} },
       web: { tampil: false, slug: '' },
       // call for chapter (book chapter): subtema = slot dengan kuota
@@ -143,9 +148,10 @@
   // ---------------- tenggat & pengingat ----------------
   PB.tenggat = (p, set) => {
     const out = []; const T = Object.assign({}, D.TENGGAT, (set && set.tenggat) || {});
-    if (p.isbn && p.isbn.tanggal_isbn && !p.metadata.tanggal_terbit) {
+    // Perpusnas 11/2025 Pasal 18 & 25: karya rekam (e-book) terbit dan bukti terbit diisi paling lambat 10 hari kerja setelah ISBN; lewat = layanan ISBN dibekukan
+    if (p.isbn && p.isbn.pakai !== false && p.isbn.tanggal_isbn && !p.isbn.bukti_terbit) {
       const batas = PB.tambahHariKerja(p.isbn.tanggal_isbn, T.terbit_setelah_isbn_hari_kerja);
-      out.push({ jenis: 'terbit', teks: `Terbitkan sebelum ${PB.tanggalID(batas)} (${T.terbit_setelah_isbn_hari_kerja} hari kerja setelah ISBN keluar).`, batas, sisa: PB.selisihHari(PB.hariIni(), batas) });
+      out.push({ jenis: 'terbit', keras: true, teks: `Terbit dan isi bukti terbit di Perpusnas paling lambat ${PB.tanggalID(batas)} (${T.terbit_setelah_isbn_hari_kerja} hari kerja setelah ISBN keluar). Lewat tenggat, layanan ISBN penerbit dibekukan.`, batas, sisa: PB.sisaHariKerja(batas), satuan: 'hari kerja' });
     }
     if (p.isbn && p.isbn.tanggal_isbn && !p.isbn.kdt && !p.isbn.kdt_gambar) {
       const batas = PB.tambahHariKerja(p.isbn.tanggal_isbn, 3);

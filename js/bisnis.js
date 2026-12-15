@@ -31,6 +31,25 @@
     if (opsi.ekspres) baris('ekspres', 1);
     return out;
   };
+  // ---------------- invoice dari layanan yang dipilih di proyek (p.layanan) ----------------
+  // Harga pasti: paket + tambahan per kelipatan halaman (dari jumlah halaman final hasil layout).
+  // Promo yang dikunci di proyek (p.layanan.promo + promo_persen) mengurangi harga paket (bukan tambahan halaman).
+  B.layananProyek = (p, set) => { const id = p && p.layanan && p.layanan.id; return id && set.layanan ? set.layanan.items.find((x) => x.id === id) || null : null; };
+  B.halamanTagih = (p) => (p.layout && p.layout.halaman_total) || 0;
+  B.usulanLayanan = (p, set, opsi) => {
+    opsi = opsi || {}; const it = B.layananProyek(p, set); if (!it) return null; const LY = root.PBLayanan; const id = LY ? LY.idHarga(it) : 'lw_' + it.id;
+    const baris = []; let diskon = 0; const pr = p.layanan || {}; const persen = pr.promo ? Number(pr.promo_persen) || 0 : 0; const bulat = Number(((set.layanan || {}).promo || {}).bulat) || 1000;
+    const promoHarga = (h) => (persen > 0 && LY ? LY.hargaPromo(h, { persen, bulat }) : h);
+    const tambah = (bid, nama, qty, satuan, harga, catatan, kenaPromo) => { baris.push({ item_id: bid, nama, qty, satuan, harga: n(harga), catatan: catatan || '' }); if (kenaPromo && persen > 0) diskon += (n(harga) - promoHarga(n(harga))) * qty; };
+    if (opsi.bab) { const pertama = !!opsi.pertama && n(it.harga_pertama) > 0; tambah(pertama ? id + '_p' : id, pertama ? `${it.nama}: ${it.ket_pertama || 'harga pertama'}` : it.nama, 1, it.satuan || 'bab', pertama ? it.harga_pertama : it.harga, `Bab: ${opsi.bab.judul || '-'}`, it.promo !== false); }
+    else {
+      tambah(id, it.nama, 1, it.satuan || 'judul', it.harga, '', it.promo !== false);
+      const hal = B.halamanTagih(p); const batas = n(it.hal_termasuk); const blok = n(it.tambah_blok) || 50;
+      if (hal && batas && hal > batas && n(it.tambah_harga)) { const q = Math.ceil((hal - batas) / blok); tambah(id + '_t', `${it.nama}: tambahan ${blok} halaman`, q, `${blok} hlm`, it.tambah_harga, `Total ${hal} halaman (termasuk harga paket: ${batas} halaman)`, false); }
+    }
+    if (p.hki && p.hki.pilih && !opsi.bab && B.harga(set).some((x) => x.id === 'hki')) tambah('hki', B.namaItem(set, 'hki'), 1, B.satuanItem(set, 'hki'), B.hargaItem(p, set, 'hki'), '', false);
+    return { baris, diskon: Math.round(diskon), catatan: persen > 0 ? `Potongan ${pr.promo_nama || 'promo'} ${persen}% atas harga paket.` : '' };
+  };
   B.total = (inv) => Math.max(0, inv.baris.reduce((s, b) => s + n(b.qty) * n(b.harga), 0) - n(inv.diskon));
 
   // ---------------- status invoice ----------------

@@ -52,71 +52,97 @@
   let cacheStempel = { kunci: '', data: '' };
   Dk.stempelAktif = async (profil) => { if (profil.stempel) return profil.stempel; const k = [profil.nama_pt, profil.kota, (profil.ikon || profil.logo || '').length].join('|'); if (cacheStempel.kunci !== k) cacheStempel = { kunci: k, data: await Dk.stempelOtomatis(profil) }; return cacheStempel.data; };
 
-  // ---------------- tanda tangan, stempel, meterai: posisi bisa digeser (disimpan per jenis surat) ----------------
-  const KOSONG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=';
+  // ---------------- tanda tangan, stempel, meterai: "yang dilihat = yang dicetak" ----------------
+  // Setiap kolom tanda tangan punya titik jangkar: pojok kiri-atas area tanda tangan (di bawah baris jabatan).
+  // Posisi gambar disimpan relatif terhadap jangkar itu (Profil → tata_ttd[jenis surat][kunci kolom][ttd|stempel|meterai]),
+  // jadi bila isi surat memanjang dan blok tanda tangan turun, gambarnya ikut turun.
+  // Surat dirender sekali tanpa gambar (jangkar diukur saat tata letak), lalu tanda tangan dan stempel dibubuhkan
+  // dengan pdf-lib tepat di koordinat halaman yang sama dengan yang tampil di pratinjau.
   const TINGGI_AREA = 68;
+  Dk.LEBAR_ISI = 483;
   Dk.posisiBawaan = (lebarKolom, materai) => (materai
-    ? { meterai: { x: lebarKolom / 2 - 128, y: -2, w: 72 }, ttd: { x: lebarKolom / 2 - 34, y: 6, w: 108 }, stempel: { x: lebarKolom / 2 - 52, y: -10, w: 70 } }
-    : { ttd: { x: lebarKolom / 2 - 56, y: 6, w: 112 }, stempel: { x: lebarKolom / 2 - 92, y: -10, w: 76 } });
-  Dk.posisi = (profil, jenis, kunci, lebarKolom, materai) => { const b = Dk.posisiBawaan(lebarKolom, materai); const s = ((profil.posisi_ttd || {})[jenis] || {})[kunci] || {}; return { meterai: b.meterai ? Object.assign({}, b.meterai, s.meterai || {}) : null, ttd: Object.assign({}, b.ttd, s.ttd || {}), stempel: Object.assign({}, b.stempel, s.stempel || {}) }; };
+    ? { meterai: { x: lebarKolom / 2 - 122, y: 0, w: 70 }, ttd: { x: lebarKolom / 2 - 40, y: 4, w: 104 }, stempel: { x: lebarKolom / 2 - 46, y: -8, w: 70 } }
+    : { ttd: { x: lebarKolom / 2 - 52, y: 4, w: 104 }, stempel: { x: lebarKolom / 2 - 92, y: -8, w: 74 } });
+  Dk.posisi = (profil, jenis, kunci, lebarKolom, materai) => { const b = Dk.posisiBawaan(lebarKolom, materai); const s = ((profil.tata_ttd || {})[jenis] || {})[kunci] || {}; return { meterai: b.meterai ? Object.assign({}, b.meterai, s.meterai || {}) : null, ttd: Object.assign({}, b.ttd, s.ttd || {}), stempel: Object.assign({}, b.stempel, s.stempel || {}) }; };
   const ttdPdf = async (kolom, kx) => {
-    const sel = []; const lebar = 483 / kolom.length; const pratinjau = kx && kx.pratinjau; kx = kx || {}; Dk._kolom = Dk._kolom || {};
+    const sel = []; const lebar = Dk.LEBAR_ISI / kolom.length;
     for (let i = 0; i < kolom.length; i++) {
-      const k = kolom[i]; if (!k.nama && !k.jabatan && !k.materai) { sel.push({ text: '' }); continue; }
+      const k = kolom[i]; if (!k.nama && !k.jabatan && !k.materai && !k.kosong) { sel.push({ text: '' }); continue; }
       const kunci = k.kunci || ('k' + i); const pos = Dk.posisi(kx.profil || {}, kx.jenis || 'umum', kunci, lebar, k.materai);
-      const st = [{ text: k.atas || ' ', margin: [0, 0, 0, 2] }, { text: k.jabatan || ' ', margin: [0, 0, 0, 2] }, { canvas: [{ type: 'line', x1: 0, y1: TINGGI_AREA, x2: 1, y2: TINGGI_AREA, lineWidth: 0.1, lineColor: '#ffffff' }] }];
-      const item = []; // ditempatkan relatif terhadap pojok kiri-atas area tanda tangan (setelah area dilewati)
-      if (k.materai && pratinjau) { const id = `pos__${kunci}__meterai`; Dk._kolom[id] = { kunci, jenis: 'meterai', w: pos.meterai.w, h: pos.meterai.w, ada: false }; item.push({ id, image: KOSONG, width: pos.meterai.w, height: pos.meterai.w, alignment: 'left', relativePosition: { x: pos.meterai.x, y: pos.meterai.y - TINGGI_AREA - 2 } }); }
-      const pasang = async (jenis, src) => {
-        const g = src ? await T.gambarSiap(src, 700) : null; if (!g && !pratinjau) return; const p = pos[jenis]; const rasio = g ? g.h / g.w : (jenis === 'stempel' ? 1 : 0.42);
-        const id = `pos__${kunci}__${jenis}`; Dk._kolom[id] = { kunci, jenis, w: p.w, h: p.w * rasio, ada: !!g };
-        item.push({ id, image: g ? g.data : KOSONG, width: p.w, height: p.w * rasio, alignment: 'left', relativePosition: { x: p.x, y: p.y - TINGGI_AREA - 2 } });
-      };
+      const st = [{ text: k.atas || ' ', margin: [0, 0, 0, 2] }, { text: k.jabatan || ' ', margin: [0, 0, 0, 2] }, { id: `jg__${kunci}`, canvas: [{ type: 'line', x1: 0, y1: TINGGI_AREA, x2: 1, y2: TINGGI_AREA, lineWidth: 0.1, lineColor: '#ffffff' }] }];
+      const kolX = kx.kiri + i * lebar;
+      const rencana = (jenis, src, w, h, ada) => { const pp = pos[jenis]; kx.rencana.push({ id: `${kunci}__${jenis}`, kunci, jenis, src: src || '', ada, kolX, dx: pp.x, dy: pp.y, w, h, lebar_kolom: lebar, materai: !!k.materai }); };
+      if (k.materai) rencana('meterai', '', pos.meterai.w, pos.meterai.w, false);
+      const pasang = async (jenis, src) => { const g = src ? await T.gambarSiap(src, 700) : null; const pp = pos[jenis]; const rasio = g ? g.h / g.w : (jenis === 'stempel' ? 1 : 0.42); rencana(jenis, g ? g.data : '', pp.w, pp.w * rasio, !!g); };
       if (k.ttd !== undefined) await pasang('ttd', k.ttd);
       if (k.stempel !== undefined) await pasang('stempel', k.stempel === true ? await Dk.stempelAktif(kx.profil || {}) : k.stempel);
-      st.push(...item);
-      st.push({ text: k.nama || '(...........................)', bold: true, decoration: k.garis_nama === false ? undefined : 'underline' }); if (k.ket) st.push({ text: k.ket, fontSize: 8.5 });
+      st.push(k.nama_kosong ? { text: ' ' } : { text: k.nama || '(...........................)', bold: true, decoration: k.garis_nama === false ? undefined : 'underline' }); if (k.ket) st.push({ text: k.ket, fontSize: 8.5 });
       sel.push({ stack: st, alignment: k.rata || 'center' });
     }
     return { columns: sel, margin: [0, 14, 0, 0] };
   };
-  // opsi.pratinjau: gambar kosong tetap dipasang agar posisinya tercatat; Dk.posTerakhir berisi posisi setiap gambar
+  // bubuhkan gambar (tanda tangan, stempel) pada PDF di koordinat halaman (pt, dari kiri-atas)
+  Dk.bubuhkan = async (blob, item) => {
+    const daftar = item.filter((x) => x.src && x.ada && x.hal); if (!daftar.length) return blob;
+    const L = await root.PBU.muatPdfLib(); const doc = await L.PDFDocument.load(await blob.arrayBuffer()); const cache = {};
+    for (const x of daftar) {
+      if (!cache[x.src]) cache[x.src] = /^data:image\/png/.test(x.src) ? await doc.embedPng(x.src) : await doc.embedJpg(x.src);
+      const pg = doc.getPage(x.hal - 1); const H = pg.getHeight(); pg.drawImage(cache[x.src], { x: x.x, y: H - x.y - x.h, width: x.w, height: x.h });
+    }
+    return new Blob([await doc.save()], { type: 'application/pdf' });
+  };
+  const adaGambarTtd = (dok) => dok.blok.some((b) => b.t === 'ttd' && b.kolom.some((k) => k.ttd || k.stempel));
+  // opsi.pratinjau: hanya lintasan 1 (tanpa gambar); Dk.tataTerakhir berisi jangkar dan rencana letak setiap gambar
   Dk.pdf = async (dok, profil, opsi) => {
-    opsi = opsi || {}; const pm = await T.muatPdfMake(); const isi = dok.kop !== false ? await kop(profil) : []; Dk._kolom = {}; const posisi = {};
-    for (const b of dok.blok) {
-      if (b.t === 'judul') isi.push({ text: b.teks, bold: true, fontSize: 12.5, alignment: 'center', font: 'SourceSans', margin: [0, b.sebelum || 0, 0, 2], decoration: b.garis ? 'underline' : undefined });
-      else if (b.t === 'nomor') isi.push({ text: b.teks, alignment: 'center', fontSize: 9.5, margin: [0, 0, 0, 12] });
-      else if (b.t === 'p') isi.push({ text: (b.runs || PB.markup(b.teks)).map((r) => ({ text: r.x, bold: !!r.b || !!b.tebal, italics: !!r.i || !!b.miring })), alignment: b.rata === 'tengah' ? 'center' : b.rata === 'kanan' ? 'right' : b.rata === 'kiri' ? 'left' : 'justify', fontSize: b.ukuran || 10.5, margin: [b.indent ? b.indent * 28 : 0, b.sebelum || 0, 0, b.sesudah != null ? b.sesudah : 6], pageBreak: b.halaman_baru ? 'before' : undefined });
-      else if (b.t === 'spasi') isi.push({ text: ' ', fontSize: 6 * (b.n || 1) });
-      else if (b.t === 'garis') isi.push({ canvas: [{ type: 'line', x1: 0, y1: 2, x2: 483, y2: 2, lineWidth: 0.5, lineColor: '#999' }], margin: [0, 4, 0, 8] });
-      else if (b.t === 'daftar') isi.push({ [b.bernomor ? 'ol' : 'ul']: b.item.map((x) => ({ text: x, margin: [0, 0, 0, 3] })), margin: [12, 0, 0, 8], fontSize: b.ukuran || 10.5 });
-      else if (b.t === 'tabel') {
-        const kol = b.baris[0].length; const widths = b.lebar ? b.lebar.map((x) => (x === 'auto' ? 'auto' : `${Math.round(x * 100)}%`)) : Array(kol).fill('*');
-        isi.push({ table: { headerRows: b.kepala ? 1 : 0, widths, body: b.baris.map((r, ri) => r.map((c) => { const s = typeof c === 'object' && c !== null ? c : { teks: c }; return { text: String(s.teks == null ? '' : s.teks), bold: s.tebal || (ri === 0 && b.kepala), alignment: s.rata === 'kanan' ? 'right' : s.rata === 'tengah' || (ri === 0 && b.kepala) ? 'center' : 'left', fillColor: ri === 0 && b.kepala && !b.tanpa_garis ? '#eef1f5' : undefined, colSpan: s.colspan }; })) }, layout: b.tanpa_garis ? 'noBorders' : { hLineWidth: () => 0.5, vLineWidth: () => 0.5, hLineColor: () => '#777', vLineColor: () => '#aaa', paddingTop: () => 3, paddingBottom: () => 3 }, fontSize: b.ukuran || 9.5, margin: [0, 2, 0, 10] });
-      } else if (b.t === 'ttd') {
-        // blok tanda tangan tidak boleh terpotong ke halaman berikutnya; baris tempat/tanggal (atau "Hormat kami,")
-        // tepat di atasnya ikut dipindahkan bersama. geser_ttd: naik/turun per jenis surat (pt, negatif = naik).
-        const t = await ttdPdf(b.kolom, { profil, jenis: dok.jenis_pos || 'umum', pratinjau: opsi.pratinjau });
-        const geser = Number(((profil.geser_ttd || {})[dok.jenis_pos || 'umum']) || 0); t.margin = [0, Math.max(0, 14 + geser), 0, 0];
-        const sebelum = dok.blok[dok.blok.indexOf(b) - 1]; const ikut = [];
-        if (sebelum && sebelum.t === 'p' && String(sebelum.teks || '').length <= 120 && isi.length) ikut.push(isi.pop());
-        const tumpuk = { stack: ikut.concat([t]), unbreakable: true }; if (geser < -14) tumpuk.margin = [0, geser + 14, 0, 0]; isi.push(tumpuk);
+    opsi = opsi || {}; const pm = await T.muatPdfMake();
+    const lintas = async () => {
+      const isi = dok.kop !== false ? await kop(profil) : []; const ukur = {}; const rencana = []; let nBlok = 0;
+      const kiri = dok.orientasi === 'landscape' ? 179 : 56;
+      for (const b of dok.blok) {
+        if (b.t === 'judul') isi.push({ text: b.teks, bold: true, fontSize: 12.5, alignment: 'center', font: 'SourceSans', margin: [0, b.sebelum || 0, 0, 2], decoration: b.garis ? 'underline' : undefined });
+        else if (b.t === 'nomor') isi.push({ text: b.teks, alignment: 'center', fontSize: 9.5, margin: [0, 0, 0, 12] });
+        else if (b.t === 'p') isi.push({ text: (b.runs || PB.markup(b.teks)).map((r) => ({ text: r.x, bold: !!r.b || !!b.tebal, italics: !!r.i || !!b.miring })), alignment: b.rata === 'tengah' ? 'center' : b.rata === 'kanan' ? 'right' : b.rata === 'kiri' ? 'left' : 'justify', fontSize: b.ukuran || 10.5, margin: [b.indent ? b.indent * 28 : 0, b.sebelum || 0, 0, b.sesudah != null ? b.sesudah : 6], pageBreak: b.halaman_baru ? 'before' : undefined });
+        else if (b.t === 'spasi') isi.push({ text: ' ', fontSize: 6 * (b.n || 1) });
+        else if (b.t === 'garis') isi.push({ canvas: [{ type: 'line', x1: 0, y1: 2, x2: 483, y2: 2, lineWidth: 0.5, lineColor: '#999' }], margin: [0, 4, 0, 8] });
+        else if (b.t === 'daftar') isi.push({ [b.bernomor ? 'ol' : 'ul']: b.item.map((x) => ({ text: x, margin: [0, 0, 0, 3] })), margin: [12, 0, 0, 8], fontSize: b.ukuran || 10.5 });
+        else if (b.t === 'tabel') {
+          const kol = b.baris[0].length; const widths = b.lebar ? b.lebar.map((x) => (x === 'auto' ? 'auto' : `${Math.round(x * 100)}%`)) : Array(kol).fill('*');
+          isi.push({ table: { headerRows: b.kepala ? 1 : 0, widths, body: b.baris.map((r, ri) => r.map((c) => { const s = typeof c === 'object' && c !== null ? c : { teks: c }; return { text: String(s.teks == null ? '' : s.teks), bold: s.tebal || (ri === 0 && b.kepala), alignment: s.rata === 'kanan' ? 'right' : s.rata === 'tengah' || (ri === 0 && b.kepala) ? 'center' : 'left', fillColor: ri === 0 && b.kepala && !b.tanpa_garis ? '#eef1f5' : undefined, colSpan: s.colspan }; })) }, layout: b.tanpa_garis ? 'noBorders' : { hLineWidth: () => 0.5, vLineWidth: () => 0.5, hLineColor: () => '#777', vLineColor: () => '#aaa', paddingTop: () => 3, paddingBottom: () => 3 }, fontSize: b.ukuran || 9.5, margin: [0, 2, 0, 10] });
+        } else if (b.t === 'ttd') {
+          // blok tanda tangan tidak boleh terpotong ke halaman berikutnya; baris tempat/tanggal (atau "Hormat kami,")
+          // tepat di atasnya ikut dipindahkan bersama. geser_ttd: naik/turun per jenis surat (pt, negatif = naik).
+          const t = await ttdPdf(b.kolom, { profil, jenis: dok.jenis_pos || 'umum', kiri, rencana });
+          const geser = Number(((profil.geser_ttd || {})[dok.jenis_pos || 'umum']) || 0); t.margin = [0, Math.max(0, 14 + geser), 0, 0];
+          const sebelum = dok.blok[dok.blok.indexOf(b) - 1]; const ikut = [];
+          if (sebelum && sebelum.t === 'p' && String(sebelum.teks || '').length <= 120 && isi.length) ikut.push(isi.pop());
+          // tidak memakai "unbreakable" (posisi node di dalamnya tidak terukur benar); blok dijaga tetap satu halaman lewat pageBreakBefore
+          const nb = ++nBlok; const tumpuk = { id: `tb__${nb}`, stack: ikut.concat([t, { id: `te__${nb}`, text: ' ', fontSize: 1, lineHeight: 1 }]) }; if (geser < -14) tumpuk.margin = [0, geser + 14, 0, 0]; isi.push(tumpuk);
+        }
+        else if (b.t === 'baris_kv') isi.push({ table: { widths: b.lebar || [110, 8, '*'], body: b.baris.map(([k, v]) => [{ text: k }, { text: ':' }, { text: v == null ? '' : String(v), bold: !!b.tebal_nilai }]) }, layout: 'noBorders', margin: [b.indent || 0, b.sebelum || 0, 0, b.sesudah != null ? b.sesudah : 6], fontSize: b.ukuran || 10.5 });
+        else if (b.t === 'kepala_surat') isi.push({ columns: [{ width: '*', table: { widths: [42, 8, '*'], body: b.kiri.map(([k, v]) => [k, ':', { text: v || '', bold: false }]) }, layout: 'noBorders' }, { width: 'auto', text: b.kanan || '', alignment: 'right' }], margin: [0, 0, 0, 10] });
+        else if (b.t === 'kotak') isi.push({ table: { widths: ['*'], body: [[{ text: b.teks, fontSize: b.ukuran || 9, margin: [6, 4, 6, 4] }]] }, layout: { hLineWidth: () => 0.6, vLineWidth: () => 0.6 }, margin: [0, 4, 0, 10] });
+        else if (b.t === 'logo') { const lg = profil.logo && /^data:image\/(png|jpe?g)/.test(profil.logo) ? { image: profil.logo, fit: [170, 46], alignment: 'center', margin: [0, 0, 0, 6] } : profil.ikon && /^data:image\/(png|jpe?g)/.test(profil.ikon) ? { image: profil.ikon, fit: [46, 46], alignment: 'center', margin: [0, 0, 0, 4] } : null; if (lg) isi.push(lg); if (!lg || !profil.logo) isi.push({ text: profil.merek || '', alignment: 'center', bold: true, font: 'SourceSans', fontSize: 13, margin: [0, 0, 0, 2] }); isi.push({ text: profil.nama_pt || '', alignment: 'center', fontSize: 9, color: '#555', margin: [0, 0, 0, 4] }); }
       }
-      else if (b.t === 'baris_kv') isi.push({ table: { widths: b.lebar || [110, 8, '*'], body: b.baris.map(([k, v]) => [{ text: k }, { text: ':' }, { text: v == null ? '' : String(v), bold: !!b.tebal_nilai }]) }, layout: 'noBorders', margin: [b.indent || 0, b.sebelum || 0, 0, b.sesudah != null ? b.sesudah : 6], fontSize: b.ukuran || 10.5 });
-      else if (b.t === 'kepala_surat') isi.push({ columns: [{ width: '*', table: { widths: [42, 8, '*'], body: b.kiri.map(([k, v]) => [k, ':', { text: v || '', bold: false }]) }, layout: 'noBorders' }, { width: 'auto', text: b.kanan || '', alignment: 'right' }], margin: [0, 0, 0, 10] });
-      else if (b.t === 'kotak') isi.push({ table: { widths: ['*'], body: [[{ text: b.teks, fontSize: b.ukuran || 9, margin: [6, 4, 6, 4] }]] }, layout: { hLineWidth: () => 0.6, vLineWidth: () => 0.6 }, margin: [0, 4, 0, 10] });
-      else if (b.t === 'logo') { const lg = profil.logo && /^data:image\/(png|jpe?g)/.test(profil.logo) ? { image: profil.logo, fit: [170, 46], alignment: 'center', margin: [0, 0, 0, 6] } : profil.ikon && /^data:image\/(png|jpe?g)/.test(profil.ikon) ? { image: profil.ikon, fit: [46, 46], alignment: 'center', margin: [0, 0, 0, 4] } : null; if (lg) isi.push(lg); if (!lg || !profil.logo) isi.push({ text: profil.merek || '', alignment: 'center', bold: true, font: 'SourceSans', fontSize: 13, margin: [0, 0, 0, 2] }); isi.push({ text: profil.nama_pt || '', alignment: 'center', fontSize: 9, color: '#555', margin: [0, 0, 0, 4] }); }
-    }
-    const dd = { pageSize: 'A4', pageMargins: [56, 46, 56, dok.catatan_kaki ? 78 : 56], defaultStyle: { font: dok.font || 'SourceSerif', fontSize: 10.5, lineHeight: 1.3 }, info: { title: dok.judul_berkas || dok.judul || 'Dokumen', creator: profil.merek || 'Publisher Studio MRK' }, content: isi, footer: (c, n) => (dok.catatan_kaki ? { text: dok.catatan_kaki, fontSize: 8, lineHeight: 1.2, color: '#333', margin: [56, 14, 56, 0] } : n > 1 ? { text: `${c}/${n}`, alignment: 'right', fontSize: 8, color: '#888', margin: [0, 20, 56, 0] } : null),
-      pageBreakBefore: (n) => { if (n.id && /^pos__/.test(n.id) && n.startPosition) posisi[n.id] = Object.assign({ hal: n.startPosition.pageNumber, x: n.startPosition.left, y: n.startPosition.top }, Dk._kolom[n.id] || {}); return false; } };
-    if (dok.watermark) dd.watermark = { text: dok.watermark, opacity: 0.12, bold: true };
-    if (dok.orientasi === 'landscape') {
-      // lebar isi tetap 483 pt seperti A4 tegak, supaya blok tanda tangan dan posisinya sama
-      dd.pageOrientation = 'landscape'; dd.pageMargins = [179, 48, 179, 36]; dd.footer = null;
-      const w = (profil.warna && profil.warna.utama) || '#1f3a8a';
-      dd.background = (c, ukuran) => ({ canvas: [{ type: 'rect', x: 22, y: 22, w: ukuran.width - 44, h: ukuran.height - 44, lineWidth: 2.2, lineColor: w }, { type: 'rect', x: 30, y: 30, w: ukuran.width - 60, h: ukuran.height - 60, lineWidth: 0.7, lineColor: w }] });
-    }
-    const blob = await T.keBlob(pm, dd); Dk.posTerakhir = posisi; return blob;
+      const dd = { pageSize: 'A4', pageMargins: [56, 46, 56, dok.catatan_kaki ? 78 : 56], defaultStyle: { font: dok.font || 'SourceSerif', fontSize: 10.5, lineHeight: 1.3 }, info: { title: dok.judul_berkas || dok.judul || 'Dokumen', creator: profil.merek || 'Publisher Studio MRK' }, content: isi, footer: (c, n) => (dok.catatan_kaki ? { text: dok.catatan_kaki, fontSize: 8, lineHeight: 1.2, color: '#333', margin: [56, 14, 56, 0] } : n > 1 ? { text: `${c}/${n}`, alignment: 'right', fontSize: 8, color: '#888', margin: [0, 20, 56, 0] } : null),
+        pageBreakBefore: (n, sesudah) => {
+          if (n.id && /^jg__/.test(n.id) && n.startPosition) ukur[n.id.slice(4)] = { hal: n.startPosition.pageNumber, y: n.startPosition.top };
+          if (n.id && /^tb__/.test(n.id)) { const akhir = 'te__' + n.id.slice(4); return !(sesudah || []).some((x) => x.id === akhir); }
+          return false;
+        } };
+      if (dok.watermark) dd.watermark = { text: dok.watermark, opacity: 0.12, bold: true };
+      if (dok.orientasi === 'landscape') {
+        // lebar isi tetap 483 pt seperti A4 tegak, supaya blok tanda tangan dan posisinya sama
+        dd.pageOrientation = 'landscape'; dd.pageMargins = [179, 48, 179, 36]; dd.footer = null;
+        const w = (profil.warna && profil.warna.utama) || '#1f3a8a';
+        dd.background = (c, ukuran) => ({ canvas: [{ type: 'rect', x: 22, y: 22, w: ukuran.width - 44, h: ukuran.height - 44, lineWidth: 2.2, lineColor: w }, { type: 'rect', x: 30, y: 30, w: ukuran.width - 60, h: ukuran.height - 60, lineWidth: 0.7, lineColor: w }] });
+      }
+      const blob = await T.keBlob(pm, dd);
+      const item = rencana.map((x) => { const J = ukur[x.kunci]; return J ? Object.assign(x, { hal: J.hal, jy: J.y, x: x.kolX + x.dx, y: J.y + x.dy }) : null; }).filter(Boolean);
+      return { blob, ukur, item, ukuran: dok.orientasi === 'landscape' ? [841.89, 595.28] : [595.28, 841.89] };
+    };
+    const r = await lintas(); Dk.tataTerakhir = { jangkar: r.ukur, item: r.item, ukuran: r.ukuran, jenis: dok.jenis_pos || 'umum' };
+    if (opsi.pratinjau || !adaGambarTtd(dok)) return r.blob;
+    return Dk.bubuhkan(r.blob, r.item);
   };
 
   // ---------------- render DOCX ----------------
@@ -206,14 +232,17 @@
       { t: 'p', teks: 'Demikian surat ini dibuat dengan sebenar-benarnya serta akan menjadi pertanggungjawaban kami jika terdapat penyalahgunaan dan akibat yang ditimbulkannya.' },
       { t: 'p', teks: tglKota(pr, c.tanggal), rata: 'kanan', sebelum: 8, sesudah: 0 },
       { t: 'ttd', kolom: [
-        { kunci: 'penerbit', atas: ' ', jabatan: 'Penanggung jawab Penerbit,', nama: pr.direktur || '', ttd: c.pakai_ttd ? (pr.ttd || '') : undefined, stempel: c.pakai_ttd ? true : undefined },
+        c.mode_spkk === 'penulis' ? { kunci: 'penerbit', atas: ' ', jabatan: 'Penanggung jawab Penerbit,', kosong: true, nama_kosong: true }
+          : { kunci: 'penerbit', atas: ' ', jabatan: 'Penanggung jawab Penerbit,', nama: pr.direktur || '', ttd: c.pakai_ttd ? (pr.ttd || '') : undefined, stempel: c.pakai_ttd ? true : undefined },
         { kunci: 'penulis', atas: ' ', jabatan: bc ? 'Editor,' : 'Penulis,', nama: Dk.namaKtp(o), materai: true }] }
     ], watermark: c.mode_spkk === 'draf' ? 'DRAF - PERIKSA DATA' : undefined };
   };
-  // SPKK dibuat dalam dua mode (tanda tangan penulis TIDAK pernah ditempel otomatis):
-  //  - draf : tanpa tanda tangan siapa pun, bertanda DRAF, untuk dicek datanya oleh penulis
-  //  - final: tanda tangan + stempel penanggung jawab penerbit, ruang meterai penulis dikosongkan;
-  //           penulis menandatangani sendiri lalu mengirim balik PDF-nya; e-meterai dibubuhkan paling akhir.
+  // SPKK (tanda tangan penulis TIDAK pernah ditempel otomatis):
+  //  - draf   : tanpa tanda tangan siapa pun, bertanda DRAF, untuk dicek datanya oleh penulis
+  //  - penulis: berkop dan berisi lengkap, kolom penerbit KOSONG (tanpa nama direktur, tanda tangan, stempel).
+  //             Penulis menandatangani, mengunggah hasilnya; dashboard menempel blok penerbit di kolomnya
+  //             tanpa mengubah isi surat, lalu menggabungkannya ke PDF lampiran. E-meterai dibubuhkan paling akhir.
+  //  - (lama) final: penerbit sudah bertanda tangan; tidak dipakai di alur baru.
   Dk.spkk = (p, c, mode, o) => { const kx = Object.assign({}, c, { mode_spkk: mode }); if (mode === 'draf') kx.pakai_ttd = false; return Dk.keaslian(p, kx, o); };
   // Surat pemberitahuan Tim Penilaian Mandiri (menanggapi surat Perpusnas B.536/3.2/BPP.01.00/III.2025)
   Dk.timPenilaian = (c) => {
@@ -246,7 +275,7 @@
     if (bab) { baris.push(['Judul bab', bab.judul]); baris.push(['Penulis bab', (bab.penulis_ids || []).map((id) => PB.namaLengkap(kamus[id])).join(', ')]); if (o.rentang) baris.push(['Halaman', `${o.rentang.dari}–${o.rentang.sampai}`]); }
     else baris.push(['Penulis', PB.namaLengkap(o.penulis)]);
     const ed = PB.penulisProyek(p, kamus).editor; if (ed.length) baris.push(['Editor', ed.map(PB.namaLengkap).join(', ')]);
-    if (p.isbn && p.isbn.nomor) baris.push(['ISBN', p.isbn.nomor + ' (PDF)']); else if (p.isbn && p.isbn.pakai) baris.push(['ISBN', 'dalam proses pengajuan ke Perpustakaan Nasional RI']);
+    if (p.isbn && p.isbn.nomor) baris.push(['ISBN', p.isbn.nomor + ' (PDF)']); else if (p.isbn && p.isbn.pakai && (p.isbn.diajukan || p.isbn.siap_ajukan)) baris.push(['ISBN', 'dalam proses pengajuan ke Perpustakaan Nasional RI']);
     if (p.layout && p.layout.halaman_total) baris.push(['Jumlah halaman', `${PB.romawi(p.layout.halaman_romawi)} + ${p.layout.halaman_arab || p.layout.halaman_inti} halaman`]);
     baris.push(['Penerbit', `${profil.merek} (${profil.nama_pt})`]); baris.push(['Format', 'Buku elektronik, ' + (p.metadata.url_gplay ? 'tersedia di Google Play Books' : 'didistribusikan melalui Google Play Books')]);
     if (terbit) baris.push(['Tanggal terbit', PB.tanggalID(p.metadata.tanggal_terbit)]);

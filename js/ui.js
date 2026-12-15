@@ -16,6 +16,8 @@
     await Store.buka();
     S.proyek = (await Store.semua('proyek')).map(PB.migrasi);
     S.penulis = await Store.semua('penulis'); S.keu = await Store.semua('keu'); S.hki = await Store.semua('hki');
+    // v1.15: tanda tangan penulis tidak lagi disimpan (penulis menandatangani SPKK sendiri) → hapus yang pernah diunggah
+    for (const o of S.penulis) if (o.ttd) { delete o.ttd; await Store.simpanItem('penulis', o); }
     for (const k of KUNCI_SET) S.set[k] = await Store.ambil(k, null);
     if (!S.set.profil) S.set.profil = PB.profilBawaan(); else S.set.profil = Object.assign(PB.profilBawaan(), S.set.profil);
     if (!S.set.lini) S.set.lini = PB.salin(D.LINI_BAWAAN);
