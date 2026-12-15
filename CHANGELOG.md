@@ -1,5 +1,13 @@
 # Changelog — Publisher Studio MRK
 
+## v1.14.0 (2026-12-15)
+- Menu baru **Flyer**. Gaya penerbit: latar krem, navy dan emas, logo, banyak ruang kosong, dengan kode QR di pita bawah (dibuat di dashboard, tanpa layanan luar). Setiap flyer bisa diunduh sebagai feed Instagram (1080×1350), story Instagram / status WhatsApp (1080×1920, memperhatikan area aman), dan PDF A4, atau semuanya sekaligus dalam ZIP bersama caption.
+- Flyer **layanan Program Perintis** dalam dua versi, Akademik (dosen dan peneliti) dan Fiksi (penulis cerita). Paket, harga promo, dan harga normal yang dicoret diambil langsung dari Website → Layanan Penerbitan; hanya layanan yang menyala yang dipakai, dan label promo dibaca dari pengaturan promo (nama, persen, kuota, tanggal berakhir). Bila promo berakhir atau dimatikan, flyer otomatis memakai harga normal tanpa label. Paket bisa dipilih otomatis (sesuai lini) atau dicentang sendiri, maksimal 4. QR mengarah ke laman Layanan Penerbitan, nomor WhatsApp diambil dari Profil.
+- **Flyer Bebas**: label, judul, kalimat pendukung, teks, hingga 4 poin, satu gambar, dan QR ke tautan apa pun (Google Form, laman buku, grup WA). Jenis berikutnya (buku baru terbit, call for chapter) sudah disiapkan tempatnya.
+- Laman **Kabar Terbaru** di website: flyer yang dinyalakan "Tampil di website" muncul di daftar kabar (dengan gambar kecil) dan mendapat halaman sendiri `kabar/<judul>/` berisi gambar flyer, tombol unduh (gambar, versi story, PDF A4), tombol Bagikan ke WhatsApp, dan tautan tujuan QR. Menu Kabar ditambahkan ke navigasi situs. Tayang setelah Terbitkan website.
+- Penjaga kata: flyer yang teksnya menyebut ISBN diberi peringatan dan tidak ditampilkan di website.
+- Uji baru `tests/uji_flyer.js`.
+
 ## v1.13.0 (2026-12-15)
 - Pemeriksaan → **keseragaman format daftar pustaka**: gaya mayoritas dikenali (APA, Harvard/tahun tanpa kurung, bernomor, tahun di akhir) dan entri yang berbeda ditandai. Rincian per entri: inisial vs nama lengkap, "&"/"dan", titik sesudah tahun, huruf miring, titik di akhir, penulisan DOI (https://doi.org/…), jurnal tanpa volume atau halaman, penerbit tidak tertulis, dan huruf kapital judul. Daftar pustaka tidak diubah otomatis.
 - **Tahun sitasi berbeda**: bila nama penulis ada di daftar pustaka tetapi tahunnya lain, temuannya kini "Tahun sitasi berbeda" lengkap dengan tahun di daftar pustaka, bukan "sitasi tidak ada di daftar pustaka".

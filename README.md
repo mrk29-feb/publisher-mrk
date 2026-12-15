@@ -21,6 +21,7 @@ Lini awal: **Akademik** (buku ajar, buku referensi, monograf, book chapter) dan 
 | `js/bisnis.js` | Harga, invoice, royalti, laporan keuangan cash basis |
 | `js/bisac.js` | Daftar kode subjek BISAC pilihan dan pencarian/saran kode |
 | `js/layanan.js`, `js/hal-layanan.js` | Layanan Penerbitan: daftar layanan dengan tombol tampil/sembunyi, promo awal, laman `<website>/layanan/` |
+| `js/flyer.js`, `js/hal-flyer.js` | Menu Flyer: flyer layanan (Akademik/Fiksi) dari data Layanan Penerbitan, Flyer Bebas, QR luring, unduh feed/story/A4 PDF, halaman Kabar Terbaru |
 | `js/kado.js`, `js/hal-kado.js` | Menu Kotak Kado: kado novel bernama penerima (cicip atau utuh), kunci kode, EPUB/PDF bertanda, undangan, kirim ke website |
 | `situs-kado/` | Templat halaman penerima di `<website>/kado/`: kotak berpita, surat dari Lia, pembaca dengan pita pembatas, story dan video 7 detik (MP4 via WebCodecs, pustaka `mp4-muxer.js` dan `fix-webm-duration.js` berlisensi MIT) |
 | `js/hal-hki.js` | Menu HKI: formulir data ciptaan, KTP, surat pernyataan, persetujuan, status pencatatan |

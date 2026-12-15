@@ -117,7 +117,7 @@ footer.situs{background:#14171f;color:#c8ccd4;padding:56px 0 30px;margin-top:40p
 @media (prefers-reduced-motion:reduce){*{transition:none!important;scroll-behavior:auto!important}.muncul{opacity:1;transform:none}}
 @media(max-width:700px){header.situs .wadah{flex-wrap:wrap;gap:4px 12px;padding-top:10px;padding-bottom:6px}.merek span{white-space:nowrap}nav.utama{width:100%;margin:0 -6px}}
 @media(max-width:900px){.hero .wadah,.hero-buku .wadah,.isi-buku,.pita-penulis,.dua-lini,footer.situs .wadah{grid-template-columns:1fr}.langkah,.kabar-grid{grid-template-columns:1fr}.tumpukan{height:330px;max-width:420px}.tumpukan img{width:170px}.hero-buku .wadah{gap:30px}.hero-buku .sampul{max-width:220px}section{padding:52px 0}.filter input{margin-left:0;min-width:0;width:100%}.pita-penulis{padding:36px 26px}}
-` + (root.PBLayanan ? root.PBLayanan.css() : '');
+` + (root.PBLayanan ? root.PBLayanan.css() : '') + (root.PBFlyer ? root.PBFlyer.CSS : '');
   W.js = () => `(function(){
 var io='IntersectionObserver' in window?new IntersectionObserver(function(e){e.forEach(function(x){if(x.isIntersecting){x.target.classList.add('tampak');io.unobserve(x.target);}});},{threshold:.12}):null;
 document.querySelectorAll('.muncul').forEach(function(el){io?io.observe(el):el.classList.add('tampak');});
@@ -131,7 +131,7 @@ btn.forEach(function(b){b.addEventListener('click',function(){f=b.dataset.f;jala
 })();` + (root.PBLayanan ? '\n' + root.PBLayanan.js() : '');
 
   // ---------------- kerangka halaman ----------------
-  const NAV = [['katalog/', 'Katalog'], ['untuk-penulis/', 'Untuk Penulis'], ['tentang/', 'Tentang'], ['kontak/', 'Kontak']];
+  const NAV = [['katalog/', 'Katalog'], ['untuk-penulis/', 'Untuk Penulis'], ['tentang/', 'Tentang'], ['kabar/', 'Kabar'], ['kontak/', 'Kontak']];
   W.halaman = (C, o) => {
     const akar = '../'.repeat((o.path.match(/\//g) || []).length) || './'; const pr = C.profil; const url = C.dasar ? C.dasar + o.path.replace(/index\.html$/, '') : '';
     const og = o.og ? (C.dasar ? C.dasar + o.og : akar + o.og) : (C.dasar ? C.dasar + 'assets/og.jpg' : akar + 'assets/og.jpg');
@@ -255,12 +255,14 @@ ${W.kaki(C, akar)}
     tambah('kontak/index.html', { teks: halKontak(C) }); sitemap.push('kontak/');
     // halaman Kotak Kado (larayabooks.com/kado/): pembuka kado & pembaca; isi kado (kado/k/) dikirim dari menu Kotak Kado
     if (root.PBKado) { try { Object.assign(files, await root.PBKado.berkasSitus(set)); } catch (e) { console.warn('Halaman kado dilewati:', e); } }
+    // flyer yang dicentang "Tampilkan di website" → kabar/<slug>/ (gambar, versi story, PDF A4, tombol bagikan)
+    if (root.PBFlyer && root.document) { prog('Menggambar flyer…'); const fl = await root.PBFlyer.berkasSitus(C, W); Object.keys(fl).forEach((k) => { if (/index\.html$/.test(k)) sitemap.push(k.replace(/index\.html$/, '')); }); Object.assign(files, fl); }
     tambah('404.html', { teks: W.halaman(C, { path: '404.html', judul: 'Halaman tidak ditemukan', isi: `<section><div class="wadah prosa"><span class="label">404</span><h1>Halaman tidak ditemukan</h1><p class="redup">Mungkin tautannya sudah berubah. Silakan mulai dari katalog.</p><a class="tombol" href="./katalog/">Lihat katalog</a></div></section>` }).replace(/(href|src)="\.\//g, '$1="/') });
     tambah('assets/og.jpg', { data: await ogSitus(C, buku) });
     if (dasar) { tambah('sitemap.xml', { teks: `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${sitemap.map((u) => `  <url><loc>${h(dasar + u)}</loc></url>`).join('\n')}\n</urlset>\n` }); tambah('robots.txt', { teks: `User-agent: *\nAllow: /\nSitemap: ${dasar}sitemap.xml\n` }); }
     const dom = PB.domain(pr); if (dom && !/github\.io$/i.test(dom) && !/contoh\.id$/.test(dom)) tambah('CNAME', { teks: dom + '\n' });
     tambah('BACA-DULU.txt', { teks: W.petunjuk(pr) });
-    return { files, buku, cfc, kabar, peringatan: W.periksa(C, buku, cfc).concat(root.PBLayanan ? root.PBLayanan.periksa(set) : []) };
+    return { files, buku, cfc, kabar, peringatan: W.periksa(C, buku, cfc).concat(root.PBLayanan ? root.PBLayanan.periksa(set) : [], root.PBFlyer ? root.PBFlyer.periksaSitus(set) : []) };
   };
 
   // peringatan sebelum unggah
@@ -282,9 +284,10 @@ ${W.kaki(C, akar)}
     const out = (S.set.kabar || []).filter((k) => k.tampil !== false).map((k) => ({ tanggal: k.tanggal, judul: k.judul, isi: k.isi, tautan: k.tautan || '' }));
     buku.filter((b) => !b.segera).forEach((b) => out.push({ tanggal: b.p.metadata.tanggal_terbit, judul: `Terbit: ${b.judul}`, isi: kalimat(b.p.metadata.sinopsis, 1), tautan: `buku/${b.slug}/`, otomatis: true }));
     cfc.forEach((p) => out.push({ tanggal: p.cfc.tanggal_buka || PB.hariIni(), judul: `Call for chapter: ${p.cfc.tema || p.judul}`, isi: kalimat(p.cfc.deskripsi, 1) || 'Pendaftaran bab dibuka.', tautan: `call-for-chapter/${PB.slugBuku(p)}/`, otomatis: true }));
+    if (root.PBFlyer) root.PBFlyer.kabar(S.set).forEach((k) => out.push(k));
     return out.filter((k) => k.judul).sort((a, b) => (b.tanggal || '').localeCompare(a.tanggal || ''));
   };
-  const kartuKabar = (k, akar) => `<a class="kabar muncul" href="${k.tautan ? (/^https?:/.test(k.tautan) ? h(k.tautan) : akar + k.tautan) : akar + 'kabar/'}"${/^https?:/.test(k.tautan || '') ? ' target="_blank" rel="noopener"' : ''}><time>${h(PB.tanggalID(k.tanggal))}</time><h3>${h(k.judul)}</h3><p class="redup kecil">${h(k.isi || '')}</p></a>`;
+  const kartuKabar = (k, akar) => `<a class="kabar muncul" href="${k.tautan ? (/^https?:/.test(k.tautan) ? h(k.tautan) : akar + k.tautan) : akar + 'kabar/'}"${/^https?:/.test(k.tautan || '') ? ' target="_blank" rel="noopener"' : ''}>${k.gambar ? `<img src="${akar}${h(k.gambar)}" alt="" loading="lazy" width="540" height="675">` : ''}<time>${h(PB.tanggalID(k.tanggal))}</time><h3>${h(k.judul)}</h3><p class="redup kecil">${h(k.isi || '')}</p></a>`;
 
   // ---------------- beranda ----------------
   const halBeranda = (C, buku, terbit, segera, kutipan, kabar, cfc, S) => {
@@ -368,7 +371,7 @@ ${!b.segera ? `<div class="kotak"><h3>Cara mengutip (APA)</h3><div class="kutip"
 <section class="rapat"><div class="wadah isi-buku"><div class="prosa">${W.md(C.web.tentang)}${dewan.length ? `<h2 style="margin-top:30px">Dewan redaksi</h2>${dewan.map((d) => `<div class="orang"><div class="inisial">${h((d[0] || '?').replace(/^(Prof|Dr)\.?\s*/i, '').trim()[0] || '?')}</div><div><strong>${h(d[0] || '')}</strong>${d[1] ? `<div class="redup">${h(d[1])}</div>` : ''}${d[2] ? `<div class="redup kecil">${h(d.slice(2).join(', '))}</div>` : ''}</div></div>`).join('')}` : ''}</div>
 <aside><div class="kotak"><h3>Identitas penerbit</h3><table class="biblio">${id.map(([k, v]) => `<tr><td>${h(k)}</td><td>${h(v)}</td></tr>`).join('')}</table></div></aside></div></section>` }); };
   const halKebijakan = (C) => W.halaman(C, { path: 'kebijakan/index.html', judul: 'Kebijakan editorial', deskripsi: `Kebijakan editorial dan etika publikasi ${C.profil.merek}.`, isi: `<div class="halaman-kepala"><div class="wadah"><span class="label">Kebijakan</span><h1>Kebijakan editorial & etika publikasi</h1></div></div><section class="rapat" style="padding-top:0"><div class="wadah prosa">${W.md(C.web.kebijakan)}</div></section>` });
-  const halKabar = (C, kabar) => W.halaman(C, { path: 'kabar/index.html', judul: 'Kabar', deskripsi: `Kabar terbaru dari ${C.profil.merek}: buku baru dan call for chapter.`, isi: `<div class="halaman-kepala"><div class="wadah"><span class="label">Kabar</span><h1>Kabar terbaru</h1></div></div><section class="rapat" style="padding-top:0"><div class="wadah"><div class="kabar-grid">${kabar.map((k) => kartuKabar(k, '../')).join('') || '<p class="redup">Belum ada kabar.</p>'}</div></div></section>` });
+  const halKabar = (C, kabar) => W.halaman(C, { path: 'kabar/index.html', judul: 'Kabar Terbaru', deskripsi: `Kabar terbaru dari ${C.profil.merek}: layanan, buku baru, dan call for chapter.`, isi: `<div class="halaman-kepala"><div class="wadah"><span class="label">Kabar</span><h1>Kabar terbaru</h1></div></div><section class="rapat" style="padding-top:0"><div class="wadah"><div class="kabar-grid">${kabar.map((k) => kartuKabar(k, '../')).join('') || '<p class="redup">Belum ada kabar.</p>'}</div></div></section>` });
   const halKontak = (C) => { const pr = C.profil; const wa = PB.waLink(pr.wa || pr.telepon, `Halo ${pr.merek}, saya ingin bertanya.`);
     return W.halaman(C, { path: 'kontak/index.html', judul: 'Kontak', deskripsi: `Hubungi ${pr.merek}.`, isi: `<div class="halaman-kepala"><div class="wadah"><span class="label">Kontak</span><h1>Hubungi kami</h1><p>Untuk pembelian buku, pertanyaan naskah, atau kerja sama.</p></div></div><section class="rapat" style="padding-top:0"><div class="wadah"><div class="kabar-grid">${wa ? `<a class="kabar" href="${h(wa)}" target="_blank" rel="noopener"><span class="label">WhatsApp</span><h3>${h(pr.wa || pr.telepon)}</h3><p class="redup kecil">Respons pada jam kerja.</p></a>` : ''}${pr.email ? `<a class="kabar" href="mailto:${h(pr.email)}"><span class="label">Email</span><h3>${h(pr.email)}</h3><p class="redup kecil">Untuk surat resmi dan kerja sama.</p></a>` : ''}<div class="kabar"><span class="label">Alamat</span><h3>${h(pr.kota || '')}</h3><p class="redup kecil">${h([pr.alamat, pr.kota, pr.provinsi, pr.kode_pos].filter(Boolean).join(', '))}</p></div>${C.formNaskah ? `<a class="kabar" href="${h(C.formNaskah)}" target="_blank" rel="noopener"><span class="label">Naskah</span><h3>Kirim naskah</h3><p class="redup kecil">Melalui formulir daring.</p></a>` : ''}</div></div></section>` }); };
 

@@ -11,7 +11,7 @@
   root.PBS = S; root.PBU = U; root.PBHal = HAL; root.PBAksi = AKSI; root.PBUnggah = UNGGAH;
 
   U.esc = PB.esc;
-  const KUNCI_SET = ['profil', 'lini', 'harga', 'pajak', 'royalti', 'perjanjian', 'teks_pola', 'checklist', 'kamus', 'nomor', 'tenggat', 'cadangan_terakhir', 'masa_lisensi', 'web', 'kabar', 'impor_form', 'layanan'];
+  const KUNCI_SET = ['profil', 'lini', 'harga', 'pajak', 'royalti', 'perjanjian', 'teks_pola', 'checklist', 'kamus', 'nomor', 'tenggat', 'cadangan_terakhir', 'masa_lisensi', 'web', 'kabar', 'impor_form', 'layanan', 'flyer'];
   U.muat = async () => {
     await Store.buka();
     S.proyek = (await Store.semua('proyek')).map(PB.migrasi);
@@ -32,6 +32,8 @@
     S.set.web = gpBooks(S.set.web); if (typeof S.set.perjanjian === 'string') S.set.perjanjian = gpBooks(S.set.perjanjian); if (S.set.teks_pola) S.set.teks_pola = gpBooks(S.set.teks_pola);
     S.set.web.template_drive = Object.assign({ akademik: '', book_chapter: '', novel: '', folder: '' }, S.set.web.template_drive || {});
     S.set.kabar = S.set.kabar || []; S.set.impor_form = S.set.impor_form || [];
+    // v1.14: Flyer (dua flyer layanan Akademik & Fiksi sebagai isi awal)
+    if (root.PBFlyer && root.PBFlyer.siapkan(S.set)) await Store.simpan('flyer', S.set.flyer);
     // v1.11: Layanan Penerbitan (laman harga di website), tiap layanan tertaut ke satu baris Daftar harga
     if (root.PBLayanan) { const lama = JSON.stringify(S.set.layanan || null); S.set.layanan = root.PBLayanan.siapkan(S.set.layanan); if (JSON.stringify(S.set.layanan) !== lama) await Store.simpan('layanan', S.set.layanan); if (root.PBLayanan.sinkronHarga(S.set)) await Store.simpan('harga', S.set.harga); }
     S.set.pajak = Object.assign({}, D.PAJAK_BAWAAN, S.set.pajak || {}); S.set.royalti = Object.assign({}, D.ROYALTI_BAWAAN, S.set.royalti || {});
@@ -122,7 +124,7 @@
   };
 
   // ---------------- rute & navigasi ----------------
-  U.NAV = [['beranda', 'Beranda'], ['proyek', 'Proyek'], ['penulis', 'Penulis'], ['bisnis', 'Bisnis'], ['hki', 'HKI'], ['laporan', 'Laporan'], ['website', 'Website'], ['promosi', 'Promosi'], ['kado', 'Kotak Kado'], ['pengaturan', 'Pengaturan'], ['cadangan', 'Cadangan'], ['panduan', 'Panduan']];
+  U.NAV = [['beranda', 'Beranda'], ['proyek', 'Proyek'], ['penulis', 'Penulis'], ['bisnis', 'Bisnis'], ['hki', 'HKI'], ['laporan', 'Laporan'], ['website', 'Website'], ['promosi', 'Promosi'], ['flyer', 'Flyer'], ['kado', 'Kotak Kado'], ['pengaturan', 'Pengaturan'], ['cadangan', 'Cadangan'], ['panduan', 'Panduan']];
   U.ke = (hash) => { if (location.hash === hash) U.render(); else location.hash = hash; };
   const bacaRute = () => { const h = (location.hash || '#/beranda').replace(/^#\/?/, '').split('/'); S.rute = { hal: h[0] || 'beranda', id: h[1] ? decodeURIComponent(h[1]) : '', tab: h[2] || '' }; };
   U.render = async () => {
