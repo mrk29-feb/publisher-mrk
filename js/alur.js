@@ -60,7 +60,7 @@
       const o = penulisUtama(p); const out = [it('judul', 'Judul buku terisi', p.judul, { tab: 'ringkasan' })];
       out.push(it('penulis', PB.bookChapter(p) ? 'Editor buku dan penulis bab terdaftar' : 'Penulis terdaftar di proyek', PB.bookChapter(p) ? (p.penulis || []).length && (p.bab_penulis || []).length : (p.penulis || []).length, { tab: PB.bookChapter(p) ? 'naskah' : 'ringkasan' }));
       if (o) { const kurang = [['email', 'email'], ['wa', 'nomor WhatsApp']].filter(([k]) => !o[k]).map(([, t]) => t); out.push(it('kontak', kurang.length ? `Kontak ${nm(o)}: ${kurang.join(' dan ')} belum diisi` : `Kontak ${nm(o)} lengkap (email, WhatsApp)`, !kurang.length, { tombol: tombolPenulis(o) })); }
-      if (p.keu.model !== 'kurasi') out.push(it('layanan', p.layanan && p.layanan.id ? `Layanan dipilih: ${((S.set.layanan || { items: [] }).items.find((x) => x.id === p.layanan.id) || {}).nama || p.layanan.id}${p.layanan.promo ? ` (promo ${p.layanan.promo_nama} ${p.layanan.promo_persen}%)` : ''}` : 'Layanan yang dipilih penulis belum diisi', p.layanan && p.layanan.id, { tab: 'ringkasan' }));
+      if (p.keu.model !== 'kurasi') out.push(it('layanan', p.layanan && p.layanan.id ? `Layanan dipilih: ${((S.set.layanan || { items: [] }).items.find((x) => x.id === p.layanan.id) || {}).nama || p.layanan.id}${p.layanan.promo ? ` (promo ${p.layanan.promo_nama} ${p.layanan.promo_persen}%)` : ''}` : 'Layanan yang dipilih penulis belum diisi', p.layanan && p.layanan.id, { tab: 'ringkasan', wajib: p.keu.model !== 'gratis' }));
       out.push(it('naskah', PB.bookChapter(p) ? 'Naskah bab diunggah' : 'Naskah (.docx atau ZIP Novela) diunggah', PB.bookChapter(p) ? (p.bab_penulis || []).some((b) => b.naskah) : p.naskah, { tab: 'naskah' }));
       if (p.formulir && p.formulir.berkas && !p.naskah && !PB.bookChapter(p)) out.push(it('drive', 'Unduh naskah dari Google Drive (tautan formulir), lalu unggah di tab Naskah', false, { wajib: false, tautan: p.formulir.berkas }));
       return out;
@@ -105,7 +105,7 @@
     penyuntingan: (p) => [{ wa: 'revisi' }],
     proofreading: (p) => [{ dok: 'proofreading', label: 'Laporan proofreading' }],
     layout: (p) => [{ teks: 'Invoice dibuat otomatis dari layanan proyek saat tahap ini ditandai selesai (harga dari jumlah halaman final).' }, { wa: 'invoice' }],
-    persetujuan: (p) => [{ dok: 'kendali', label: 'Lembar kendali editorial' }, { wa: 'persetujuan' }, { wa: 'bayar' }],
+    persetujuan: (p) => (PB.bookChapter(p) ? (p.bab_penulis || []).filter((b) => !['ditolak', 'abstrak'].includes(b.status)).map((b) => ({ dok: 'perjanjianBersama', data: { bab: b.id }, label: 'Perjanjian dan Persetujuan Penerbitan bab ' + (b.judul || '').slice(0, 30) })) : [{ dok: 'perjanjianBersama', label: 'Perjanjian dan Persetujuan Penerbitan (ditandatangani penerbit dan semua penulis)' }]).concat([{ dok: 'kendali', label: 'Lembar kendali editorial (editor dan penerbit)' }, { wa: 'persetujuan' }, { wa: 'bayar' }]),
     isbn: (p) => (p.isbn.pakai ? [{ wa: 'spkk' }, { teks: 'SPKK versi penulis → SPKK final (blok penerbit ditempel) → satu PDF lampiran → e-meterai: di tab ISBN & Terbit, langkah "Berkas".' }, { wa: 'isbn_diajukan' }, { wa: 'isbn_terbit' }] : []),
     terbit: (p) => [{ teks: 'Halaman buku dengan tombol beli bertingkat (Google Play → toko langsung → WhatsApp) setelah "Perbarui website".' }, { wa: 'terbit' }],
     pascaterbit: (p) => [{ teks: 'Sertifikat penulis dan surat keterangan terbit (tab ISBN & Terbit → Pascaterbit).' }, { wa: 'sertifikat' }]
@@ -142,7 +142,7 @@
   const hasilHtml = (p, id) => {
     const W = root.PBPesanWa; const h = (HASIL[id] ? HASIL[id](p) : []);
     if (!h.length) return '';
-    return `<ul class="kecil">${h.map((x) => (x.dok ? `<li>${U.tombolFormat('dok', { jenis: x.dok }, esc(x.label) + ':')}</li>` : x.wa && W ? `<li>Pesan WhatsApp <b>${esc(W.namaPesan(x.wa))}</b> <button class="kecil" data-aksi="wa-pesan" data-kode="${x.wa}">Lihat & kirim</button></li>` : x.teks ? `<li>${esc(x.teks)}</li>` : '')).join('')}</ul>`;
+    return `<ul class="kecil">${h.map((x) => (x.dok ? `<li>${U.tombolFormat('dok', Object.assign({ jenis: x.dok }, x.data || {}), esc(x.label) + ':')}</li>` : x.wa && W ? `<li>Pesan WhatsApp <b>${esc(W.namaPesan(x.wa))}</b> <button class="kecil" data-aksi="wa-pesan" data-kode="${x.wa}">Lihat & kirim</button></li>` : x.teks ? `<li>${esc(x.teks)}</li>` : '')).join('')}</ul>`;
   };
   A.panelTahap = (p, id, opsi) => {
     opsi = opsi || {}; const t = D.TAHAPAN.find((x) => x.id === id); const b = A.butuh(p, id); const g = A.gerbangTahap(p, id); const kurang = b.filter((x) => !x.ok && x.wajib).length; const gk = g.filter((x) => !x.ok).length;

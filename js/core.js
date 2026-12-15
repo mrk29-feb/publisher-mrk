@@ -90,7 +90,9 @@
       persetujuan: { tanggal: '', catatan: '' }, checklist: {},
       hki: { pilih: false, status: 'belum', nomor: '', tanggal: '' },
       serah_simpan: { tanggal: '' },
-      keu: { model: 'berbayar', royalti_persen: null, harga_khusus: {} },
+      keu: { model: 'berbayar', royalti_persen: null, harga_khusus: {}, alasan_gratis: 'promosi', alasan_gratis_lain: '' },
+      // opsi dokumen: meterai pada perjanjian (bawaan mati), surat keterangan terbit per penulis (bawaan: satu surat untuk semua)
+      dok_opsi: { meterai: false, keterangan_per_penulis: false },
       layanan: { id: '', promo: false, promo_nama: '', promo_persen: 0, promo_tanggal: '' }, // layanan yang dipilih penulis (Website → Layanan) dan promo yang dikunci
       promosi: { kutipan: [], poin: [], cfc: {} },
       web: { tampil: false, slug: '' },

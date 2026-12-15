@@ -6,7 +6,7 @@
 (function (root) {
   'use strict';
   const D = {};
-  D.VERSI = '1.16.0';
+  D.VERSI = '1.17.0';
 
   // ------------------------------------------------------------------
   // Alur kerja satu buku. Tidak ada tahap yang mengunci tahap lain:
@@ -218,14 +218,14 @@
       { id: 'kemiripan', teks: 'Hasil cek kemiripan (Turnitin atau sejenisnya) sudah dicatat dan di bawah batas.' },
       { id: 'konflik', teks: 'Konflik kepentingan sudah dideklarasikan (termasuk bila penulis terkait dengan pemilik penerbit).' },
       { id: 'izin', teks: 'Gambar, tabel, dan kutipan panjang dari pihak lain sudah berizin atau bersumber jelas.' },
-      { id: 'perjanjian', teks: 'Perjanjian penerbitan sudah ditandatangani kedua pihak.' }
+      { id: 'perjanjian', teks: 'Perjanjian dan Persetujuan Penerbitan sudah ditandatangani penerbit dan semua penulis.' }
     ],
     novel: [
       { id: 'keaslian', teks: 'Surat pernyataan keaslian karya ditandatangani penulis.' },
       { id: 'ai', teks: 'Pernyataan penggunaan AI dari penulis sudah diterima dan dicantumkan bila perlu.' },
       { id: 'konten', teks: 'Naskah sesuai batas konten penerbit (tanpa konten dewasa eksplisit).' },
       { id: 'izin', teks: 'Tidak ada lirik lagu, kutipan panjang, atau gambar pihak lain tanpa izin.' },
-      { id: 'perjanjian', teks: 'Perjanjian penerbitan sudah ditandatangani kedua pihak.' }
+      { id: 'perjanjian', teks: 'Perjanjian dan Persetujuan Penerbitan sudah ditandatangani penerbit dan semua penulis.' }
     ]
   };
 
@@ -271,6 +271,14 @@ Perselisihan diselesaikan secara musyawarah. Bila tidak tercapai mufakat, kedua 
 Perjanjian ini dibuat rangkap dua dan masing-masing pihak memperoleh satu salinan yang berkekuatan hukum sama.`;
 
   D.TEKS_POLA = {
+    // centang di Google Form kirim naskah: persetujuan atas ketentuan umum sejak awal (perjanjian lengkap ditandatangani di akhir)
+    centang_form: 'Saya menyetujui ketentuan penerbitan {penerbit}.',
+    ketentuan_umum: `Ketentuan penerbitan {penerbit} (ringkas):
+1. Hak cipta tetap milik penulis. Penerbit hanya memperoleh hak menerbitkan dan menjual edisi elektronik (e-book) selama {masa} tahun sejak terbit, diperpanjang otomatis kecuali salah satu pihak memberi tahu paling lambat 30 hari sebelumnya.
+2. Penulis menjamin naskah asli, ditulis sendiri, tidak melanggar hak pihak lain, dan penggunaan AI dinyatakan dengan jujur.
+3. Biaya penerbitan dan royalti mengikuti paket yang disepakati, sebagaimana tercantum dalam invoice dan perjanjian.
+4. Naskah melalui penilaian, penyuntingan, dan pemeriksaan sebelum terbit. Penerbit dapat menolak naskah yang tidak layak.
+5. Sebelum terbit, penulis memeriksa PDF akhir dan menandatangani satu dokumen: Perjanjian dan Persetujuan Penerbitan, yang memuat ketentuan lengkapnya.`,
     keaslian: `Yang bertanda tangan di bawah ini menyatakan bahwa karya berjudul "{judul}" adalah karya asli saya/kami, ditulis sendiri, belum pernah diterbitkan dalam bentuk buku oleh pihak lain, tidak mengandung plagiat, dan tidak melanggar hak cipta pihak mana pun. Penggunaan kecerdasan buatan (AI) dalam penyusunan karya ini: {ai}. Apabila di kemudian hari terbukti pernyataan ini tidak benar, saya/kami bersedia menanggung segala akibat hukum yang timbul dan membebaskan penerbit dari segala tuntutan.`,
     persetujuan: `Saya/kami telah memeriksa berkas akhir buku berjudul "{judul}" (isi, tata letak, sampul, dan data di halaman hak cipta) dan menyetujuinya untuk diajukan ISBN dan diterbitkan oleh {penerbit}.`,
     keterangan_terbit: `Dengan ini {penerbit} menerangkan bahwa naskah berikut telah diterima dan {status_terbit}:`,

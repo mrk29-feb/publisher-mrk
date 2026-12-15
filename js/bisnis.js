@@ -54,7 +54,9 @@
 
   // ---------------- status invoice ----------------
   B.terbayar = (inv, keu) => keu.filter((x) => x.jenis === 'bayar' && x.invoice_id === inv.id).reduce((s, x) => s + n(x.jumlah), 0);
-  B.status = (inv, keu) => { if (inv.jenis_dok === 'penawaran') return 'penawaran'; if (inv.batal) return 'batal'; const t = B.terbayar(inv, keu); return t <= 0 ? 'belum' : t >= inv.total ? 'lunas' : 'sebagian'; };
+  // invoice layanan gratis (potongan 100%, total Rp0) otomatis dihitung lunas tanpa catatan pembayaran
+  B.gratis = (inv) => !!inv && (inv.baris || []).some((b) => n(b.qty) * n(b.harga) > 0) && B.total(inv) <= 0;
+  B.status = (inv, keu) => { if (inv.jenis_dok === 'penawaran') return 'penawaran'; if (inv.batal) return 'batal'; if (B.gratis(inv)) return 'lunas'; const t = B.terbayar(inv, keu); return t <= 0 ? 'belum' : t >= inv.total ? 'lunas' : 'sebagian'; };
   B.LABEL_STATUS = { penawaran: 'Penawaran', belum: 'Belum dibayar', sebagian: 'Dibayar sebagian', lunas: 'Lunas', batal: 'Batal' };
 
   // ---------------- royalti ----------------
@@ -148,7 +150,10 @@
     // Omzet tahun berjalan (pemantau batas PKP)
     const th = (sampai || PB.hariIni()).slice(0, 4);
     const omzetTahun = jumlah(kas.masuk, (x) => ['jasa', 'ebook', 'langsung'].includes(x.pos) && PB.iso(x.tanggal).slice(0, 4) === th);
-    return { dari, sampai, laba_rugi: { jasa, ebook, langsung, lain, pendapatan: pendapatanUsaha + lain, beban, royalti: royaltiBruto, total_beban: totalBeban, laba, pph_estimasi: Math.round(pph), ket_pph: ketPph, laba_bersih: Math.round(laba - pph) }, neraca, piutang, utang_royalti: utangRoyalti, arus, saldo_awal: saldoAwal, pph_masa: pphMasa, rekap_bulan: rekapBulan, royalti_penulis: royaltiPenulis, per_buku: daftarBuku, per_lini: Object.values(perLini), omzet_tahun: omzetTahun, batas_pkp: Number(pajak.batas_pkp), tahun: th };
+    // nilai layanan gratis (informasi, bukan pendapatan): invoice gratis dalam periode, per alasan
+    const gratisMap = {}; inv.filter((x) => x.jenis_dok !== 'penawaran' && !x.batal && B.gratis(x) && dalam(x.tanggal)).forEach((x) => { const lbl = (x.gratis && x.gratis.label) || 'lainnya'; const g = (gratisMap[lbl] = gratisMap[lbl] || { alasan: lbl, jumlah: 0, nilai: 0, buku: [] }); g.jumlah++; g.nilai += x.baris.reduce((a, b) => a + n(b.qty) * n(b.harga), 0); if (x.proyek_judul && !g.buku.includes(x.proyek_judul)) g.buku.push(x.proyek_judul); });
+    const gratis = Object.values(gratisMap).sort((a, b) => b.nilai - a.nilai);
+    return { dari, sampai, laba_rugi: { jasa, ebook, langsung, lain, pendapatan: pendapatanUsaha + lain, beban, royalti: royaltiBruto, total_beban: totalBeban, laba, pph_estimasi: Math.round(pph), ket_pph: ketPph, laba_bersih: Math.round(laba - pph) }, neraca, piutang, utang_royalti: utangRoyalti, arus, saldo_awal: saldoAwal, pph_masa: pphMasa, rekap_bulan: rekapBulan, royalti_penulis: royaltiPenulis, per_buku: daftarBuku, per_lini: Object.values(perLini), omzet_tahun: omzetTahun, batas_pkp: Number(pajak.batas_pkp), tahun: th, gratis };
   };
 
   // ---------------- CSV (pemisah titik koma; terbuka langsung di Excel Indonesia) ----------------

@@ -39,6 +39,22 @@ cek('penjualan langsung di laba rugi', L2.laba_rugi.langsung === 150000 && L2.la
 cek('neraca tetap seimbang', L2.neraca.seimbang && L2.neraca.kas === L.neraca.kas + 150000);
 cek('omzet termasuk langsung', L2.omzet_tahun === L.omzet_tahun + 150000);
 const r2 = B.hitungRoyalti(p, '2027-04', keu2, kamus, set); cek('royalti dari penjualan langsung', r2.dasar === 150000 && r2.dasar_langsung === 150000 && r2.baris[0].bruto === 26250);
+// v1.17: model gratis: invoice harga normal dipotong 100%, total Rp0, otomatis lunas, bukan pendapatan
+const pg = PB.proyekBaru({ id: 'bk2', judul: 'Promo', jenis: 'buku_referensi', penulis: [{ penulis_id: 'pn1', peran: 'penulis' }] }); pg.keu.model = 'gratis';
+cek('royalti gratis ikut setelan berbayar (bukan kurasi)', B.persenRoyalti(pg, set) === 35);
+const ivg = { id: 'ivg', jenis: 'invoice', jenis_dok: 'invoice', nomor: 'INV/009', tanggal: '2027-05-02', proyek_id: 'bk2', proyek_judul: 'Promo', penulis_id: 'pn1', baris: [{ nama: 'Paket', qty: 1, harga: 449000 }], diskon: 449000, gratis: { alasan: 'promosi', label: 'promosi' } }; ivg.total = B.total(ivg);
+cek('invoice gratis total Rp0', ivg.total === 0);
+cek('invoice gratis lunas tanpa bayar', B.status(ivg, []) === 'lunas' && B.gratis(ivg));
+cek('invoice kosong tidak dianggap gratis', !B.gratis({ baris: [], diskon: 0, total: 0 }) && B.status({ baris: [], diskon: 0, total: 0 }, []) === 'belum');
+const ivg2 = Object.assign({}, ivg, { id: 'ivg2', nomor: 'INV/010', proyek_judul: 'Karya', baris: [{ nama: 'Paket', qty: 2, harga: 100000 }], diskon: 200000, gratis: { alasan: 'karya_sendiri', label: 'karya sendiri penerbit' } }); ivg2.total = B.total(ivg2);
+const keu3 = keu2.concat([ivg, ivg2, { id: 'c9', jenis: 'biaya', kategori: 'reviewer', tanggal: '2027-05-03', jumlah: 50000, proyek_id: 'bk2' }]);
+const L3 = B.laporan(keu3, '2027-01-01', '2027-12-31', set, [p, pg]);
+cek('gratis tidak menambah pendapatan', L3.laba_rugi.pendapatan === L2.laba_rugi.pendapatan && L3.laba_rugi.jasa === L2.laba_rugi.jasa);
+cek('gratis tidak menambah omzet PKP', L3.omzet_tahun === L2.omzet_tahun);
+cek('biaya buku gratis tetap beban', L3.laba_rugi.total_beban === L2.laba_rugi.total_beban + 50000);
+cek('gratis bukan piutang', L3.piutang.length === L2.piutang.length);
+cek('tabel nilai layanan gratis per alasan', L3.gratis.length === 2 && L3.gratis[0].nilai === 449000 && L3.gratis[0].alasan === 'promosi' && L3.gratis[1].nilai === 200000);
+cek('laporan tanpa gratis: tabel kosong', L2.gratis.length === 0);
 cek('waLink', PB.waLink('0812 3456 789', 'a b') === 'https://wa.me/628123456789?text=a%20b');
 cek('csv', B.csv([['a;b', 'c"d'], [1, 2]]).includes('"a;b";"c""d"'));
 cek('terbilang', PB.terbilang(1250500) === 'Satu juta dua ratus lima puluh ribu lima ratus rupiah');

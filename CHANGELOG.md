@@ -1,5 +1,14 @@
 # Changelog — Publisher Studio MRK
 
+## v1.17.0 (2026-12-16)
+- **Satu dokumen untuk penulis: "Perjanjian dan Persetujuan Penerbitan".** Perjanjian dan persetujuan naskah akhir digabung, ditandatangani sekali oleh penerbit dan semua penulis (tabel penulis + porsi royalti). Book chapter: satu dokumen per bab. Salinan PDF yang identik dan ditandatangani terpisah tetap sah (klausul salinan). Perjanjian per penulis yang sudah ada tetap tampil sebagai "versi lama" dan tetap berlaku.
+- **Meterai opsional** (bawaan mati) lewat centang di tab Dokumen; meterai adalah bea dokumen, bukan syarat sah perjanjian.
+- **Lembar kendali editorial bagian D** tidak lagi berisi tabel tanda tangan penulis; diganti catatan, lembar ditandatangani editor dan penerbit.
+- **Surat keterangan terbit/penerimaan** bawaan satu surat untuk semua penulis; ada opsi per penulis (nama berkas memuat nama penulis). Book chapter tetap per bab.
+- **Teks centang Google Form** ("Saya menyetujui ketentuan penerbitan …" + ketentuan ringkas) di Pengaturan → Teks dokumen, siap disalin; formulir Call for Chapter otomatis memakainya.
+- **Model biaya Gratis** dengan alasan (promosi, karya sendiri, kerja sama, lainnya): invoice harga normal dengan potongan 100% berlabel, total Rp0, otomatis lunas, alur tidak tertahan. Tombol "Jadikan invoice gratis" untuk invoice yang belum dibayar. Laporan: tidak dihitung pendapatan, tabel terpisah "Nilai layanan gratis" per alasan; biaya produksi tetap tercatat.
+- Pesan WhatsApp, checklist, dan uji baru (tests/uji_dokumen.js) menyesuaikan.
+
 ## v1.16.0 (2026-12-15)
 - **Berkas ISBN tidak dikunci lagi.** SPKK bertanda tangan penulis bisa diunggah dan berkas disiapkan kapan saja; gerbang lunas/persetujuan kini hanya berlaku saat menandai "Siap diajukan" dan menyusun ZIP ISBN.
 - **Tanda tangan & stempel lebih kecil** sebagai posisi bawaan, dan tombol 👁 pratinjau untuk invoice dan kuitansi. Posisi yang sudah disimpan tetap dipakai; atur ulang lewat pratinjau bila perlu.

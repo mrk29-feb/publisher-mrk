@@ -21,6 +21,7 @@
     const p = el.dataset.proyek ? U.proyek(el.dataset.proyek) : null; const bab = p && el.dataset.bab ? p.bab_penulis.find((x) => x.id === el.dataset.bab) : null;
     const pen = bab ? bab.korespondensi_id || (bab.penulis_ids || [])[0] : p ? ((p.penulis || []).find((x) => x.peran !== 'editor') || (p.penulis || [])[0] || {}).penulis_id : '';
     S.tmp = S.tmp || {}; S.tmp.inv = { id: PB.id('iv'), jenis: 'invoice', jenis_dok: el.dataset.dok || 'invoice', tanggal: PB.hariIni(), jatuh_tempo: PB.tambahHari(PB.hariIni(), 14), proyek_id: p ? p.id : '', proyek_judul: p ? p.judul : '', bab_id: bab ? bab.id : '', penulis_id: pen || '', ditujukan: { nama: '', alamat: '' }, baris: p ? BS.usulanBaris(p, S.set, { bab }) : [], diskon: 0, catatan: '' };
+    if (p && S.tmp.inv.jenis_dok !== 'penawaran') HB.jadikanGratis(S.tmp.inv, p);
     modalInvoice();
   };
   const modalInvoice = () => {
@@ -29,7 +30,7 @@
       <div class="grid2"><label>Buku<select data-ikat="tmp:inv.proyek_id">${U.opsiProyek(v.proyek_id, '— tanpa proyek —')}</select></label><label>Kepada (penulis)<select data-ikat="tmp:inv.penulis_id">${U.opsiPenulis(v.penulis_id, '— pilih atau isi institusi di bawah —')}</select></label></div>
       <div class="grid2">${U.f.teks('Atau institusi (mis. LPPM)', 'tmp:inv.ditujukan.nama', v.ditujukan.nama)}${U.f.teks('Alamat institusi', 'tmp:inv.ditujukan.alamat', v.ditujukan.alamat)}</div>
       <table class="tabel"><tr><th>Uraian</th><th>Jumlah</th><th>Harga</th><th class="kanan">Subtotal</th><th></th></tr>${v.baris.map((b, i) => `<tr><td><input data-ikat="tmp:inv.baris.${i}.nama" value="${esc(b.nama)}"><input data-ikat="tmp:inv.baris.${i}.catatan" value="${esc(b.catatan || '')}" placeholder="keterangan" class="kecil"></td><td><input type="number" data-ikat="tmp:inv.baris.${i}.qty" data-tipe="angka" value="${b.qty}" style="max-width:70px"></td><td><input type="number" data-ikat="tmp:inv.baris.${i}.harga" data-tipe="angka" value="${b.harga}" style="max-width:130px"></td><td class="kanan">${rp(b.qty * b.harga)}</td><td><button class="kecil bahaya" data-aksi="inv-hapus-baris" data-i="${i}">×</button></td></tr>`).join('')}
-      <tr><td colspan="3" class="kanan">Potongan</td><td><input type="number" data-ikat="tmp:inv.diskon" data-tipe="angka" value="${v.diskon || 0}" style="max-width:130px"></td><td></td></tr><tr class="total"><td colspan="3" class="kanan">Total</td><td class="kanan">${rp(total)}</td><td></td></tr></table>
+      <tr><td colspan="3" class="kanan">${esc(v.diskon_label || 'Potongan')}</td><td><input type="number" data-ikat="tmp:inv.diskon" data-tipe="angka" value="${v.diskon || 0}" style="max-width:130px"></td><td></td></tr><tr class="total"><td colspan="3" class="kanan">Total</td><td class="kanan">${rp(total)}</td><td></td></tr></table>
       <div class="baris"><select id="inv-item">${BS.harga(S.set).map((h) => `<option value="${h.id}">${esc(h.nama)} (${rp(h.harga)})</option>`).join('')}<option value="_bebas">Baris bebas</option></select><button class="kecil" data-aksi="inv-tambah-baris">+ Tambah baris</button><button class="kecil" data-aksi="inv-hitung">Hitung ulang total</button></div>
       ${U.f.area('Catatan di invoice', 'tmp:inv.catatan', v.catatan, { baris: 2 })}
       <div class="aksi"><button class="utama" data-aksi="inv-simpan">Simpan & beri nomor</button></div>`, { lebar: true });
@@ -56,7 +57,7 @@
   HB.invoiceOtomatis = async (p, opsi) => {
     opsi = opsi || {}; const out = []; if (!p || (p.keu && p.keu.model === 'kurasi')) return { dibuat: out, alasan: 'model kurasi (tanpa biaya)' };
     if (!BS.layananProyek(p, S.set)) return { dibuat: out, alasan: 'layanan proyek belum dipilih (tab Ringkasan)' };
-    const baru = async (pen, u, bab) => { const v = { id: PB.id('iv'), jenis: 'invoice', jenis_dok: 'invoice', otomatis: true, tanggal: PB.hariIni(), jatuh_tempo: PB.tambahHari(PB.hariIni(), 7), proyek_id: p.id, proyek_judul: p.judul, bab_id: bab ? bab.id : '', penulis_id: pen || '', ditujukan: { nama: '', alamat: '' }, baris: u.baris, diskon: u.diskon, catatan: u.catatan }; v.total = BS.total(v); v.nomor = await U.nomor('invoice', v.tanggal); await simpanKeu(v); out.push(v); };
+    const baru = async (pen, u, bab) => { const v = { id: PB.id('iv'), jenis: 'invoice', jenis_dok: 'invoice', otomatis: true, tanggal: PB.hariIni(), jatuh_tempo: PB.tambahHari(PB.hariIni(), 7), proyek_id: p.id, proyek_judul: p.judul, bab_id: bab ? bab.id : '', penulis_id: pen || '', ditujukan: { nama: '', alamat: '' }, baris: u.baris, diskon: u.diskon, catatan: u.catatan }; HB.jadikanGratis(v, p); v.total = BS.total(v); v.nomor = await U.nomor('invoice', v.tanggal); await simpanKeu(v); out.push(v); };
     if (PB.bookChapter(p)) {
       const aktif = (p.bab_penulis || []).filter((x) => !['ditolak', 'abstrak'].includes(x.status));
       for (let i = 0; i < aktif.length; i++) { const b = aktif[i]; if (S.keu.some((x) => x.jenis === 'invoice' && x.bab_id === b.id && !x.batal)) continue; const pen = b.korespondensi_id || (b.penulis_ids || [])[0]; if (!pen) continue; await baru(pen, BS.usulanLayanan(p, S.set, { bab: b, pertama: i === 0 })); }
@@ -66,14 +67,29 @@
     }
     return { dibuat: out };
   };
+  // model gratis: invoice tetap memuat harga normal, lalu dipotong 100% dengan alasan; total Rp0 dan otomatis lunas
+  HB.jadikanGratis = (v, p) => {
+    if (!p || !p.keu || p.keu.model !== 'gratis') return v;
+    const sub = v.baris.reduce((a, b) => a + (Number(b.qty) || 0) * (Number(b.harga) || 0), 0); const label = DK.labelGratis(p.keu);
+    v.diskon = sub; v.diskon_label = `Potongan layanan gratis (${label}) 100%`; v.gratis = { alasan: p.keu.alasan_gratis || 'promosi', label };
+    v.catatan = `Layanan gratis (${label}): seluruh biaya dibebaskan, tidak ada pembayaran yang perlu dilakukan.`; v.total = BS.total(v); return v;
+  };
+  // proyek yang diubah ke model gratis setelah invoicenya dibuat: invoice yang belum dibayar sama sekali ikut digratiskan
+  AKSI['inv-gratiskan'] = async (el) => {
+    const p = U.proyek(el.dataset.proyek) || S.pk; if (!p || p.keu.model !== 'gratis') return;
+    const daftar = S.keu.filter((x) => x.jenis === 'invoice' && x.proyek_id === p.id && !x.batal && x.jenis_dok !== 'penawaran' && !BS.gratis(x) && BS.terbayar(x, S.keu) <= 0);
+    for (const v of daftar) { HB.jadikanGratis(v, p); await simpanKeu(v); }
+    U.toast(daftar.length ? `${daftar.length} invoice dijadikan gratis (total Rp0, lunas).` : 'Tidak ada invoice yang perlu diubah.', daftar.length ? 'ok' : 'peringatan'); U.renderTetap();
+  };
   AKSI['inv-otomatis'] = async (el) => { const p = U.proyek(el.dataset.proyek); const r = await HB.invoiceOtomatis(p); U.toast(r.dibuat.length ? `${r.dibuat.length} invoice dibuat dari layanan proyek: ${r.dibuat.map((x) => x.nomor).join(', ')}.` : 'Tidak ada invoice baru: ' + (r.alasan || 'semua sudah punya invoice') + '.', r.dibuat.length ? 'ok' : 'peringatan'); U.renderTetap(); };
   // status pembayaran proyek: lunas bila semua invoice (bukan penawaran/batal) lunas dan minimal ada satu; model kurasi = tidak perlu bayar
   HB.statusBayar = (p) => {
     if (p.keu && p.keu.model === 'kurasi') return { ok: true, teks: 'Model kurasi: tanpa biaya dari penulis', inv: [] };
     const inv = S.keu.filter((x) => x.jenis === 'invoice' && x.proyek_id === p.id && !x.batal && x.jenis_dok !== 'penawaran');
+    if (!inv.length && p.keu && p.keu.model === 'gratis') return { ok: true, teks: `Layanan gratis (${DK.labelGratis(p.keu)}): tanpa pembayaran`, inv };
     if (!inv.length) return { ok: false, teks: 'Invoice belum dibuat', inv };
     const belum = inv.filter((x) => BS.status(x, S.keu) !== 'lunas'); const sisa = belum.reduce((a, x) => a + x.total - BS.terbayar(x, S.keu), 0);
-    return belum.length ? { ok: false, teks: `${belum.length} invoice belum lunas (${belum.map((x) => x.nomor).join(', ')}), sisa ${rp(sisa)}`, inv, belum } : { ok: true, teks: `Lunas (${inv.map((x) => x.nomor).join(', ')})`, inv };
+    return belum.length ? { ok: false, teks: `${belum.length} invoice belum lunas (${belum.map((x) => x.nomor).join(', ')}), sisa ${rp(sisa)}${p.keu && p.keu.model === 'gratis' ? '. Proyek ini memakai model Gratis: buka Ringkasan → Jadikan invoice gratis' : ''}`, inv, belum } : { ok: true, teks: `Lunas (${inv.map((x) => x.nomor).join(', ')})`, inv };
   };
   const cari = (id) => S.keu.find((x) => x.id === id);
   const ctxKeu = () => ({ profil: S.set.profil, set: S.set, kamus: U.kamus(), pakai_ttd: !!(S.tmp && S.tmp.pakai_ttd) });
@@ -212,6 +228,7 @@
       <div><div class="panel"><h2>Neraca per ${PB.tanggalID(sampai)}</h2><table class="tabel"><tr class="sub"><td colspan="2">Aset</td></tr><tr><td>Kas & bank</td><td class="kanan">${rp(nr.kas)}</td></tr><tr class="total"><td>Jumlah aset</td><td class="kanan">${rp(nr.total_aset)}</td></tr>
         <tr class="sub"><td colspan="2">Kewajiban & ekuitas</td></tr><tr><td>Utang PPh yang dipotong (belum disetor)</td><td class="kanan">${rp(nr.utang_pph)}</td></tr><tr><td>Modal disetor</td><td class="kanan">${rp(nr.modal)}</td></tr><tr><td>Laba ditahan (setelah PPh badan disetor)</td><td class="kanan">${rp(nr.laba_ditahan)}</td></tr><tr><td>Pengambilan pemilik</td><td class="kanan">(${rp(nr.prive)})</td></tr><tr class="total"><td>Jumlah</td><td class="kanan">${rp(nr.total_pasiva)}</td></tr></table>${nr.seimbang ? '<p class="hijau kecil">✓ Seimbang</p>' : '<p class="merah">Tidak seimbang; periksa catatan.</p>'}
         <p class="kecil">Tidak dicatat dalam cash basis (informasi): piutang ${rp(L.piutang.reduce((s, x) => s + x.sisa, 0))}, royalti terutang ${rp(L.utang_royalti.reduce((s, x) => s + x.neto, 0))}.</p></div>
+      ${L.gratis && L.gratis.length ? `<div class="panel"><h2>Nilai layanan gratis</h2><table class="tabel"><tr><th>Alasan</th><th class="kanan">Invoice</th><th class="kanan">Nilai layanan</th></tr>${L.gratis.map((g) => `<tr><td>${esc(g.alasan)}<div class="kecil">${esc(g.buku.join('; '))}</div></td><td class="kanan">${g.jumlah}</td><td class="kanan">${rp(g.nilai)}</td></tr>`).join('')}<tr class="total"><td>Jumlah</td><td class="kanan">${L.gratis.reduce((a, g) => a + g.jumlah, 0)}</td><td class="kanan">${rp(L.gratis.reduce((a, g) => a + g.nilai, 0))}</td></tr></table><p class="kecil">Informasi saja: layanan gratis tidak menambah pendapatan, omzet PKP, maupun estimasi pajak. Biaya buku tetap tercatat sebagai beban.</p></div>` : ''}
       <div class="panel"><h2>Batas PKP ${L.tahun}</h2><p>Peredaran bruto tahun berjalan <b>${rp(L.omzet_tahun)}</b> dari batas ${rp(L.batas_pkp)}</p>${U.batang(L.omzet_tahun, L.batas_pkp, pkp > 0.9 ? 'bahaya' : pkp > 0.7 ? 'awas' : '')}</div></div></div>
       <div class="grid2"><div class="panel"><h2>Arus kas</h2><table class="tabel"><tr><th>Bulan</th><th class="kanan">Masuk</th><th class="kanan">Keluar</th><th class="kanan">Saldo</th></tr><tr><td>Saldo awal</td><td></td><td></td><td class="kanan">${rp(L.saldo_awal)}</td></tr>${L.arus.map((b) => `<tr><td>${PB.bulanID(b.bulan)}</td><td class="kanan">${rp(b.masuk)}</td><td class="kanan">${rp(b.keluar)}</td><td class="kanan">${rp(b.saldo)}</td></tr>`).join('')}</table></div>
       <div class="panel"><h2>Piutang (invoice belum lunas)</h2>${L.piutang.length ? `<table class="tabel"><tr><th>Nomor</th><th>Kepada</th><th>Jatuh tempo</th><th class="kanan">Sisa</th></tr>${L.piutang.map((x) => `<tr><td>${esc(x.nomor)}</td><td>${esc((x.ditujukan && x.ditujukan.nama) || PB.namaLengkap(kamus[x.penulis_id]))}</td><td class="${x.jatuh_tempo && x.jatuh_tempo < PB.hariIni() ? 'merah' : ''}">${PB.tanggalID(x.jatuh_tempo)}</td><td class="kanan">${rp(x.sisa)}</td></tr>`).join('')}</table>` : '<p class="kosong">Tidak ada.</p>'}
@@ -234,6 +251,7 @@
       piutang: [['Nomor', 'Tanggal', 'Jatuh tempo', 'Kepada', 'Buku', 'Total', 'Terbayar', 'Sisa'], ...L.piutang.map((x) => [x.nomor, x.tanggal, x.jatuh_tempo, (x.ditujukan && x.ditujukan.nama) || PB.namaLengkap(kamus[x.penulis_id]), x.proyek_judul, x.total, x.terbayar, x.sisa])],
       royalti_terutang: [['Penulis', 'Buku', 'Periode', 'Bruto', 'PPh', 'Neto'], ...L.utang_royalti.map((x) => [PB.namaLengkap(kamus[x.penulis_id]), x.proyek_judul, x.periode, x.bruto, x.pph, x.neto])],
       pph_dipotong: [['Bulan', 'Tanggal bayar', 'Penulis', 'NPWP/NIK', 'Bruto', 'PPh'], ...L.pph_masa.map((x) => [x.bulan, x.tanggal, PB.namaLengkap(kamus[x.penulis_id]), (kamus[x.penulis_id] || {}).npwp || '', x.bruto, x.pph])],
+      layanan_gratis: [['Alasan', 'Buku', 'Jumlah invoice', 'Nilai layanan'], ...(L.gratis || []).map((g) => [g.alasan, g.buku.join('; '), String(g.jumlah), g.nilai])],
       per_buku: [['Buku', 'Jasa', 'E-book', 'Biaya', 'Royalti', 'Hasil'], ...L.per_buku.map((x) => [x.proyek_id === '_umum' ? 'Umum' : ((U.proyek(x.proyek_id) || {}).judul || x.proyek_id), x.jasa, x.ebook, x.biaya, x.royalti, x.laba])]
     };
   };
@@ -242,7 +260,7 @@
   AKSI['lap-pdf'] = async () => {
     const L = S.tmp.lap; const t = tabelLaporan(L, U.kamus()); const fmt = (rows) => rows.map((r, i) => r.map((c) => (i > 0 && typeof c === 'number' ? { teks: rp(c), rata: 'kanan' } : String(c == null ? '' : c))));
     const blok = [{ t: 'judul', teks: 'LAPORAN KEUANGAN' }, { t: 'nomor', teks: `${S.set.profil.nama_pt} · ${PB.tanggalID(L.dari)} s.d. ${PB.tanggalID(L.sampai)} · cash basis` }];
-    [['Laba rugi', 'laba_rugi', [0.7, 0.3]], ['Neraca per ' + PB.tanggalID(L.sampai), 'neraca', [0.7, 0.3]], ['Rekap per bulan', 'rekap_bulanan', null], ['Arus kas', 'arus_kas', null], ['Royalti per penulis', 'royalti_per_penulis', null], ['Piutang', 'piutang', null], ['Royalti terutang', 'royalti_terutang', null], ['PPh dipotong dari royalti', 'pph_dipotong', null], ['Per buku', 'per_buku', null]].forEach(([j, k, l]) => { if (t[k].length < 2) return; blok.push({ t: 'p', teks: `**${j}**`, sebelum: 8, sesudah: 2 }); blok.push({ t: 'tabel', kepala: true, lebar: l, ukuran: 8.5, baris: fmt(t[k]) }); });
+    [['Laba rugi', 'laba_rugi', [0.7, 0.3]], ['Neraca per ' + PB.tanggalID(L.sampai), 'neraca', [0.7, 0.3]], ['Rekap per bulan', 'rekap_bulanan', null], ['Arus kas', 'arus_kas', null], ['Royalti per penulis', 'royalti_per_penulis', null], ['Piutang', 'piutang', null], ['Royalti terutang', 'royalti_terutang', null], ['PPh dipotong dari royalti', 'pph_dipotong', null], ['Per buku', 'per_buku', null], ['Nilai layanan gratis (bukan pendapatan)', 'layanan_gratis', null]].forEach(([j, k, l]) => { if (t[k].length < 2) return; blok.push({ t: 'p', teks: `**${j}**`, sebelum: 8, sesudah: 2 }); blok.push({ t: 'tabel', kepala: true, lebar: l, ukuran: 8.5, baris: fmt(t[k]) }); });
     blok.push({ t: 'p', teks: `__Estimasi PPh badan: ${L.laba_rugi.ket_pph} Angka ini estimasi, bukan perhitungan SPT.__`, ukuran: 8.5 });
     const b = await U.sibuk('Membuat PDF…', () => DK.pdf({ judul: 'Laporan Keuangan', blok }, S.set.profil)); if (b) U.unduh(b, `Laporan keuangan ${L.dari} sd ${L.sampai}.pdf`);
   };

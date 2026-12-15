@@ -11,6 +11,8 @@
   if (!AKSI['salin-teks']) AKSI['salin-teks'] = (el) => U.salinTeks(el.dataset.teks);
 
   // ======================================================================
+  // teks centang persetujuan dan ketentuan ringkas (Pengaturan → Teks dokumen), dipakai formulir call for chapter
+  const teksForm = (k, pr) => PB.isi((S.set.teks_pola && S.set.teks_pola[k]) || (root.PB_DATA.TEKS_POLA || {})[k] || '', { penerbit: pr.merek || pr.nama_pt || 'penerbit', masa: S.set.masa_lisensi || 5 });
   // CSV (Google Form → Google Sheet → unduh .csv)
   // ======================================================================
   U.uraiCsv = (t) => {
@@ -298,7 +300,7 @@ function keluar_(o) {
   };
   HW.skripForm = (p, pr) => {
     const c = p.cfc; const tema = c.tema || p.judul; const url = PB.urlCfc(p, pr); let zona = 'Asia/Makassar'; try { zona = Intl.DateTimeFormat().resolvedOptions().timeZone || zona; } catch (e) { /* abaikan */ }
-    const konfig = { judul: tema, penerbit: pr.merek || '', deskripsi: c.deskripsi || '', model: c.model, bab: c.subtema.map((s) => ({ nama: s.nama, kuota: Number(s.kuota) || 1, deskripsi: s.deskripsi || '' })), batas: c.jadwal.abstrak || '', slotUrl: url ? url + 'slot.json' : '', halaman: url || '', panjang: c.panjang || '', sitasi: c.sitasi || '', zona };
+    const konfig = { judul: tema, penerbit: pr.merek || '', deskripsi: c.deskripsi || '', model: c.model, bab: c.subtema.map((s) => ({ nama: s.nama, kuota: Number(s.kuota) || 1, deskripsi: s.deskripsi || '' })), batas: c.jadwal.abstrak || '', slotUrl: url ? url + 'slot.json' : '', halaman: url || '', panjang: c.panjang || '', sitasi: c.sitasi || '', zona, centang: teksForm('centang_form', pr), ketentuan: teksForm('ketentuan_umum', pr) };
     return `/**
  * Formulir call for chapter "${tema.replace(/\*\//g, '')}"
  * Dibuat oleh Publisher Studio MRK pada ${PB.tanggalID(PB.hariIni())}.
@@ -321,7 +323,7 @@ function buatFormulir() {
   form.addListItem().setTitle(JUDUL_PILIHAN).setRequired(true).setChoiceValues(['(memuat…)']);
   form.addTextItem().setTitle(KONFIG.model === 'tertutup' ? 'Judul tulisan (opsional, kosongkan bila sama dengan bab)' : 'Judul bab yang diusulkan').setRequired(KONFIG.model !== 'tertutup');
   form.addParagraphTextItem().setTitle('Abstrak (150–250 kata)').setRequired(true);
-  form.addCheckboxItem().setTitle('Persetujuan').setChoiceValues(['Naskah asli, belum pernah diterbitkan, dan saya bersedia mengikuti ketentuan penerbit.']).setRequired(true);
+  form.addCheckboxItem().setTitle('Persetujuan').setHelpText(KONFIG.ketentuan || '').setChoiceValues([KONFIG.centang || 'Saya menyetujui ketentuan penerbitan.']).setRequired(true);
   const ss = SpreadsheetApp.create('Jawaban: Call for Chapter ' + KONFIG.judul);
   form.setDestination(FormApp.DestinationType.SPREADSHEET, ss.getId());
   PROP.setProperty('FORM_ID', form.getId());

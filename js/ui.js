@@ -40,6 +40,8 @@
     if (root.PBLayanan) { const lama = JSON.stringify(S.set.layanan || null); S.set.layanan = root.PBLayanan.siapkan(S.set.layanan); if (JSON.stringify(S.set.layanan) !== lama) await Store.simpan('layanan', S.set.layanan); if (root.PBLayanan.sinkronHarga(S.set)) await Store.simpan('harga', S.set.harga); }
     S.set.pajak = Object.assign({}, D.PAJAK_BAWAAN, S.set.pajak || {}); S.set.royalti = Object.assign({}, D.ROYALTI_BAWAAN, S.set.royalti || {});
     if (!S.set.checklist) S.set.checklist = PB.salin(D.CHECKLIST);
+    // v1.17: teks bawaan checklist perjanjian mengikuti dokumen gabungan (teks yang sudah diubah sendiri tidak disentuh)
+    Object.values(S.set.checklist).forEach((d) => (d || []).forEach((x) => { if (x.id === 'perjanjian' && x.teks === 'Perjanjian penerbitan sudah ditandatangani kedua pihak.') x.teks = 'Perjanjian dan Persetujuan Penerbitan sudah ditandatangani penerbit dan semua penulis.'; }));
     S.set.kamus = S.set.kamus || []; S.set.nomor = S.set.nomor || {}; S.set.tenggat = Object.assign({}, D.TENGGAT, S.set.tenggat || {}); S.set.masa_lisensi = S.set.masa_lisensi || 5;
     S.set.teks_pola = Object.assign({}, D.TEKS_POLA, S.set.teks_pola || {});
   };

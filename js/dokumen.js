@@ -265,24 +265,83 @@
     const tgl = PB.keTanggal(c.tanggal); const data = { nomor, penerbit: profil.merek, pt: profil.nama_pt, direktur: profil.direktur, alamat_penerbit: [profil.alamat, profil.kota].filter(Boolean).join(', '), penulis: PB.namaLengkap(o), alamat_penulis: o.alamat || '....................', judul: judulLengkap(p), jenis: PB.jenis(p).nama, masa: set.masa_lisensi || 5, royalti, tanggal: `${PB.HARI[tgl.getDay()]}, ${PB.tanggalID(tgl)}`, kota: profil.kota, harga: c.harga ? PB.rupiah(c.harga) + ' sesuai invoice' : (p.keu.model === 'kurasi' ? 'Rp0 (tanpa biaya, model kurasi)' : 'sebagaimana tercantum dalam invoice yang diterbitkan PENERBIT') };
     let isiP = PB.isi(set.perjanjian || D.PERJANJIAN, data);
     // model tanpa royalti: penulis membayar jasa; seluruh pendapatan penjualan menjadi pendapatan penerbit
+    { const biaya = kalimatBiaya(p, c.harga); if (biaya) isiP = isiP.replace(/PENULIS membayar biaya penerbitan[^\n]*/, biaya); }
     if (p.keu.model === 'tanpa_royalti') isiP = isiP.replace(/PENERBIT membayar royalti kepada PENULIS[^\n]*/, 'PENULIS tidak menerima royalti. Seluruh pendapatan dari penjualan edisi elektronik menjadi pendapatan PENERBIT, sesuai paket layanan yang dipilih PENULIS.').replace(/\s*Bila PENERBIT tidak membayar royalti[^\n]*?\./, '');
     const teks = isiP.split('\n');
     const blok = []; teks.forEach((ln, i) => { const s = ln.trim(); if (i === 0) blok.push({ t: 'judul', teks: s, sebelum: 4 }); else if (/^Nomor:/.test(s)) blok.push({ t: 'nomor', teks: s }); else if (/^Pasal \d+/.test(s)) blok.push({ t: 'p', teks: s, tebal: true, rata: 'tengah', sebelum: 6, sesudah: 2 }); else if (s) blok.push({ t: 'p', teks: s }); });
     blok.push({ t: 'ttd', kolom: [{ atas: 'PENERBIT', jabatan: `${profil.jabatan || 'Direktur'} ${profil.nama_pt || ''}`, kunci: 'penerbit', nama: profil.direktur, ttd: c.pakai_ttd ? (profil.ttd || '') : undefined, stempel: c.pakai_ttd ? true : undefined }, { kunci: 'penulis', atas: 'PENULIS', jabatan: ' ', nama: PB.namaLengkap(o), materai: true }] });
     return { judul: 'Perjanjian Penerbitan', judul_berkas: `Perjanjian Penerbitan - ${o.nama} - ${p.judul}`, blok };
   };
+  // Label alasan layanan gratis (dipakai di perjanjian, invoice, laporan)
+  Dk.ALASAN_GRATIS = { promosi: 'promosi', karya_sendiri: 'karya sendiri penerbit', kerja_sama: 'kerja sama', lainnya: 'lainnya' };
+  Dk.labelGratis = (keu) => { keu = keu || {}; const a = keu.alasan_gratis || 'promosi'; return a === 'lainnya' ? ((keu.alasan_gratis_lain || '').trim() || 'lainnya') : (Dk.ALASAN_GRATIS[a] || a); };
+  // Kalimat Pasal 3 (biaya) sesuai model: berbayar, kurasi, atau gratis
+  const kalimatBiaya = (p, harga) => {
+    const m = p.keu.model;
+    if (m === 'gratis') return `PENULIS tidak dikenai biaya penerbitan. ${harga ? `Nilai layanan sebesar ${PB.rupiah(harga)} dibebaskan seluruhnya oleh PENERBIT` : 'Seluruh layanan penerbitan dibebaskan oleh PENERBIT'} (layanan gratis: ${Dk.labelGratis(p.keu)}).`;
+    if (m === 'kurasi') return 'PENULIS tidak dikenai biaya penerbitan (model kurasi).';
+    return null;
+  };
+  // Perjanjian dan Persetujuan Penerbitan: SATU dokumen per buku (book chapter: per bab) yang ditandatangani
+  // penerbit dan semua penulis. Menggabungkan perjanjian penerbitan dan persetujuan naskah akhir.
+  // o = { penulis: [orang penanda tangan], bab (book chapter) }
+  Dk.perjanjianBersama = (p, c, o) => {
+    const { profil, set, nomor } = c; const kamus = c.kamus || {}; const bab = o.bab || null; const opsi = p.dok_opsi || {};
+    const orang = (o.penulis || []).filter(Boolean); const banyak = orang.length > 1; const tanpaRoyalti = p.keu.model === 'tanpa_royalti';
+    const royalti = p.keu.royalti_persen != null && p.keu.royalti_persen !== '' ? p.keu.royalti_persen : (p.keu.model === 'kurasi' ? (set.royalti || D.ROYALTI_BAWAAN).kurasi_persen : (set.royalti || D.ROYALTI_BAWAAN).berbayar_persen);
+    const BS = root.PBBisnis; const porsi = {}; if (BS && BS.penerimaRoyalti && !tanpaRoyalti) BS.penerimaRoyalti(p).forEach((r) => { porsi[r.penulis_id] = r.porsi; });
+    const fmtPorsi = (x) => (x == null ? '-' : (Math.round(x * 100) / 100).toLocaleString('id-ID') + '%');
+    const tgl = PB.keTanggal(c.tanggal);
+    const data = { nomor, penerbit: profil.merek, pt: profil.nama_pt, direktur: profil.direktur, alamat_penerbit: [profil.alamat, profil.kota].filter(Boolean).join(', '), penulis: orang.map(PB.namaLengkap).join(', ') || '....................', alamat_penulis: (orang[0] && orang[0].alamat) || '....................', judul: bab ? bab.judul : judulLengkap(p), jenis: bab ? `bab dalam buku ${judulLengkap(p)}` : PB.jenis(p).nama, masa: set.masa_lisensi || 5, royalti, tanggal: `${PB.HARI[tgl.getDay()]}, ${PB.tanggalID(tgl)}`, kota: profil.kota, harga: c.harga ? PB.rupiah(c.harga) + ' sesuai invoice' : 'sebagaimana tercantum dalam invoice yang diterbitkan PENERBIT' };
+    let pola = set.perjanjian || D.PERJANJIAN;
+    // pihak kedua: banyak penulis ditulis sebagai tabel
+    if (banyak) pola = pola.split('\n').map((ln) => (/\{penulis\}/.test(ln) && /\{alamat_penulis\}/.test(ln) ? (ln.match(/^\s*\d+\.\s*/) || [''])[0] + 'Para penulis yang namanya tercantum dalam tabel berikut, masing-masing bertindak untuk dirinya sendiri (selanjutnya bersama-sama disebut PENULIS).\n[[TABEL_PENULIS]]' : ln)).join('\n');
+    let isiP = PB.isi(pola, data);
+    if (banyak) isiP = isiP.replace(/\bKedua pihak\b/g, 'Para pihak').replace(/\bkedua pihak\b/g, 'para pihak');
+    isiP = isiP.replace(/^(\s*)PERJANJIAN PENERBITAN/, '$1PERJANJIAN DAN PERSETUJUAN PENERBITAN');
+    const biaya = kalimatBiaya(p, c.harga); if (biaya) isiP = isiP.replace(/PENULIS membayar biaya penerbitan[^\n]*/, biaya);
+    if (tanpaRoyalti) isiP = isiP.replace(/PENERBIT membayar royalti kepada PENULIS[^\n]*/, 'PENULIS tidak menerima royalti. Seluruh pendapatan dari penjualan edisi elektronik menjadi pendapatan PENERBIT, sesuai paket layanan yang dipilih PENULIS.').replace(/\s*Bila PENERBIT tidak membayar royalti[^\n]*?\./, '');
+    else if (banyak || bab) isiP = isiP.replace(/(PENERBIT membayar royalti kepada PENULIS[^\n]*)/, (m) => m + (bab ? ' Royalti buku dibagi kepada seluruh penulis bab; porsi tiap penulis bab ini tercantum pada tabel pihak di atas.' : ' Royalti dibagi kepada para penulis menurut porsi pada tabel pihak di atas.'));
+    // pasal persetujuan naskah akhir disisipkan sebelum kalimat penutup
+    const nomorPasal = (isiP.match(/^\s*Pasal (\d+)/gm) || []).map((x) => +x.replace(/\D/g, '')); const nPasal = (nomorPasal.length ? Math.max(...nomorPasal) : 0) + 1;
+    const L = p.layout || {}; const setuju = p.persetujuan && p.persetujuan.tanggal;
+    const pasalSetuju = [`Pasal ${nPasal}. Persetujuan Naskah Akhir`, `PENULIS telah memeriksa berkas akhir ${bab ? 'bab dan buku' : 'buku'}${L.halaman_total ? ` (PDF final ${L.halaman_total} halaman${L.tanggal ? ', dibuat ' + PB.tanggalID(L.tanggal) : ''})` : ''} dan menyetujuinya untuk ${p.isbn && p.isbn.pakai ? 'diajukan ISBN dan ' : ''}diterbitkan oleh PENERBIT, meliputi:`, '[[DAFTAR_SETUJU]]', (setuju ? `Persetujuan ini juga telah disampaikan PENULIS pada ${PB.tanggalID(setuju)}. ` : '') + 'Perubahan setelah persetujuan ini hanya dilakukan atas permintaan atau persetujuan tertulis PENULIS; pesan WhatsApp atau email sudah dianggap tertulis.'];
+    const penutup = banyak
+      ? 'Perjanjian ini dibuat dalam satu naskah yang ditandatangani PENERBIT dan seluruh PENULIS. Para pihak boleh menandatangani salinan naskah yang sama secara terpisah, termasuk salinan PDF yang ditandatangani lalu dipindai atau ditandatangani secara elektronik. Seluruh salinan bertanda tangan tersebut bersama-sama merupakan satu perjanjian yang berkekuatan hukum sama, dan setiap pihak memperoleh salinan lengkapnya.'
+      : 'Perjanjian ini dibuat rangkap dua dan masing-masing pihak memperoleh satu salinan yang berkekuatan hukum sama. Para pihak sepakat bahwa salinan PDF yang ditandatangani, termasuk hasil pindai atau tanda tangan elektronik, berlaku sama dengan naskah aslinya.';
+    let baris = isiP.split('\n'); const iTutup = baris.map((x) => x.trim()).findIndex((x) => /^Perjanjian ini dibuat/.test(x));
+    if (iTutup >= 0) baris.splice(iTutup, 1, ...pasalSetuju, '', penutup); else baris = baris.concat(['', ...pasalSetuju, '', penutup]);
+    const blok = [];
+    baris.forEach((ln, i) => {
+      const s = ln.trim();
+      if (i === 0) blok.push({ t: 'judul', teks: s, sebelum: 4 });
+      else if (s === '[[TABEL_PENULIS]]') blok.push({ t: 'tabel', kepala: true, ukuran: 9, lebar: tanpaRoyalti ? [0.07, 0.4, 0.53] : [0.07, 0.33, 0.43, 0.17], baris: [['No.', 'Nama', 'Alamat'].concat(tanpaRoyalti ? [] : ['Porsi royalti']), ...orang.map((x, j) => [String(j + 1), PB.namaLengkap(x), x.alamat || '....................'].concat(tanpaRoyalti ? [] : [{ teks: fmtPorsi(porsi[x.id]), rata: 'tengah' }]))] });
+      else if (s === '[[DAFTAR_SETUJU]]') blok.push({ t: 'daftar', item: ['isi naskah sesuai versi akhir yang diserahkan PENULIS;', 'tata letak dan sampul;', 'penulisan nama, gelar, dan afiliasi PENULIS;', 'data di halaman hak cipta.'] });
+      else if (/^Nomor:/.test(s)) blok.push({ t: 'nomor', teks: s });
+      else if (/^Pasal \d+/.test(s)) blok.push({ t: 'p', teks: s, tebal: true, rata: 'tengah', sebelum: 6, sesudah: 2 });
+      else if (s) blok.push({ t: 'p', teks: s });
+    });
+    // tanda tangan: baris pertama penerbit + penulis pertama, lalu dua penulis per baris
+    const penerbit = { atas: 'PENERBIT', jabatan: `${profil.jabatan || 'Direktur'} ${profil.nama_pt || ''}`, kunci: 'penerbit', nama: profil.direktur, ttd: c.pakai_ttd ? (profil.ttd || '') : undefined, stempel: c.pakai_ttd ? true : undefined };
+    const kolPenulis = (x, j) => ({ kunci: j ? 'penulis_' + (j + 1) : 'penulis', atas: banyak ? `PENULIS ${j + 1}` : 'PENULIS', jabatan: ' ', nama: x ? PB.namaLengkap(x) : '', materai: !!opsi.meterai, ket: banyak ? 'Tanggal: ..................' : undefined });
+    const sisa = orang.length ? orang.map(kolPenulis) : [kolPenulis(null, 0)];
+    blok.push({ t: 'ttd', kolom: [penerbit, sisa[0]] });
+    for (let j = 1; j < sisa.length; j += 2) blok.push({ t: 'ttd', kolom: [sisa[j], sisa[j + 1] || { atas: ' ' }] });
+    return { judul: 'Perjanjian dan Persetujuan Penerbitan', jenis_pos: 'perjanjianBersama', judul_berkas: `Perjanjian dan Persetujuan Penerbitan - ${bab ? 'Bab ' + bab.judul + ' - ' : ''}${p.judul}`, blok };
+  };
   // 4. Surat keterangan terbit / diterima (LoA)
   Dk.keteranganTerbit = (p, c, o) => {
     const { profil, nomor, kamus } = c; const terbit = !!p.metadata.tanggal_terbit; const bab = o.bab;
     const baris = [['Judul buku', judulLengkap(p)], ['Jenis', PB.jenis(p).nama]];
     if (bab) { baris.push(['Judul bab', bab.judul]); baris.push(['Penulis bab', (bab.penulis_ids || []).map((id) => PB.namaLengkap(kamus[id])).join(', ')]); if (o.rentang) baris.push(['Halaman', `${o.rentang.dari}–${o.rentang.sampai}`]); }
+    else if (o.semua) { const r = PB.penulisProyek(p, kamus); baris.push(['Penulis', r.penulis.map(PB.namaLengkap).join('; ') || '-']); }
     else baris.push(['Penulis', PB.namaLengkap(o.penulis)]);
     const ed = PB.penulisProyek(p, kamus).editor; if (ed.length) baris.push(['Editor', ed.map(PB.namaLengkap).join(', ')]);
     if (p.isbn && p.isbn.nomor) baris.push(['ISBN', p.isbn.nomor + ' (PDF)']); else if (p.isbn && p.isbn.pakai && (p.isbn.diajukan || p.isbn.siap_ajukan)) baris.push(['ISBN', 'dalam proses pengajuan ke Perpustakaan Nasional RI']);
     if (p.layout && p.layout.halaman_total) baris.push(['Jumlah halaman', `${PB.romawi(p.layout.halaman_romawi)} + ${p.layout.halaman_arab || p.layout.halaman_inti} halaman`]);
     baris.push(['Penerbit', `${profil.merek} (${profil.nama_pt})`]); baris.push(['Format', 'Buku elektronik, ' + (p.metadata.url_gplay ? 'tersedia di Google Play Books' : 'didistribusikan melalui Google Play Books')]);
     if (terbit) baris.push(['Tanggal terbit', PB.tanggalID(p.metadata.tanggal_terbit)]);
-    return { judul: 'Surat Keterangan', judul_berkas: `Surat Keterangan ${terbit ? 'Terbit' : 'Penerimaan Naskah'} - ${bab ? bab.judul : p.judul}`, blok: [
+    return { judul: 'Surat Keterangan', judul_berkas: `Surat Keterangan ${terbit ? 'Terbit' : 'Penerimaan Naskah'} - ${bab ? bab.judul : p.judul}${!bab && !o.semua && o.penulis ? ' - ' + o.penulis.nama : ''}`, blok: [
       { t: 'judul', teks: terbit ? 'SURAT KETERANGAN TERBIT' : 'SURAT KETERANGAN PENERIMAAN NASKAH', garis: true }, { t: 'nomor', teks: 'Nomor: ' + nomor },
       { t: 'p', teks: PB.isi(c.set.teks_pola && c.set.teks_pola.keterangan_terbit || D.TEKS_POLA.keterangan_terbit, { penerbit: `${profil.merek} (${profil.nama_pt})`, status_terbit: terbit ? 'telah diterbitkan' : 'sedang dalam proses penerbitan setelah melalui penilaian dan penyuntingan' }) },
       { t: 'tabel', tanpa_garis: true, lebar: [0.3, 0.7], baris: baris.map(([k, v]) => [k, ': ' + v]) },
@@ -362,8 +421,7 @@
       { t: 'p', ukuran: 9.5, teks: h ? `Diperiksa ${PB.tanggalID(h.tanggal)} (${h.kata.toLocaleString('id-ID')} kata): ${h.ringkas.galat} galat, ${h.ringkas.peringatan} peringatan, ${h.ringkas.info} catatan. Rincian per kelompok: ${h.kelompok.map((k) => `${k.judul} ${k.jumlah}`).join('; ')}. Laporan lengkap tersedia di tab Pemeriksaan.` : 'Pemeriksaan otomatis belum dijalankan.' },
       ceklis.length ? { t: 'p', ukuran: 9.5, teks: `Checklist kebijakan: ${cek} dari ${ceklis.length} butir terpenuhi.` } : { t: 'spasi' },
       { t: 'p', teks: '**D. Persetujuan akhir**', sebelum: 6, sesudah: 2 },
-      { t: 'p', ukuran: 9.5, teks: `Dengan menandatangani lembar ini, penulis menyetujui versi akhir naskah, tata letak, sampul, penulisan nama/gelar/afiliasi, dan data di halaman hak cipta untuk diterbitkan oleh ${c.profil.merek}.${p.persetujuan && p.persetujuan.tanggal ? ' Disetujui pada ' + PB.tanggalID(p.persetujuan.tanggal) + '.' : ''}` },
-      { t: 'tabel', kepala: true, lebar: [0.08, 0.5, 0.42], ukuran: 9, baris: [['No.', 'Nama', 'Tanda tangan'], ...(orang.length ? orang : [{ nama: '' }, { nama: '' }]).map((o, i) => [String(i + 1), PB.namaLengkap(o) || '', '\n\n'])] },
+      { t: 'p', ukuran: 9.5, teks: (p.persetujuan && p.persetujuan.tanggal ? `Persetujuan penulis atas versi akhir naskah, tata letak, sampul, penulisan nama/gelar/afiliasi, dan data di halaman hak cipta tercatat pada ${PB.tanggalID(p.persetujuan.tanggal)}.` : 'Tanggal persetujuan penulis atas versi akhir naskah belum dicatat.') + ` Tanda tangan penulis ada pada dokumen Perjanjian dan Persetujuan Penerbitan${PB.bookChapter(p) ? ' (satu dokumen per bab)' : ''}. Lembar ini adalah catatan internal ${c.profil.merek} dan ditandatangani editor serta penerbit.` },
       { t: 'ttd', kolom: [{ atas: ' ', jabatan: 'Editor,', nama: (p.metadata && p.metadata.penyunting) || '' }, ttdPenerbit(c.profil, c.tanggal, c.pakai_ttd)] }
     ];
     return { judul: 'Lembar Kendali Editorial', judul_berkas: `Lembar Kendali Editorial - ${p.judul}`, blok };
@@ -402,7 +460,7 @@
     const nama = tujuan.nama || PB.namaLengkap(pen) || '-'; const alamat = tujuan.alamat || (pen && [pen.afiliasi, pen.alamat].filter(Boolean).join('\n')) || '';
     const penawaran = inv.jenis_dok === 'penawaran';
     const baris = [['No.', 'Uraian', 'Jumlah', 'Harga', 'Subtotal'], ...inv.baris.map((b, i) => [String(i + 1), b.nama + (b.catatan ? `\n${b.catatan}` : ''), `${b.qty} ${b.satuan || ''}`.trim(), { teks: PB.rupiah(b.harga), rata: 'kanan' }, { teks: PB.rupiah(b.qty * b.harga), rata: 'kanan' }])];
-    if (inv.diskon) baris.push(['', 'Potongan', '', '', { teks: '-' + PB.rupiah(inv.diskon), rata: 'kanan' }]);
+    if (inv.diskon) baris.push(['', inv.diskon_label || 'Potongan', '', '', { teks: '-' + PB.rupiah(inv.diskon), rata: 'kanan' }]);
     baris.push(['', { teks: 'TOTAL', tebal: true }, '', '', { teks: PB.rupiah(inv.total), tebal: true, rata: 'kanan' }]);
     const terbayar = c.terbayar || 0; if (!penawaran && terbayar) { baris.push(['', 'Sudah dibayar', '', '', { teks: PB.rupiah(terbayar), rata: 'kanan' }]); baris.push(['', { teks: 'Sisa tagihan', tebal: true }, '', '', { teks: PB.rupiah(inv.total - terbayar), tebal: true, rata: 'kanan' }]); }
     const rek = profil.rekening || {};
@@ -412,7 +470,7 @@
       { t: 'tabel', kepala: true, lebar: [0.06, 0.46, 0.14, 0.17, 0.17], baris },
       { t: 'p', teks: `__Terbilang: ${PB.terbilang(penawaran ? inv.total : inv.total - terbayar)}__`, ukuran: 9.5 },
       inv.catatan ? { t: 'p', teks: inv.catatan, ukuran: 9.5 } : { t: 'spasi' },
-      rek.nomor ? { t: 'kotak', teks: `Pembayaran melalui transfer ke ${rek.bank} nomor ${rek.nomor} a.n. ${rek.atas_nama || profil.nama_pt}. Mohon cantumkan nomor ${penawaran ? 'penawaran' : 'invoice'} pada keterangan transfer.`, ukuran: 9.5 } : { t: 'spasi' },
+      inv.gratis && !penawaran ? { t: 'kotak', teks: 'Tidak ada pembayaran yang perlu dilakukan. Invoice ini mencatat nilai layanan yang dibebaskan dan sudah dianggap lunas.', ukuran: 9.5 } : rek.nomor ? { t: 'kotak', teks: `Pembayaran melalui transfer ke ${rek.bank} nomor ${rek.nomor} a.n. ${rek.atas_nama || profil.nama_pt}. Mohon cantumkan nomor ${penawaran ? 'penawaran' : 'invoice'} pada keterangan transfer.`, ukuran: 9.5 } : { t: 'spasi' },
       { t: 'ttd', kolom: [{ atas: ' ' }, ttdPenerbit(profil, inv.tanggal, c.pakai_ttd)] }
     ] };
   };
