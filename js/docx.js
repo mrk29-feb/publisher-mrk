@@ -193,7 +193,7 @@
     if (stat.kosong > 5) tambahTemuan('paragraf_kosong', 'info', `Ada ${stat.kosong} paragraf kosong (biasanya untuk memberi jarak). Semuanya diabaikan.`);
 
     const hitung = (t) => blok.filter((b) => b.t === t).length;
-    if (!hitung('h1') && !hitung('judul')) tambahTemuan('tanpa_judul_bab', 'galat', 'Tidak ada satu pun paragraf ber-Style Heading 1 (Judul Bab). Tanpa itu bab tidak bisa dikenali; terapkan Style Heading 1 pada setiap judul bab.');
+    if (!hitung('h1') && !hitung('judul')) tambahTemuan('tanpa_judul_bab', 'galat', 'Tidak ada satu pun paragraf ber-Style Heading 1 (Judul Bab). Tanpa itu bab tidak bisa dikenali; terapkan Style Heading 1 pada setiap judul bab, atau tekan "Rapikan ke template" di tab Naskah agar dashboard mengenali judul bab dari pola teks (mis. "BAB I") lalu Anda cek.');
     // gambar & tabel tanpa keterangan
     blok.forEach((b, i) => {
       if (b.t !== 'gambar' && b.t !== 'tabel') return;

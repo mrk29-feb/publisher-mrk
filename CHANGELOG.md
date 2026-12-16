@@ -1,5 +1,13 @@
 # Changelog — Publisher Studio MRK
 
+## v1.21.0 (2026-12-16)
+Naskah yang belum memakai template.
+- **"Rapikan ke template" ditawarkan otomatis** setelah unggah .docx bila naskah tidak memakai Heading 1. Dashboard menampilkan daftar usulan (judul bab, subbab, keterangan tabel/gambar) untuk dicek; centang dapat dilepas sebelum diterapkan. Pengenalan diperbaiki: "BAB I" dengan judul di baris berikutnya digabung menjadi satu judul bab; "1.1" menjadi subbab, "1.1.1" sub-subbab; baris tebal huruf kapital diusulkan sebagai judul bab (tanpa centang yakin); untuk novel, baris tebal pendek di tengah diusulkan sebagai judul bab. Pesan galat "tanpa judul bab" kini menunjuk tombol ini.
+- **Layanan tambahan "Penyesuaian Naskah"** di Website → Layanan Penerbitan (kelompok baru Layanan Tambahan): Rp250.000 per judul, bisa diubah, **mati secara bawaan**, tidak ikut potongan Program Perintis. Saat dinyalakan, halaman layanan memuat catatan bahwa harga paket berlaku untuk naskah dengan template LARAYA dan naskah di luar template dikenai biaya tambahan ini. Data lama dimigrasi otomatis (versi 3) tanpa mengubah harga yang sudah diatur.
+- **Per proyek** (tab Bisnis, panel layanan): centang "Naskah di luar template" menambah baris Penyesuaian Naskah ke usulan invoice; pilihan "Gratiskan untuk proyek ini" memberi potongan sebesar harga layanan itu (mis. selama promo). Tidak berlaku untuk book chapter.
+- **Balasan cepat WhatsApp Business baru** (Pengaturan → WhatsApp Business), memakai data Pengaturan: `/template` (tautan template per jenis naskah, dan biaya Penyesuaian Naskah bila layanan tampil), `/alur` (6 langkah dari kirim naskah sampai terbit), `/bayar` (cara bayar dan rekening dari Profil), `/dataspkk` (meminta NIK, alamat sesuai KTP, dan nomor HP untuk SPKK; kirim hanya ke penanda tangan SPKK, untuk book chapter dan antologi: editor). `/status` kini meminta judul naskah dan nama penulis. `/layanan` dan `/form` tetap dipakai untuk daftar harga dan formulir kirim naskah.
+- Uji baru: tests/uji_luar_template.js.
+
 ## v1.20.0 (2026-12-16)
 - **Website diperbarui otomatis** di tiga momen, memakai token GitHub yang sama dengan tombol "Perbarui website" (tanpa jendela konfirmasi):
   - saat proyek ditandai **"Siap diajukan"** (halaman buku memuat "ISBN: Dalam proses pengajuan"; buku otomatis ditandai tampil di website);

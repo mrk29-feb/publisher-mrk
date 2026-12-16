@@ -16,7 +16,7 @@
   // ---------------- data ----------------
   L.ANGKA = ['hal_min', 'hal_termasuk', 'tambah_harga', 'tambah_blok', 'hal_maks', 'per_buku', 'harga_pertama', 'bundel_harga'];
   L.itemBaru = (o) => Object.assign({ id: PB.id('ly'), kelompok: 'terbit', aktif: false, nama: 'Layanan baru', lini: '', harga: 0, satuan: 'judul', unggulan: false, label: '', promo: true, cfc: false,
-    hal_min: 0, hal_termasuk: 0, kata_termasuk: 'termasuk hingga', tambah_harga: 0, tambah_blok: 50, hal_maks: 0, per_buku: 0, harga_pertama: 0, ket_pertama: '', catatan_harga: '', bundel_harga: 0, bundel_dengan: '',
+    tambahan: false, hal_min: 0, hal_termasuk: 0, kata_termasuk: 'termasuk hingga', tambah_harga: 0, tambah_blok: 50, hal_maks: 0, per_buku: 0, harga_pertama: 0, ket_pertama: '', catatan_harga: '', bundel_harga: 0, bundel_dengan: '',
     ringkas: '', manfaat: [], alur: [] }, o || {});
   // v1 (1.11.0) → v2 (1.12.0): harga pasti dengan batas halaman, Antologi, kelompok Pengembangan Naskah,
   // tulisan Google Scholar tanpa janji "didaftarkan". Teks yang sudah diubah pengguna dibiarkan.
@@ -43,11 +43,15 @@
     if (!Array.isArray(o.kelompok) || !o.kelompok.length) o.kelompok = b.kelompok;
     else b.kelompok.forEach((k) => { if (!o.kelompok.some((x) => x.id === k.id)) o.kelompok.push(k); });
     if (!(Number(ly.versi) >= 2)) o = pindahV2(o, b);
+    // v3 (1.21.0): layanan tambahan Penyesuaian Naskah (bawaan tidak tampil)
+    if (!(Number(o.versi) >= 3)) { const ada = new Set(o.items.map((x) => x.id)); b.items.filter((d) => d.tambahan && !ada.has(d.id)).forEach((d) => o.items.push(PB.salin(d))); o.versi = 3; }
     o.items = o.items.map((x) => { const y = {}; Object.keys(x).forEach((k) => { if (x[k] !== undefined) y[k] = x[k]; }); return L.itemBaru(y); });
     ['langkah'].forEach((k) => { if (!Array.isArray(o[k])) o[k] = b[k]; });
     return o;
   };
   L.idHarga = (it) => 'lw_' + it.id;
+  // layanan tambahan (add-on) seperti Penyesuaian Naskah: tidak dipilih sebagai layanan utama proyek
+  L.tambahanTemplate = (set) => ((set.layanan && set.layanan.items) || []).find((x) => x.id === 'penyesuaian_naskah') || null;
 
   // Baris Daftar harga (invoice) untuk satu layanan: harga utama, harga pertama (mis. bab 1),
   // biaya tambahan per kelipatan halaman, dan harga bundel.
@@ -195,11 +199,13 @@ ${alur.length ? `<details class="lk-detail"><summary>Lihat detail dan alur</summ
     const filter = lini.length > 1 ? `<div class="filter lk-filter" role="group" aria-label="Saring layanan"><button type="button" class="aktif" data-lini-layanan="semua">Semua</button>${lini.map((l) => `<button type="button" data-lini-layanan="${h(l)}">${h(L.namaLini(l))}</button>`).join('')}</div>` : '';
     const langkah = (ly.langkah || []).map(tx).filter((x) => x && !L.adaIsbn(x));
     const waUmum = wa(`Halo ${pr.merek}, saya ingin bertanya tentang layanan penerbitan.`);
-    const pengantar = L.adaIsbn(ly.pengantar) ? '' : tx(ly.pengantar); const catatan = L.adaIsbn(ly.catatan) ? '' : tx(ly.catatan);
+    const pengantar = L.adaIsbn(ly.pengantar) ? '' : tx(ly.pengantar);
+    const pn = t.items.find((x) => x.id === 'penyesuaian_naskah');
+    const catTemplate = pn ? `<p class="lk-template muncul">Harga paket berlaku untuk naskah yang disiapkan dengan <a href="../untuk-penulis/">template ${h(pr.merek || 'kami')}</a>. Naskah di luar template dikenai biaya tambahan ${h(pn.nama)}${n(pn.harga) ? ` sebesar <b>${rp(pn.harga)}</b>` : ''}.</p>` : ''; const catatan = L.adaIsbn(ly.catatan) ? '' : tx(ly.catatan);
     return `<div class="layanan${promoOk ? ' ada-promo' : ''}"${promoOk && akhirIso ? ` data-promo-sampai="${h(akhirIso)}"` : ''}>
 <div class="halaman-kepala lk-kepala-hal"><span class="bulat" style="width:420px;height:420px;right:-120px;top:-180px;background:var(--aksen)"></span><div class="wadah"><span class="label">${h(pr.identitas || 'Layanan')}</span><h1>Layanan Penerbitan</h1>${pengantar ? `<p>${h(pengantar)}</p>` : ''}</div></div>
 ${banner}
-<section class="rapat"><div class="wadah">${filter}${kartu}${catatan ? `<p class="kecil redup lk-catatan">${h(catatan)}</p>` : ''}</div></section>
+<section class="rapat"><div class="wadah">${catTemplate}${filter}${kartu}${catatan ? `<p class="kecil redup lk-catatan">${h(catatan)}</p>` : ''}</div></section>
 ${langkah.length ? `<section class="rapat"><div class="wadah"><h2>Cara memulai</h2><div class="langkah">${langkah.map((x) => `<div class="muncul"><p style="margin:0;font-weight:600">${h(x)}</p></div>`).join('')}</div></div></section>` : ''}
 <section class="rapat"><div class="wadah"><div class="pita-penulis muncul"><div><span class="label">Masih menimbang?</span><h2>Ceritakan naskah Anda, kami bantu memilih paketnya.</h2><p>Tanyakan dulu tanpa kewajiban apa pun.</p></div><div class="tombol-baris" style="justify-content:flex-start">${waUmum ? `<a class="tombol emas" href="${h(waUmum)}" target="_blank" rel="noopener">${IKON_WA}<span>Hubungi Kami</span></a>` : `<a class="tombol emas" href="${kontak}">Hubungi Kami</a>`}<a class="tombol putih-garis" href="../untuk-penulis/">Panduan untuk penulis</a></div></div></div></section>
 </div>`;
@@ -224,6 +230,7 @@ ${langkah.length ? `<section class="rapat"><div class="wadah"><h2>Cara memulai</
 .lk-tautan{font-weight:600;font-size:.93rem}.lk-kartu.unggulan .lk-tautan{color:var(--aksen)}
 .lk-hubungi{margin-top:auto;justify-content:center;width:100%}.lk-kartu.unggulan .lk-hubungi{background:var(--aksen);border-color:var(--aksen);color:#1b1b1b}.lk-kartu.unggulan .lk-hubungi:hover{color:#1b1b1b}
 .lk-catatan{margin-top:26px;max-width:52em}
+.lk-template{margin:0 0 22px;padding:12px 16px;border-left:4px solid var(--aksen);background:rgba(0,0,0,.03);border-radius:6px;max-width:52em}.lk-template a{color:inherit;text-decoration:underline}
 .lk-ket{list-style:none;padding:0;margin:10px 0 0;display:grid;gap:5px;font-size:.86rem;color:var(--redup)}.lk-ket li{padding-left:14px;position:relative}.lk-ket li::before{content:'';position:absolute;left:0;top:.55em;width:6px;height:6px;border-radius:50%;background:var(--aksen)}.lk-ket b{color:var(--utama)}.lk-ket s{opacity:.7}
 .lk-kartu.unggulan .lk-ket{color:rgba(255,255,255,.82)}.lk-kartu.unggulan .lk-ket b{color:var(--aksen)}
 .lk-kelompok{margin:10px 0 22px}.lk-kelompok+.lk-grid{margin-bottom:12px}.lk-grid+.lk-kelompok{margin-top:56px;padding-top:40px;border-top:1px solid var(--garis)}.lk-kelompok h2{margin:0 0 6px}.lk-kelompok h2 span{font:600 .8rem var(--sans);letter-spacing:.12em;text-transform:uppercase;color:var(--redup);margin-left:6px;vertical-align:middle}.lk-kelompok p{margin:0;color:var(--redup);max-width:46em}

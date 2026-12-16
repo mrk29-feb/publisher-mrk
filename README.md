@@ -75,5 +75,6 @@ node tests/uji_perbaikan.js
 node tests/uji_bisnis.js
 node tests/uji_layanan.js
 node tests/uji_web_otomatis.js
+node tests/uji_luar_template.js
 python3 tests/buat_fixture.py && python3 tests/uji_browser.py   # butuh python-docx, Pillow, Playwright
 ```

@@ -6,7 +6,7 @@
 (function (root) {
   'use strict';
   const D = {};
-  D.VERSI = '1.20.0';
+  D.VERSI = '1.21.0';
 
   // ------------------------------------------------------------------
   // Alur kerja satu buku. Tidak ada tahap yang mengunci tahap lain:
@@ -142,13 +142,14 @@
   // Placeholder: {website} {merek} {persen} {kuota} {sisa} {sampai}
   // ------------------------------------------------------------------
   D.LAYANAN_BAWAAN = {
-    versi: 2, tampil: true,
+    versi: 3, tampil: true,
     pengantar: 'Pilih paket yang sesuai dengan naskah Anda. Harga sudah pasti untuk batas halaman yang tertulis di setiap paket, dan biaya tambahan untuk naskah yang lebih tebal juga tertulis di kartunya.',
     langkah: ['Klik Hubungi Kami dan ceritakan naskah Anda.', 'Kami kirimkan rincian layanan dan perjanjian penerbitan.', 'Naskah diproses bersama Anda hingga terbit.'],
     catatan: 'Semua paket untuk buku digital (e-book). Perjanjian dan pembayaran dilakukan setelah konsultasi, tidak melalui website ini.',
     kelompok: [
       { id: 'terbit', nama: 'Paket Penerbitan', sub: '', ket: '' },
-      { id: 'naskah', nama: 'Pengembangan Naskah', sub: 'Manuscript Development', ket: 'Untuk naskah yang belum siap terbit. Isi buku tetap karya Anda; kami membantu menyusun kerangka dan alurnya.' }
+      { id: 'naskah', nama: 'Pengembangan Naskah', sub: 'Manuscript Development', ket: 'Untuk naskah yang belum siap terbit. Isi buku tetap karya Anda; kami membantu menyusun kerangka dan alurnya.' },
+      { id: 'tambahan', nama: 'Layanan Tambahan', sub: 'Add-on', ket: 'Ditambahkan pada paket penerbitan bila diperlukan.' }
     ],
     promo: { aktif: true, nama: 'Program Perintis', persen: 30, sampai: '2027-01-31', kuota: 10, terpakai: 0, bulat: 1000, teks: 'Hemat {persen}% untuk {kuota} penulis pertama yang bergabung bersama {merek}.' },
     items: [
@@ -186,7 +187,13 @@
         hal_termasuk: 200, kata_termasuk: 'materi hingga', bundel_harga: 699000, bundel_dengan: 'Terbit Ebook Akademik',
         ringkas: 'Untuk dosen yang ingin menjadikan bahan ajar (slide, modul, atau catatan kuliah) sebagai buku. Isinya tetap karya Anda; kami menata alurnya menjadi naskah buku.',
         manfaat: ['Pemetaan materi kuliah menjadi bab buku', 'Penyusunan urutan dan alur antarbab', 'Penyelarasan gaya bahasa dan format naskah', 'Catatan bagian yang perlu Anda lengkapi', 'Siap lanjut ke paket Terbit Ebook Akademik'],
-        alur: ['Kirim materi kuliah (slide, modul, atau catatan) lewat WhatsApp.', 'Kami petakan materi menjadi rancangan bab.', 'Materi ditata menjadi naskah buku.', 'Anda melengkapi dan menyetujui naskah.', 'Naskah diserahkan kepada Anda, atau langsung lanjut ke Terbit Ebook Akademik.'] }
+        alur: ['Kirim materi kuliah (slide, modul, atau catatan) lewat WhatsApp.', 'Kami petakan materi menjadi rancangan bab.', 'Materi ditata menjadi naskah buku.', 'Anda melengkapi dan menyetujui naskah.', 'Naskah diserahkan kepada Anda, atau langsung lanjut ke Terbit Ebook Akademik.'] },
+      // tambahan di atas harga paket untuk naskah yang tidak memakai template; bawaan tidak tampil, tidak ikut Program Perintis
+      { id: 'penyesuaian_naskah', kelompok: 'tambahan', tambahan: true, aktif: false, nama: 'Penyesuaian Naskah', lini: '', harga: 250000, satuan: 'judul', unggulan: false, label: '', promo: false,
+        catatan_harga: 'Ditambahkan pada harga paket untuk naskah yang tidak disiapkan dengan template {merek}.',
+        ringkas: 'Untuk naskah yang sudah jadi tetapi belum memakai template {merek}. Kami menyesuaikan struktur dan format naskah agar siap ditata.',
+        manfaat: ['Judul bab dan subbab disesuaikan dengan template', 'Keterangan tabel dan gambar dirapikan', 'Kotak teks dan format yang tidak terbaca dipindahkan ke teks biasa', 'Daftar isi dibuat ulang otomatis saat tata letak', 'Gratis bila naskah Anda sudah memakai template'],
+        alur: ['Kirim naskah Anda apa adanya.', 'Kami periksa naskah dan sampaikan bila perlu penyesuaian.', 'Naskah disesuaikan dengan template, lalu Anda periksa hasilnya.', 'Proses penerbitan berlanjut sesuai paket yang dipilih.'] }
     ]
   };
   // Tema warna website (bisa diubah; ikuti logo bila sudah ada)

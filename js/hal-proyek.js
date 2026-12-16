@@ -138,17 +138,24 @@
   const panelLayanan = (p) => {
     const LY = root.PBLayanan; const ly = S.set.layanan; if (!LY || !ly) return '';
     const it = BS.layananProyek(p, S.set); const pl = p.layanan || {}; const st = LY.statusPromo(ly.promo);
-    const opsi = ly.items.filter((x) => !x.lini || x.lini === p.lini || x.id === pl.id).sort((a, b) => Number(b.aktif) - Number(a.aktif));
+    const opsi = ly.items.filter((x) => (!x.tambahan || x.id === pl.id) && (!x.lini || x.lini === p.lini || x.id === pl.id)).sort((a, b) => Number(b.aktif) - Number(a.aktif));
+    const pn = LY.tambahanTemplate && LY.tambahanTemplate(S.set);
+    const panelPn = pn && it && !it.tambahan && !PB.bookChapter(p) ? `<label class="cek"><input type="checkbox" data-aksi-ubah="layanan-penyesuaian"${pl.penyesuaian ? ' checked' : ''}><span>Naskah di luar template: tambah <b>${esc(pn.nama)}</b> (${PB.rupiah(pn.harga)}) ke invoice<br><span class="kecil">Tidak ikut potongan promo. Centang bila naskah penulis tidak memakai template.</span></span></label>${pl.penyesuaian ? `<label class="cek" style="margin-left:24px"><input type="checkbox" data-aksi-ubah="layanan-penyesuaian-gratis"${pl.penyesuaian_gratis ? ' checked' : ''}><span>Gratiskan untuk proyek ini (mis. selama ${esc(ly.promo.nama || 'promo')})<br><span class="kecil">Baris tetap tampil di invoice dengan harga normal, lalu dipotong 100%.</span></span></label>` : ''}` : '';
     const u = it ? BS.usulanLayanan(p, S.set, PB.bookChapter(p) ? { bab: { judul: '(per bab)' } } : {}) : null; const total = u ? BS.total({ baris: u.baris, diskon: u.diskon }) : 0;
     const bisaPromo = it && it.promo !== false && (pl.promo || st.tampil);
     return `<div class="panel${!['kurasi', 'gratis'].includes(p.keu.model) && !it ? ' peringatan' : ''}"><h2>Layanan yang dipilih</h2>${p.keu.model === 'kurasi' ? '<p class="kecil">Model kurasi: penulis tidak membayar, jadi tidak ada invoice.</p>' : p.keu.model === 'gratis' ? `<p class="kecil">Model gratis (${esc(DK.labelGratis(p.keu))}): invoice tetap dibuat dengan harga normal lalu dipotong 100%, total Rp0, dan otomatis lunas.</p>` : ''}
       <label>Layanan<select data-aksi-ubah="layanan-proyek">${['<option value="">— pilih layanan —</option>'].concat(opsi.map((x) => `<option value="${x.id}"${x.id === pl.id ? ' selected' : ''}>${esc(x.nama)} · ${PB.rupiah(x.harga)}/${esc(x.satuan || 'judul')}${x.aktif ? '' : ' (tidak tampil di website)'}</option>`)).join('')}</select></label>
       ${bisaPromo ? `<label class="cek"><input type="checkbox" data-aksi-ubah="layanan-promo"${pl.promo ? ' checked' : ''}><span>Ikut promo: <b>${esc(pl.promo ? (pl.promo_nama || ly.promo.nama) : ly.promo.nama)}</b> (${pl.promo ? pl.promo_persen : st.persen}%)${pl.promo ? ` · harga dikunci ${PB.tanggalID(pl.promo_tanggal)}` : st.sisa != null ? ` · sisa kuota ${st.sisa}` : ''}</span></label>` : it && it.promo !== false && !st.tampil ? `<p class="kecil redup">Promo tidak tersedia: ${esc(st.alasan)}.</p>` : ''}
-      ${u ? `<p class="kecil">Perkiraan tagihan${PB.bookChapter(p) ? ' per bab' : ''}: <b>${PB.rupiah(total)}</b>${u.diskon ? ` (setelah potongan ${PB.rupiah(u.diskon)})` : ''}${!PB.bookChapter(p) ? (p.layout && p.layout.halaman_total ? ` · ${p.layout.halaman_total} halaman final` : ' · jumlah halaman final menyusul setelah layout') : ''}. Invoice dibuat otomatis saat tahap Layout selesai.</p>` : ''}</div>`;
+      ${panelPn}${u ? `<p class="kecil">Perkiraan tagihan${PB.bookChapter(p) ? ' per bab' : ''}: <b>${PB.rupiah(total)}</b>${u.diskon ? ` (setelah potongan ${PB.rupiah(u.diskon)})` : ''}${!PB.bookChapter(p) ? (p.layout && p.layout.halaman_total ? ` · ${p.layout.halaman_total} halaman final` : ' · jumlah halaman final menyusul setelah layout') : ''}. Invoice dibuat otomatis saat tahap Layout selesai.</p>` : ''}</div>`;
   };
   document.addEventListener('change', async (e) => {
     const el = e.target; if (!el || !el.dataset || !S.pk) return; const p = S.pk; const LY = root.PBLayanan; const ly = S.set.layanan;
     if (el.dataset.aksiUbah === 'layanan-proyek') { if (p.layanan && p.layanan.promo && el.value !== p.layanan.id) { const it = ly.items.find((x) => x.id === el.value); if (!it || it.promo === false) { ly.promo.terpakai = Math.max(0, (Number(ly.promo.terpakai) || 0) - 1); p.layanan.promo = false; await U.simpanSet('layanan'); } } p.layanan = Object.assign({}, p.layanan || {}, { id: el.value }); await U.simpanProyek(p, true); U.renderTetap(); }
+    if (el.dataset.aksiUbah === 'layanan-penyesuaian' || el.dataset.aksiUbah === 'layanan-penyesuaian-gratis') {
+      const pl = p.layanan || (p.layanan = {}); if (el.dataset.aksiUbah === 'layanan-penyesuaian') { pl.penyesuaian = el.checked; if (!el.checked) delete pl.penyesuaian_gratis; } else { pl.penyesuaian_gratis = el.checked; if (el.checked && ly.promo && ly.promo.nama) pl.penyesuaian_alasan = ly.promo.nama; else delete pl.penyesuaian_alasan; }
+      await U.simpanProyek(p, true); const ada = S.keu && S.keu.some((x) => x.jenis === 'invoice' && x.proyek_id === p.id && !x.batal && x.jenis_dok !== 'penawaran');
+      U.toast(ada ? 'Disimpan. Invoice proyek ini sudah ada; tambahkan baris Penyesuaian Naskah lewat invoice baru atau buat ulang invoicenya.' : 'Disimpan. Ikut masuk invoice yang dibuat otomatis saat tahap Layout selesai.', ada ? 'peringatan' : 'ok'); U.renderTetap();
+    }
     if (el.dataset.aksiUbah === 'layanan-promo') {
       const pl = p.layanan || (p.layanan = {});
       if (el.checked) { const st = LY.statusPromo(ly.promo); if (!st.tampil) { el.checked = false; return U.toast('Promo tidak tersedia: ' + st.alasan + '.', 'peringatan'); } Object.assign(pl, { promo: true, promo_nama: ly.promo.nama, promo_persen: st.persen, promo_tanggal: PB.hariIni() }); ly.promo.terpakai = (Number(ly.promo.terpakai) || 0) + 1; }
@@ -211,22 +218,26 @@
       const b = B[i]; if (!b || b.t !== 'p' || !b.runs) continue; const t = DX.teks(b.runs).trim(); if (!t || t.length > 140) continue;
       if (RE_DI.test(t)) { let j = i + 1; while (j < B.length && B[j].t === 'p' && B[j].runs && (/(\.{3,}|…|\t)\s*[ivxlcdm\d]+\s*$/i.test(DX.teks(B[j].runs)) || /\s\d{1,3}\s*$/.test(DX.teks(B[j].runs).trim())) && DX.teks(B[j].runs).length < 160) j++; if (j > i + 1) { out.push({ jenis: 'daftar_isi', i, sampai: j, teks: `${t} (${j - i - 1} baris)`, ke: 'hapus' }); i = j - 1; diAwal = j; } continue; }
       const akhirTitik = /[.;,]$/.test(t) && !RE_BAB.test(t);
+      // "BAB I" sendirian lalu judul di baris berikutnya: keduanya satu judul bab (baris judul tidak diusulkan sebagai subbab)
+      if (RE_BAB.test(t) && !t.replace(RE_BAB, '').trim()) { const n = B[i + 1]; const tn = n && n.t === 'p' && n.runs ? DX.teks(n.runs).trim() : ''; if (tn && tn.length < 120 && !/[.;,]$/.test(tn) && !RE_BAB.test(tn)) { out.push({ jenis: 'h1', i, teks: `${t} · ${tn}`, ke: 'h1' }); i++; continue; } }
       if (RE_BAB.test(t) || RE_DEPAN_BELAKANG.test(t)) { if (!akhirTitik) out.push({ jenis: 'h1', i, teks: t, ke: 'h1' }); continue; }
       if (RE_KET.test(t) && t.length < 140) { out.push({ jenis: 'caption', i, teks: t, ke: 'caption' }); continue; }
-      if (lini === 'novel') continue;
+      // novel: baris pendek bercetak tebal biasanya judul bab; yang di tengah halaman tercentang, sisanya "tidak yakin"
+      if (lini === 'novel') { if (b.kandidat_judul && tebal(b) && t.length <= 60 && !akhirTitik) out.push({ jenis: 'h1', i, teks: t, ke: 'h1', tidak_yakin: !b.tengah }); continue; }
       if (akhirTitik || t.length > 110) continue;
       if (/^\d+\.\d+\.\d+\.?\s+\S/.test(t)) { out.push({ jenis: 'h3', i, teks: t, ke: 'h3' }); continue; }
       if (/^\d+\.\d+\.?\s+\S/.test(t) || (/^[A-H]\.\s+\S/.test(t) && (tebal(b) || t.length < 80))) { out.push({ jenis: 'h2', i, teks: t, ke: 'h2' }); continue; }
       if (/^\d+\.\s+\S/.test(t) && tebal(b)) { out.push({ jenis: 'h3', i, teks: t, ke: 'h3' }); continue; }
-      if (b.kandidat_judul && tebal(b) && t.length < 90) out.push({ jenis: 'h2', i, teks: t, ke: 'h2', tidak_yakin: true });
+      if (b.kandidat_judul && tebal(b) && t.length < 90) out.push(/\p{L}/u.test(t) && t === t.toUpperCase() && t.length <= 70 ? { jenis: 'h1', i, teks: t, ke: 'h1', tidak_yakin: true } : { jenis: 'h2', i, teks: t, ke: 'h2', tidak_yakin: true });
     }
     return out;
   };
   const NAMA_RAPI = { h1: 'Judul bab / bagian depan-belakang (Heading 1)', h2: 'Subbab (Heading 2)', h3: 'Sub-subbab (Heading 3)', caption: 'Keterangan tabel/gambar (Caption)', daftar_isi: 'Daftar isi ketikan penulis (dibuang; dibuat otomatis saat layout)' };
-  AKSI['rapikan-tinjau'] = () => {
+  AKSI['rapikan-tinjau'] = (el) => {
     const p = S.pk; const R = HP.rencanaRapikan(p.naskah.model, p.lini); if (!R.length) return U.toast('Tidak ada yang perlu dirapikan.', 'ok');
     const grup = {}; R.forEach((x, k) => { (grup[x.jenis] = grup[x.jenis] || []).push(k); });
-    U.modal('Rapikan ke template', `<p>Baris di bawah ini dikenali dari pola teksnya. Semua tercentang kecuali yang ditandai <i>tidak yakin</i>. Hapus centang yang keliru, lalu tekan <b>Terapkan</b>. Berkas asli penulis tidak berubah; yang dirapikan adalah naskah di dashboard.</p>
+    const awal = el && el.dataset && el.dataset.awal ? `<div class="info kuning">Naskah ini belum sepenuhnya memakai template: ${p.naskah.model.blok.some((b) => b.t === 'h1') ? 'sebagian judul bab atau subbab' : 'judul bab'} belum memakai Style Heading. Dashboard mengenali calon judul di bawah ini dari pola teksnya (mis. "BAB I", "1.1", baris tebal pendek). Kotak teks, grafik bawaan Word, rumus, dan track changes tetap dicatat di Hasil cek template dan perlu diperbaiki manual.</div>` : '';
+    U.modal('Rapikan ke template', `${awal}<p>Baris di bawah ini dikenali dari pola teksnya. Semua tercentang kecuali yang ditandai <i>tidak yakin</i>. Hapus centang yang keliru, lalu tekan <b>Terapkan</b>. Berkas asli penulis tidak berubah; yang dirapikan adalah naskah di dashboard.</p>
       <form data-kirim="rapikan-terapkan">${Object.keys(NAMA_RAPI).filter((j) => grup[j]).map((j) => `<details class="temuan" open><summary><b>${NAMA_RAPI[j]}</b> <span class="kecil">(${grup[j].length})</span></summary><div class="isi">${grup[j].map((k) => `<label class="cek"><input type="checkbox" name="k" value="${k}"${R[k].tidak_yakin ? '' : ' checked'}><span>${esc(R[k].teks.slice(0, 120))}${R[k].tidak_yakin ? ' <span class="kecil kuning">tidak yakin</span>' : ''}</span></label>`).join('')}</div></details>`).join('')}
       <div class="aksi"><button class="utama" type="submit">Terapkan</button><button type="button" data-aksi="tutup-modal">Batal</button></div></form>`, { lebar: true });
   };
@@ -307,7 +318,10 @@
     if (!p.judul) { const s = DX.susun(m); p.judul = s.judul_buku || f.name.replace(/\.docx$/i, ''); }
     PB.setTahap(p, 'masuk', 'selesai'); if (p.tahapan.template.status === 'belum') PB.setTahap(p, 'template', 'proses');
     await U.simpanProyek(p, true); U.toast(`Naskah terbaca: ${m.statistik.kata.toLocaleString('id-ID')} kata, ${m.temuan.length} catatan template.`, 'ok'); U.renderTetap();
+    // naskah di luar template: langsung tawarkan Rapikan ke template (judul bab tanpa Heading 1 atau calon judul bab ditemukan)
+    if (HP.perluRapikan(m, p.lini)) AKSI['rapikan-tinjau']({ dataset: { awal: '1' } });
   };
+  HP.perluRapikan = (m, lini) => { const R = HP.rencanaRapikan(m, lini); return R.length > 0 && (!m.blok.some((b) => b.t === 'h1') || R.some((x) => x.jenis === 'h1' && !x.tidak_yakin)); };
   // ZIP dari Novela Studio (paket platform): novelah/01-info-buku.txt, novelah/bab/NN.txt, sampul
   // Novela Studio: ZIP paket lengkap (berisi .docx buku utuh) diutamakan; ZIP unggah platform (novelah/ + karyakarsa/) sebagai cadangan.
   // ZIP di dalam ZIP (mis. unggah-platform.zip di dalam paket lengkap) dibuka otomatis.

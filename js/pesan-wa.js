@@ -17,6 +17,14 @@
   const penerima = (p) => { const k = U.kamus(); const r = PB.penulisProyek(p, k); return PB.bookChapter(p) ? (r.editor[0] || r.penulis[0]) : (r.penulis[0] || r.editor[0]); };
   const invProyek = (p) => S.keu.filter((x) => x.jenis === 'invoice' && x.proyek_id === p.id && !x.batal && x.jenis_dok !== 'penawaran');
   const urlLayanan = (pr) => (PB.urlDasar(pr) ? PB.urlDasar(pr) + 'layanan/' : '');
+  // /template: tautan template dari Pengaturan (Google Drive per jenis) atau halaman Untuk Penulis; sebut Penyesuaian Naskah bila layanannya tampil
+  const teksTemplate = (pr, web) => {
+    const dr = (S.set.web && S.set.web.template_drive) || {}; const nama = { akademik: 'Buku akademik', book_chapter: 'Book chapter', novel: 'Novel' };
+    const drive = Object.keys(nama).filter((k) => /^https:\/\//.test(dr[k] || '')).map((k) => `• ${nama[k]}: ${dr[k]}`);
+    const hal = PB.urlDasar(pr) ? PB.urlDasar(pr) + 'untuk-penulis/' : '';
+    const L = root.PBLayanan; const pn = L && L.tambahanTemplate ? L.tambahanTemplate(S.set) : null;
+    return `Template naskah ${pr.merek} bisa diunduh di sini:\n${drive.length ? drive.join('\n') : hal ? `• Halaman Untuk Penulis: ${hal}` : '[tautan template]'}\n\nTulis naskah langsung di template: judul bab memakai Style Heading 1, subbab Heading 2, keterangan tabel/gambar memakai Caption. Huruf, margin, dan spasi tidak perlu diatur karena kami tata ulang saat layout.\n\nHarga paket berlaku untuk naskah yang disiapkan dengan template.${pn && pn.aktif ? ` Naskah di luar template dikenai biaya tambahan ${pn.nama} ${PB.rupiah(pn.harga)}.` : ''}`;
+  };
   const KEPUTUSAN = { terima: 'diterima untuk diterbitkan', revisi_kecil: 'diterima dengan revisi kecil', revisi_besar: 'perlu revisi besar sebelum diputuskan', tolak: 'belum dapat kami terima' };
 
   // kode → { nama, tahap, buat(p, o) → teks }
@@ -77,10 +85,14 @@
       ['/layanan', `Rincian paket dan harga ${pr.merek} ada di: ${ly || web}\nSemua paket untuk buku digital (e-book). Silakan tanya bila ada yang ingin dikonsultasikan.`],
       ['/form', `Silakan kirim naskah lewat formulir berikut (lengkap dengan berkas .docx): ${pr.form_naskah || '[tautan formulir]'}\nSetelah formulir masuk, kami konfirmasi lewat WhatsApp ini.`],
       ['/rekening', `Pembayaran ke rekening ${rekening(pr)}. Pembayaran dilakukan sesuai invoice setelah tata letak selesai. Mohon kirim bukti transfer di sini.`],
-      ['/status', 'Terima kasih sudah menunggu. Kami cek status naskah Anda dan kabarkan hari ini.'],
+      ['/status', 'Terima kasih sudah menunggu. Mohon kirim judul naskah dan nama penulis (sesuai formulir) agar kami bisa cek prosesnya. Kami kabarkan hari ini.'],
       ['/naskah', 'Ketentuan naskah: format .docx, memakai template penerbit (bisa diunduh di halaman Untuk Penulis), tabel dan gambar memakai keterangan, daftar pustaka lengkap.'],
       ['/isbn', `${pr.nama_pt || pr.merek} terdaftar dan tervalidasi sebagai penerbit dalam sistem ISBN Perpustakaan Nasional RI. Pengajuan ISBN dilakukan per judul setelah naskah siap terbit; keputusan dan waktunya ada pada Perpusnas.`],
-      ['/terimakasih', `Terima kasih sudah menerbitkan bersama ${pr.merek}. Kami senang bisa membantu.`]
+      ['/terimakasih', `Terima kasih sudah menerbitkan bersama ${pr.merek}. Kami senang bisa membantu.`],
+      ['/template', teksTemplate(pr, web)],
+      ['/alur', `Alur penerbitan di ${pr.merek}:\n1. Kirim naskah (ketik /form untuk tautannya).\n2. Naskah kami periksa, lalu perjanjian penerbitan ditandatangani.\n3. Penyuntingan dan revisi bersama Anda.\n4. Tata letak isi dan desain sampul, lalu Anda setujui versi akhirnya.\n5. Untuk buku ber-ISBN, ISBN diajukan per judul ke Perpustakaan Nasional RI. Jadwal dan keputusannya ada pada Perpusnas.\n6. Buku terbit di Google Play Books dan punya halaman sendiri di ${web || 'website kami'}.\nRincian paket: ${ly || web || 'ketik /layanan'}`],
+      ['/dataspkk', `Selamat, naskah Anda kami terima untuk diterbitkan oleh ${pr.merek}. 🎉\n\nUntuk Surat Pernyataan Keaslian Karya (SPKK) yang menjadi lampiran pengajuan ISBN ke Perpustakaan Nasional RI, mohon kirim:\n1. NIK (sesuai KTP)\n2. Alamat lengkap sesuai KTP\n3. Nomor HP yang aktif\n\nData ini hanya dipakai untuk SPKK dan pengajuan ISBN. Draf SPKK kami kirimkan untuk Anda cek sebelum ditandatangani.`, 'kirim hanya ke penanda tangan SPKK (book chapter dan antologi: editor), setelah naskah diterima'],
+      ['/bayar', `Cara pembayaran di ${pr.merek}:\n• Invoice kami kirim lewat WhatsApp ini, sesuai paket yang Anda pilih dan jumlah halaman final setelah tata letak.\n• Pembayaran ke rekening ${rekening(pr)}, sesuai nominal di invoice.\n• Kirim bukti transfer di sini; kuitansi kami kirimkan setelah pembayaran kami terima.\nPembayaran hanya melalui rekening atas nama perusahaan di atas.`]
     ];
     return {
       salam: `Halo, terima kasih sudah menghubungi ${pr.merek}${pr.nama_pt ? ` (${pr.nama_pt})` : ''}, penerbit buku digital lini akademik dan novel. 📚\n\nKetik:\n• /layanan untuk paket & harga\n• /form untuk kirim naskah\nAtau ceritakan naskah Anda, kami balas secepatnya.`,
@@ -93,7 +105,7 @@
     const k = W.paketBisnis(); const kotak = (judul, teks, ket) => `<div class="wa-item panel" style="background:#f7f5ef"><b>${esc(judul)}</b>${ket ? ` <span class="kecil">${esc(ket)}</span>` : ''}<textarea rows="${Math.min(8, teks.split('\n').length + 2)}" style="width:100%;margin-top:6px">${esc(teks)}</textarea><button class="kecil" data-aksi="wa-salin-teks">Salin</button></div>`;
     return `<p class="kecil">Salin sekali ke aplikasi WhatsApp Business: <b>Alat bisnis</b> → Pesan salam / Pesan di luar jam kerja / Balasan cepat / Label. Teks terisi dari Profil penerbit; perbarui bila profil berubah.</p>
       <div class="grid2">${kotak('Pesan salam', k.salam, 'dikirim otomatis saat pelanggan pertama kali menghubungi')}${kotak('Pesan di luar jam kerja', k.luar, 'atur jam layanan di WhatsApp Business')}</div>
-      <h3>Balasan cepat</h3><div class="grid2">${k.balasan.map(([pintas, t]) => kotak(pintas, t, 'pintasan')).join('')}</div>
+      <h3>Balasan cepat</h3><div class="grid2">${k.balasan.map(([pintas, t, ket]) => kotak(pintas, t, ket || 'pintasan')).join('')}</div>
       <h3>Label percakapan</h3><p>${k.label.map((x) => `<span class="badge">${esc(x)}</span>`).join(' ')}</p><p class="kecil">Pindahkan label sesuai tahap: Calon penulis → Naskah masuk → Penilaian → Menunggu bayar → Diproses → Terbit.</p>`;
   };
   root.PBPesanWa = W;

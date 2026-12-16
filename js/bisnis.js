@@ -48,7 +48,11 @@
       if (hal && batas && hal > batas && n(it.tambah_harga)) { const q = Math.ceil((hal - batas) / blok); tambah(id + '_t', `${it.nama}: tambahan ${blok} halaman`, q, `${blok} hlm`, it.tambah_harga, `Total ${hal} halaman (termasuk harga paket: ${batas} halaman)`, false); }
     }
     if (p.hki && p.hki.pilih && !opsi.bab && B.harga(set).some((x) => x.id === 'hki')) tambah('hki', B.namaItem(set, 'hki'), 1, B.satuanItem(set, 'hki'), B.hargaItem(p, set, 'hki'), '', false);
-    return { baris, diskon: Math.round(diskon), catatan: persen > 0 ? `Potongan ${pr.promo_nama || 'promo'} ${persen}% atas harga paket.` : '' };
+    // naskah di luar template: Penyesuaian Naskah di atas harga paket (tidak ikut promo); bisa digratiskan per proyek (potongan 100% baris ini)
+    const pn = LY && LY.tambahanTemplate ? LY.tambahanTemplate(set) : null; const catat = [];
+    if (pn && pr.penyesuaian && !opsi.bab && pn.id !== it.id) { tambah(LY.idHarga(pn), pn.nama, 1, pn.satuan || 'judul', pn.harga, 'Naskah di luar template penerbit', false); if (pr.penyesuaian_gratis && n(pn.harga)) { diskon += n(pn.harga); catat.push(`${pn.nama} digratiskan${pr.penyesuaian_alasan ? ' (' + pr.penyesuaian_alasan + ')' : ''}.`); } }
+    if (persen > 0) catat.unshift(`Potongan ${pr.promo_nama || 'promo'} ${persen}% atas harga paket.`);
+    return { baris, diskon: Math.round(diskon), catatan: catat.join(' ') };
   };
   B.total = (inv) => Math.max(0, inv.baris.reduce((s, b) => s + n(b.qty) * n(b.harga), 0) - n(inv.diskon));
 

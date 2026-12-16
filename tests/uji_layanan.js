@@ -5,10 +5,10 @@ const PB = globalThis.PB, D = globalThis.PB_DATA, L = globalThis.PBLayanan, W = 
 let gagal = 0; const cek = (n, k, info) => { if (!k) { gagal++; console.log('GAGAL:', n, info || ''); } else console.log('ok  ', n); };
 const set = { profil: Object.assign({}, D.PROFIL_BAWAAN || {}, { merek: 'LARAYA', website: 'larayabooks.com', wa: '081234567890' }), web: {}, harga: { items: PB.salin(D.HARGA_BAWAAN), riwayat: [] } };
 set.layanan = L.siapkan(null);
-cek('7 layanan bawaan', set.layanan.items.length === 7);
-cek('harga bawaan', set.layanan.items.map((x) => x.harga).join() === '349000,449000,175000,199000,125000,149000,299000');
+cek('8 layanan bawaan (termasuk Penyesuaian Naskah, tidak tampil)', set.layanan.items.length === 8 && !set.layanan.items.find((x) => x.id === 'penyesuaian_naskah').aktif);
+cek('harga bawaan', set.layanan.items.map((x) => x.harga).join() === '349000,449000,175000,199000,125000,149000,299000,250000');
 cek('bawaan tanpa ISBN', !set.layanan.items.some((x) => L.adaIsbn(L.teksItem(x))) && !L.adaIsbn(JSON.stringify(set.layanan)));
-cek('sinkron membuat baris harga (7 utama + bab 1 + 3 tambahan + 1 bundel)', L.sinkronHarga(set) && set.harga.items.filter((x) => x.layanan_id).length === 12, set.harga.items.filter((x) => x.layanan_id).length);
+cek('sinkron membuat baris harga (8 utama + bab 1 + 3 tambahan + 1 bundel)', L.sinkronHarga(set) && set.harga.items.filter((x) => x.layanan_id).length === 13, set.harga.items.filter((x) => x.layanan_id).length);
 cek('sinkron kedua tidak berubah', !L.sinkronHarga(set));
 set.layanan.items[2].harga = 180000; cek('harga layanan → daftar harga', L.sinkronHarga(set) && set.harga.items.find((x) => x.id === 'lw_' + set.layanan.items[2].id).harga === 180000);
 set.harga = globalThis.PBBisnis.ubahHarga(set.harga, 'lw_' + set.layanan.items[2].id, 175000); cek('daftar harga → layanan', L.dariHarga(set, 'lw_' + set.layanan.items[2].id) && set.layanan.items[2].harga === 175000);
@@ -78,7 +78,7 @@ cek('baris tambahan halaman', set.harga.items.some((x) => x.id === 'lw_terbit_no
 const lama = (() => { const g = {}; new Function('window', require('fs').readFileSync('/tmp/t/data_v1.js', 'utf8'))(g); return PB.salin(g.PB_DATA.LAYANAN_BAWAAN); })();
 lama.items[0].harga = 359000; lama.items[3].manfaat = ['Teks saya sendiri'];
 const m = L.siapkan(lama); const mi = (id) => m.items.find((x) => x.id === id);
-cek('migrasi: 7 layanan', m.items.length === 7 && m.versi === 2);
+cek('migrasi: 8 layanan', m.items.length === 8 && m.versi === 3);
 cek('migrasi: harga ubahan dipertahankan', mi('terbit_novel').harga === 359000 && mi('terbit_novel').hal_termasuk === 250);
 cek('migrasi: teks ubahan dipertahankan', mi('rilis_novel').manfaat[0] === 'Teks saya sendiri');
 cek('migrasi: Scholar diganti', !/didaftarkan/i.test(JSON.stringify(m)));
