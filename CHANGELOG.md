@@ -1,5 +1,9 @@
 # Changelog — Publisher Studio MRK
 
+## v1.21.1 (2026-12-16)
+- **Perbaikan pesan WhatsApp Business:** pesan salam tidak lagi menyuruh calon penulis mengetik "/layanan" atau "/form". Pintasan balasan cepat hanya bekerja bila admin yang mengetiknya, jadi pelanggan yang mengetiknya tidak mendapat apa-apa. Pesan salam dan pesan di luar jam kerja kini langsung memuat tautan halaman Layanan dan formulir kirim naskah (dari Pengaturan), lalu mengajak calon penulis menceritakan naskahnya. Balasan /alur juga tidak lagi menyebut "ketik /form".
+- Pengaturan → WhatsApp Business memuat catatan bahwa pintasan diketik oleh admin; setiap kotak balasan cepat diberi keterangan "pintasan, diketik admin".
+
 ## v1.21.0 (2026-12-16)
 Naskah yang belum memakai template.
 - **"Rapikan ke template" ditawarkan otomatis** setelah unggah .docx bila naskah tidak memakai Heading 1. Dashboard menampilkan daftar usulan (judul bab, subbab, keterangan tabel/gambar) untuk dicek; centang dapat dilepas sebelum diterapkan. Pengenalan diperbaiki: "BAB I" dengan judul di baris berikutnya digabung menjadi satu judul bab; "1.1" menjadi subbab, "1.1.1" sub-subbab; baris tebal huruf kapital diusulkan sebagai judul bab (tanpa centang yakin); untuk novel, baris tebal pendek di tengah diusulkan sebagai judul bab. Pesan galat "tanpa judul bab" kini menunjuk tombol ini.

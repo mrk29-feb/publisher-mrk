@@ -78,5 +78,14 @@ const semua = HP.rencanaRapikan(pr.naskah.model, 'akademik').map((x, k) => Strin
   cek('/dataspkk meminta NIK, alamat KTP, nomor HP untuk SPKK', /NIK/.test(bc['/dataspkk']) && /sesuai KTP/.test(bc['/dataspkk']) && /Nomor HP/.test(bc['/dataspkk']) && /SPKK/.test(bc['/dataspkk']) && /Perpustakaan Nasional/.test(bc['/dataspkk']));
   cek('/dataspkk diberi keterangan penanda tangan SPKK', /penanda tangan SPKK/.test(k.balasan.find((x) => x[0] === '/dataspkk')[2]));
 
+  // --- 4. pesan yang dibaca calon penulis tidak menyuruh mengetik pintasan ---
+  S.set.web.form_naskah = 'https://forms.gle/xyz'; S.set.profil.form_naskah = 'https://forms.gle/xyz';
+  const k2 = WA.paketBisnis(); const keCalon = [k2.salam, k2.luar, ...k2.balasan.map((x) => x[1])];
+  cek('salam, luar jam kerja, dan balasan tidak menyuruh mengetik /pintasan', keCalon.every((t) => !/(^|\s)\/[a-z]+/.test(t.replace(/https?:\/\/\S+/g, ''))), keCalon.find((t) => /(^|\s)\/[a-z]+/.test(t.replace(/https?:\/\/\S+/g, ''))));
+  cek('salam dan luar jam kerja memuat tautan layanan dan formulir', [k2.salam, k2.luar].every((t) => /layanan\//.test(t) && t.includes('https://forms.gle/xyz')));
+  globalThis.PBU.esc = (x) => String(x == null ? '' : x);
+  const hb = WA.halamanBisnis();
+  cek('bantuan Pengaturan: pintasan hanya untuk admin', /hanya bekerja bila <b>Anda \(admin\)<\/b>/.test(hb));
+
   console.log(gagal ? `\n${gagal} uji GAGAL` : '\nSemua uji lulus'); process.exit(gagal ? 1 : 0);
 })().catch((e) => { console.error(e); process.exit(1); });
