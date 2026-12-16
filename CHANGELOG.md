@@ -1,5 +1,14 @@
 # Changelog — Publisher Studio MRK
 
+## v1.20.0 (2026-12-16)
+- **Website diperbarui otomatis** di tiga momen, memakai token GitHub yang sama dengan tombol "Perbarui website" (tanpa jendela konfirmasi):
+  - saat proyek ditandai **"Siap diajukan"** (halaman buku memuat "ISBN: Dalam proses pengajuan"; buku otomatis ditandai tampil di website);
+  - saat **nomor ISBN** diisi atau diubah (Catat ISBN);
+  - saat **tautan Google Play Books** diisi (di Catat ISBN atau kolom di tab Terbit). Dashboard bertanya **"Buku sudah tayang hari ini?"**: OK mengganti Tanggal terbit ke hari ini sehingga label "Segera terbit" hilang; Batal membiarkan tanggal. Website tetap diperbarui. Bila Tanggal terbit sudah hari ini, tidak ditanya.
+  Bila token belum disimpan, kedaluwarsa, kata sandi tidak diisi, atau pengiriman gagal, data tetap tersimpan dan muncul catatan "Website belum diperbarui … Tekan "Perbarui website" bila perlu." Pemicu yang datang saat pembaruan masih berjalan digabung menjadi satu pembaruan susulan. Mode otomatis tidak menghapus berkas lama di repo; penghapusan tetap lewat tombol "Perbarui website". Tombol itu tetap ada untuk perubahan lain.
+- **Nama berkas di ZIP ISBN dipendekkan** agar tidak melewati batas alamat Windows (~260 karakter) saat diekstrak ke folder yang dalam: `1 Lampiran.pdf` (atau `1 Lampiran - BELUM E-METERAI.pdf`), `2 Dummy.pdf`, `3 Cover.jpg`, `0 Lembar isian ISBN.txt`, dan folder `Terpisah/` (Surat permohonan, SPKK, Halaman awal). Judul di nama ZIP dibatasi 40 karakter (dipotong di batas kata). Lembar isian menyebut nama berkas yang baru.
+- Uji baru: tests/uji_web_otomatis.js.
+
 ## v1.19.0 (2026-12-16)
 Penyesuaian dengan prosedur ISBN Perpusnas.
 - **SPKK tanpa kop** (Juknis ISBN 2023: "tidak perlu menggunakan kop surat"), untuk versi draf, versi penulis, dan final. Susunan tetap: judul di atas, meterai di tanda tangan penulis/editor, kolom penerbit, catatan (*) dan (**). Alur tetap: penulis menandatangani, penerbit menempel blok penerbit, e-meterai dibubuhkan paling akhir. Surat permohonan ISBN tetap berkop.

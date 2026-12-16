@@ -86,6 +86,7 @@
 
   // ---------------- elemen formulir terikat ----------------
   // data-ikat="pp:metadata.sinopsis" (proyek aktif) | "set:profil.merek" | "pn:<id>:nama" | "pr:<id proyek>:promosi.label"
+  U.padaUbah = U.padaUbah || [];
   const ambilJalur = (o, jalur) => jalur.split('.').reduce((a, k) => (a == null ? undefined : a[k]), o);
   const aturJalur = (o, jalur, v) => { const k = jalur.split('.'); let a = o; for (let i = 0; i < k.length - 1; i++) { if (a[k[i]] == null || typeof a[k[i]] !== 'object') a[k[i]] = {}; a = a[k[i]]; } a[k[k.length - 1]] = v; };
   U.ambilJalur = ambilJalur; U.aturJalur = aturJalur;
@@ -123,8 +124,11 @@
     if (el.matches('input[type=file][data-unggah]')) { const fn = UNGGAH[el.dataset.unggah]; const f = el.files && el.files[0]; if (fn && f) await fn(f, el); el.value = ''; return; }
     if (!el.dataset || !el.dataset.ikat) return;
     const t = targetIkat(el.dataset.ikat); if (!t || !t.obj) return;
-    aturJalur(t.obj, t.jalur, nilaiDari(el)); await t.simpan();
+    const lama = ambilJalur(t.obj, t.jalur); const baru = nilaiDari(el);
+    aturJalur(t.obj, t.jalur, baru); await t.simpan();
     if (S.set.profil && el.dataset.ikat.startsWith('set:profil.') && S.set.profil.data_contoh && !el.dataset.ikat.endsWith('data_contoh')) { S.set.profil.data_contoh = false; U.simpanSet('profil'); }
+    // pendengar perubahan kolom (mis. tautan Google Play → tanya tanggal tayang dan perbarui website otomatis)
+    for (const f of U.padaUbah) { try { await f(el.dataset.ikat, lama, baru); } catch (err) { console.error(err); } }
     if (el.dataset.render || e.type === 'change' && el.dataset.renderUbah) U.render();
   };
 

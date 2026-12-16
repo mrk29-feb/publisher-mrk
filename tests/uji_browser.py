@@ -208,11 +208,11 @@ with sync_playwright() as pw:
     cek('tenggat terbit 10 hari kerja + sanksi pembekuan', 'hari kerja setelah ISBN keluar' in page.content() and 'dibekukan' in page.content())
     cek('hari kerja melewati libur nasional & cuti bersama', page.evaluate("PB.tambahHariKerja('2026-12-21', 10)") == '2027-01-08', page.evaluate("PB.tambahHariKerja('2026-12-21', 10)"))
     z = unduh(page, lambda: page.click('button[data-aksi="zip-isbn"]'), 'berkas-isbn.zip'); nm = zipfile.ZipFile(z).namelist(); print(nm)
-    cek('paket ISBN format resmi', any(n.startswith('1 Lampiran') for n in nm) and any(n.startswith('2 Dummy') for n in nm) and any(n.startswith('3 Cover') for n in nm) and '0 LEMBAR ISIAN FORMULIR ISBN.txt' in nm)
+    cek('paket ISBN format resmi', any(n.startswith('1 Lampiran') for n in nm) and any(n.startswith('2 Dummy') for n in nm) and any(n.startswith('3 Cover') for n in nm) and '0 Lembar isian ISBN.txt' in nm)
     zi = zipfile.ZipFile(z); lp = [n for n in nm if n.startswith('1 Lampiran')][0]
     cek('paket ISBN memakai lampiran ber-e-meterai apa adanya', zi.read(lp) == open(lpz, 'rb').read())
     pre = [n for n in nm if 'Halaman awal' in n]; open(os.path.join(OUT, 'preliminari.pdf'), 'wb').write(zi.read(pre[0]) if pre else open(lpz, 'rb').read())
-    lb = zi.read('0 LEMBAR ISIAN FORMULIR ISBN.txt').decode(); cek('lembar isian formulir ISBN', 'Digital (PDF)' in lb and 'Non Fiksi' in lb and 'Kalimantan Timur' in lb and 'buku/' in lb)
+    lb = zi.read('0 Lembar isian ISBN.txt').decode(); cek('lembar isian formulir ISBN', 'Digital (PDF)' in lb and 'Non Fiksi' in lb and 'Kalimantan Timur' in lb and 'buku/' in lb)
     cek('pemeriksaan sebelum pengajuan tampil', 'Pemeriksaan sebelum pengajuan' in page.content())
     tpre = subprocess.run(['pdftotext', os.path.join(OUT, 'preliminari.pdf'), '-'], capture_output=True, text=True).stdout
     cek('preliminari: daftar isi tanpa isi bab', 'Daftar Isi' in tpre and 'NASKAH PENGAJUAN' not in tpre)

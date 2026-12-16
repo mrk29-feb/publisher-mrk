@@ -574,8 +574,10 @@ function tanggalID_(iso) { const b = ['Januari', 'Februari', 'Maret', 'April', '
   };
   const pr0 = () => S.set.profil || {};
   let tungguSandi = null;
-  const mintaSandi = () => {
+  // o.batalNull (pembaruan otomatis): bila jendela sandi ditutup tanpa diisi, kembalikan null agar alur tidak menggantung
+  const mintaSandi = (o) => {
     const ada = (root.PB_SANDI && root.PB_SANDI()) || (S.tmp && S.tmp.gh_sandi); if (ada) return Promise.resolve(ada);
+    if (o && o.batalNull) setTimeout(function jaga() { if (!tungguSandi) return; if (document.querySelector('form[data-kirim="gh-sandi"]')) { setTimeout(jaga, 500); return; } const t = tungguSandi; tungguSandi = null; t(null); }, 500);
     return new Promise((ok) => { tungguSandi = ok; U.modal('Kata sandi untuk token', `<form data-kirim="gh-sandi"><p class="kecil">Token GitHub dikunci dengan kata sandi. Masukkan kata sandi dashboard (atau frasa sandi yang dipakai saat menyimpan token).</p><label>Kata sandi<input type="password" name="sandi" required autocomplete="current-password"></label><div class="aksi"><button class="utama" type="submit">Lanjut</button></div></form>`); });
   };
   AKSI['gh-sandi'] = (f) => { const s = U.dataForm(f).sandi; S.tmp = S.tmp || {}; S.tmp.gh_sandi = s; U.tutupModal(); if (tungguSandi) { const t = tungguSandi; tungguSandi = null; t(s); } };
@@ -619,6 +621,39 @@ function tanggalID_(iso) { const b = ['Januari', 'Februari', 'Maret', 'April', '
     const k = await U.sibuk('Mengunggah…', () => GH.jalankan(x.r, { token: x.token, pesan, progres: (t) => { const el = document.querySelector('.memuat'); if (el) el.textContent = t; } })); S.tmp.gh_rencana = null; if (!k) return;
     const g = ghSet(); g.terakhir = { tanggal: new Date().toISOString(), url: k.url, sha: k.sha, ringkas: pesan.split('\n')[0].replace(/^Pembaruan website [\d-]+: /, '') }; await U.simpanSet('web');
     U.toast('Website diterbitkan. Perubahan tampil di situs dalam 1–3 menit.', 'ok'); U.renderTetap();
+  };
+  // ---------------- pembaruan website otomatis ----------------
+  // Dipanggil saat proyek ditandai "Siap diajukan", nomor ISBN diisi/diubah, atau tautan Google Play diisi.
+  // Memakai token yang sama dengan tombol "Perbarui website", tanpa jendela konfirmasi. Berkas lama di repo
+  // tidak dihapus dalam mode otomatis (penghapusan tetap lewat tombol). Gagal tidak menghalangi penyimpanan:
+  // hanya muncul catatan bahwa website belum diperbarui. Panggilan yang datang saat pembaruan masih berjalan
+  // digabung menjadi satu pembaruan susulan, jadi tidak terkirim dua kali berturut-turut.
+  let otoJalan = null; let otoAntre = null;
+  const otoSekali = async (alasan) => {
+    const belum = (why) => { U.toast(`Website belum diperbarui${alasan ? ' (' + alasan + ')' : ''}: ${why} Tekan "Perbarui website" bila perlu.`, 'peringatan'); return false; };
+    const g = ghSet(); if (!g.token) return belum('token GitHub belum disimpan di menu Website → Ekspor.');
+    const sisa = GH.sisaHari(g.kedaluwarsa); if (sisa != null && sisa < 0) return belum('token GitHub sudah kedaluwarsa.');
+    const sandi = await mintaSandi({ batalNull: true }); if (!sandi) return belum('kata sandi token tidak diisi.');
+    let token; try { token = await GH.dekripsi(g.token, sandi); } catch (e) { if (S.tmp) S.tmp.gh_sandi = null; return belum('kata sandi token tidak cocok.'); }
+    const hasil = await U.sibuk('Memperbarui website…', () => W.bangun(S, opsiWeb(pakaiCuplikan()))); if (!hasil) return belum('website tidak bisa dibangun.');
+    const progres = (t) => { const el = document.querySelector('.memuat'); if (el) el.textContent = t; };
+    const r = await U.sibuk('Membandingkan dengan repo…', () => GH.rencana({ repo: g.repo || REPO_BAWAAN, cabang: g.cabang || 'main', token, files: hasil.files, progres })); if (!r) return belum('repo website tidak bisa dibaca.');
+    const lama = r.hapus.length; const rk = Object.assign({}, r, { hapus: [] }); rk.kosong = !rk.ubah.length && !rk.baru.length;
+    if (rk.kosong) { U.toast('Website sudah sesuai data terbaru, tidak ada yang perlu dikirim.', 'ok'); return true; }
+    const pesan = GH.pesanKomit(rk, hasil.buku.length);
+    const k = await U.sibuk('Mengunggah perubahan website…', () => GH.jalankan(rk, { token, pesan, progres })); if (!k) return belum('pengiriman ke GitHub gagal.');
+    g.terakhir = { tanggal: new Date().toISOString(), url: k.url, sha: k.sha, ringkas: pesan.split('\n')[0].replace(/^Pembaruan website [\d-]+: /, '') }; await U.simpanSet('web');
+    U.toast(`Website diperbarui otomatis${alasan ? ' (' + alasan + ')' : ''}. Perubahan tampil di situs dalam 1–3 menit.${lama ? ` ${lama} berkas lama tidak dihapus; tekan "Perbarui website" untuk merapikannya.` : ''}`, 'ok');
+    U.renderTetap(); return true;
+  };
+  HW.terbitOtomatis = (alasan) => {
+    if (otoJalan) { otoAntre = alasan || otoAntre || ''; return otoJalan; }
+    otoJalan = (async () => {
+      let ok = false; let a = alasan;
+      try { for (;;) { ok = await otoSekali(a); if (otoAntre == null) break; a = otoAntre; otoAntre = null; } } catch (e) { console.error(e); U.toast('Website belum diperbarui: ' + (e.message || e) + ' Tekan "Perbarui website" bila perlu.', 'peringatan'); ok = false; } finally { otoJalan = null; otoAntre = null; }
+      return ok;
+    })();
+    return otoJalan;
   };
   AKSI['web-zip'] = async () => {
     const hasil = await U.sibuk('Membangun website…', () => W.bangun(S, opsiWeb(pakaiCuplikan()))); if (!hasil) return;

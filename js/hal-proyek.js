@@ -918,18 +918,37 @@
   AKSI['isbn-perbaikan-selesai'] = async (el) => { const p = S.pk; p.isbn.perbaikan[+el.dataset.i].selesai = PB.hariIni(); S.tmp = S.tmp || {}; S.tmp.isbn_buka = 'perbaikan'; await U.simpanProyek(p, true); U.renderTetap(); };
   AKSI['isbn-perbaikan-hapus'] = async (el) => { if (!U.konfirmasi('Hapus catatan perbaikan ini?')) return; const p = S.pk; p.isbn.perbaikan.splice(+el.dataset.i, 1); await U.simpanProyek(p, true); U.renderTetap(); };
   // Catat ISBN: sekaligus tanggal terbit (menghapus label "Segera terbit" setelah lewat) dan tautan Google Play
+  // ---------------- pembaruan website otomatis ----------------
+  // Tiga momen: "Siap diajukan", nomor ISBN diisi/diubah, tautan Google Play diisi. Memakai alur tombol "Perbarui website"
+  // (hal-web.js: HW.terbitOtomatis). Penyimpanan tidak pernah tertahan; bila gagal hanya muncul catatan.
+  HP.webOtomatis = async (alasan) => {
+    const HW = root.PBHalWeb;
+    if (!HW || !HW.terbitOtomatis) { U.toast('Website belum diperbarui. Tekan "Perbarui website" bila perlu.', 'peringatan'); return false; }
+    try { return await HW.terbitOtomatis(alasan); } catch (e) { console.error(e); U.toast('Website belum diperbarui: ' + (e.message || e) + ' Tekan "Perbarui website" bila perlu.', 'peringatan'); return false; }
+  };
+  // Saat tautan Google Play diisi: buku sudah tayang hari ini? Ya = tanggal terbit hari ini (label "Segera terbit" hilang).
+  const tanyaTayang = (p) => { const hari = PB.hariIni(); if (p.metadata.tanggal_terbit === hari) return false; if (!U.konfirmasi('Buku sudah tayang hari ini?\n\nOK = tanggal terbit diganti ke hari ini dan label "Segera terbit" hilang.\nBatal = tanggal terbit tidak diubah.')) return false; p.metadata.tanggal_terbit = hari; return true; };
+  HP.tanyaTayang = tanyaTayang;
+  (U.padaUbah = U.padaUbah || []).push(async (ikat, lama, baru) => {
+    if (ikat !== 'pp:metadata.url_gplay' || !S.pk) return; const u = String(baru || '').trim(); if (!u || u === String(lama || '').trim()) return;
+    const p = S.pk; if (tanyaTayang(p)) await U.simpanProyek(p, true);
+    await HP.webOtomatis('tautan Google Play');
+  });
   AKSI['isbn-catat'] = () => {
     const p = S.pk; U.modal('Catat ISBN dan data terbit', `<form data-kirim="isbn-catat-simpan">
       <div class="grid2"><label>Nomor ISBN<input name="nomor" value="${esc(p.isbn.nomor || '')}" placeholder="978-623-..." required></label><label>Tanggal ISBN keluar<input type="date" name="tanggal_isbn" value="${esc(p.isbn.tanggal_isbn || PB.hariIni())}" required></label></div>
       <div class="grid2"><label>Tanggal terbit <span class="kecil">label "Segera terbit" hilang setelah tanggal ini</span><input type="date" name="tanggal_terbit" value="${esc(p.metadata.tanggal_terbit || '')}"></label><label>Tautan Google Play Books<input name="url_gplay" value="${esc(p.metadata.url_gplay || '')}" placeholder="https://play.google.com/store/books/details?id=..."></label></div>
-      <p class="kecil">Setelah disimpan: buat ulang PDF/EPUB final (tab Layout), lalu tekan "Perbarui website".</p><div class="aksi"><button class="utama" type="submit">Simpan</button></div></form>`);
+      <p class="kecil">Setelah disimpan, website diperbarui otomatis bila nomor ISBN atau tautan Google Play berubah. Buat ulang PDF/EPUB final (tab Layout) agar ISBN tercetak di buku.</p><div class="aksi"><button class="utama" type="submit">Simpan</button></div></form>`);
   };
   AKSI['isbn-catat-simpan'] = async (f) => {
     const d = U.dataForm(f); const p = S.pk; const nomor = d.nomor.trim();
     if (!PB.isbnSah(nomor) && !U.konfirmasi('Angka pemeriksa ISBN tidak cocok. Tetap simpan?')) return;
     const u = (d.url_gplay || '').trim(); if (u && !/^https:\/\/play\.google\.com\//.test(u) && !U.konfirmasi('Tautan Google Play biasanya diawali https://play.google.com/. Tetap simpan?')) return;
+    const nomorBaru = nomor !== (p.isbn.nomor || ''); const gplayBaru = !!u && u !== (p.metadata.url_gplay || '');
     p.isbn.nomor = nomor; p.isbn.tanggal_isbn = d.tanggal_isbn; if (d.tanggal_terbit) p.metadata.tanggal_terbit = d.tanggal_terbit; if (u) p.metadata.url_gplay = u;
-    await U.simpanProyek(p, true); U.tutupModal(); U.toast('ISBN dicatat. Buat ulang berkas final, lalu perbarui website.', 'ok'); U.renderTetap();
+    U.tutupModal(); if (gplayBaru) tanyaTayang(p);
+    await U.simpanProyek(p, true); U.toast(nomorBaru ? 'ISBN dicatat. Buat ulang berkas final (tab Layout) agar nomor ISBN tercetak di buku.' : 'Data terbit dicatat.', 'ok'); U.renderTetap();
+    if (nomorBaru || gplayBaru) await HP.webOtomatis(nomorBaru ? 'nomor ISBN' : 'tautan Google Play');
   };
   AKSI['salin-email-kdt'] = () => { const p = S.pk; const pr = S.set.profil; U.salinTeks(`Kepada: ${EMAIL_ISBN}\nPerihal: Konfirmasi KDT untuk ISBN ${p.isbn.nomor}\n\nYth. Tim Layanan ISBN Perpustakaan Nasional RI,\n\nKami dari ${pr.nama_pt || pr.merek} ingin mengonfirmasi Katalog Dalam Terbitan (KDT) untuk buku berikut, yang ISBN-nya telah terbit pada ${PB.tanggalID(p.isbn.tanggal_isbn)}:\n\nJudul: ${p.judul}${p.subjudul ? ': ' + p.subjudul : ''}\nISBN: ${p.isbn.nomor}\n\nSampai hari ini KDT belum kami terima. Mohon bantuan informasinya.\n\nTerima kasih.\n\n${pr.admin_isbn || pr.direktur || ''}\n${pr.nama_pt || pr.merek || ''}`); };
   AKSI['bisac-pilih'] = async (el) => { S.pk.metadata.bisac = el.dataset.kode; await U.simpanProyek(S.pk, true); U.toast('Kode BISAC: ' + el.dataset.kode, 'ok'); U.renderTetap(); };
@@ -974,8 +993,8 @@
   AKSI['spkk-tandai-kirim'] = async () => { const p = S.pk; p.isbn.spkk_kirim = PB.hariIni(); S.tmp = S.tmp || {}; S.tmp.isbn_buka = 'berkas'; await U.simpanProyek(p, true); U.renderTetap(); };
   AKSI['isbn-siap'] = async () => {
     const p = S.pk; const kurang = root.PBAlur.gerbangAjukan(p).filter((x) => !x.ok && x.wajib); if (kurang.length) return U.toast('Belum siap: ' + kurang.map((x) => x.teks).join('; '), 'peringatan');
-    p.isbn.siap_ajukan = PB.hariIni(); PB.kunciSlug(p); S.tmp = S.tmp || {}; S.tmp.isbn_buka = 'diajukan'; await U.simpanProyek(p, true); U.renderTetap();
-    if (AKSI['web-terbit'] && U.konfirmasi('Perbarui website sekarang agar halaman buku memuat "ISBN: Dalam proses pengajuan"?')) await AKSI['web-terbit']();
+    p.isbn.siap_ajukan = PB.hariIni(); PB.kunciSlug(p); if (p.web && !p.web.tampil) p.web.tampil = true; S.tmp = S.tmp || {}; S.tmp.isbn_buka = 'diajukan'; await U.simpanProyek(p, true); U.renderTetap();
+    await HP.webOtomatis('siap diajukan');
   };
   UNGGAH['lampiran-meterai'] = async (f) => {
     const p = S.pk; if (f.size > 2 * 1048576) U.toast(`Ukuran ${ukuranMB(f.size)}: di atas batas 2 MB Perpusnas.`, 'peringatan');
@@ -1042,19 +1061,24 @@
       ['Dummy buku yang akan terbit (unggah)', nama.dummy], ['File attachment (unggah)', nama.lampiran + '  ← bubuhkan e-meterai dulu'], ['Cover buku (unggah)', nama.sampul], ['URL / link publikasi buku', PB.urlBuku(p, pr) || '']];
     return `LEMBAR ISIAN FORMULIR PERMOHONAN ISBN\n${p.judul}\n\nMasuk isbn.perpusnas.go.id → Permohonan Baru, lalu isi sesuai urutan berikut.\n\n${baris.map(([a, v]) => `${a}:\n${v}\n`).join('\n')}\nCatatan:\n- Judul dan urutan nama penulis harus sama persis di surat, sampul, halaman judul, balik judul, dan kata pengantar.\n- Link publikasi adalah halaman buku di website penerbit (bukan Google Drive, bukan tautan toko). Alamat ini sudah dikunci di dashboard, jadi tidak berubah walau judul diubah.\n- Ruas Distributor opsional dan berupa tautan: isi tautan Google Play Books bila sudah ada, kosongkan bila belum.\n- Setelah ISBN keluar: isi nomor ISBN di dashboard, buat ulang PDF/EPUB final, terbitkan paling lambat 2 minggu, lalu isi bukti terbit.\n`;
   };
+  // Nama berkas di ZIP ISBN sengaja pendek: Windows membatasi alamat lengkap berkas sekitar 260 karakter,
+  // dan judul panjang yang muncul di nama folder hasil ekstrak sekaligus di nama berkas membuat PDF tidak bisa dibuka.
+  HP.NAMA_ZIP_ISBN = { lampiran: '1 Lampiran.pdf', lampiran_belum: '1 Lampiran - BELUM E-METERAI.pdf', dummy: '2 Dummy.pdf', sampul: '3 Cover.jpg', lembar: '0 Lembar isian ISBN.txt', surat: 'Terpisah/Surat permohonan.pdf', spkk: 'Terpisah/SPKK.pdf', awal: 'Terpisah/Halaman awal.pdf' };
+  HP.judulPendek = (judul, maks) => { maks = maks || 40; const j = PB.namaBerkas(judul); if (j.length <= maks) return j; const potong = j.slice(0, maks); const kata = potong.replace(/\s+\S*$/, ''); return (kata.length >= maks / 2 ? kata : potong).replace(/[\s._-]+$/, ''); };
+  HP.namaZipIsbn = (p) => `${HP.judulPendek(p.judul, 40)} - berkas ISBN.zip`;
   AKSI['zip-isbn'] = async () => {
     const p = S.pk; PB.kunciSlug(p); const b = await U.sibuk('Menyusun paket berkas ISBN…', async () => {
       const zip = new root.JSZip(); const c = await ctxDok(p, 'suratIsbn'); const profil = S.set.profil; const k = U.kamus();
-      const nama = { lampiran: `1 Lampiran (File Attachment) - ${namaFile(p)}.pdf`, dummy: `2 Dummy (naskah ber-watermark) - ${namaFile(p)}.pdf`, sampul: `3 Cover - ${namaFile(p)}.jpg` };
+      const nama = Object.assign({}, HP.NAMA_ZIP_ISBN);
       const lm = p.isbn.lampiran_meterai; const r = await HP.pdfLampiran(p); const surat = r.surat; const spkk = r.spkk; const pre = { blob: r.pre };
       // lampiran yang sudah ber-e-meterai dipakai apa adanya (tidak diubah sama sekali)
-      if (lm) zip.file(nama.lampiran, await (await fetch(lm.data)).blob()); else { nama.lampiran = nama.lampiran.replace('.pdf', ' - BELUM E-METERAI.pdf'); zip.file(nama.lampiran, r.blob); }
+      if (lm) zip.file(nama.lampiran, await (await fetch(lm.data)).blob()); else { nama.lampiran = HP.NAMA_ZIP_ISBN.lampiran_belum; zip.file(nama.lampiran, r.blob); }
       const h = await U.buatPdf(p, { sampul: false, belakang: false, dummy: true }); zip.file(nama.dummy, h.blob);
       const sp = await U.sampulData(p); if (sp && sp.depan) zip.file(nama.sampul, await (await fetch(sp.depan)).blob());
-      zip.file('0 LEMBAR ISIAN FORMULIR ISBN.txt', HP.lembarIsbn(p, nama));
-      zip.file('Berkas terpisah/Surat permohonan ISBN.pdf', surat); zip.file('Berkas terpisah/Surat pernyataan keaslian karya.pdf', spkk); zip.file('Berkas terpisah/Halaman awal.pdf', pre.blob);
+      zip.file(nama.lembar, HP.lembarIsbn(p, nama));
+      zip.file(nama.surat, surat); zip.file(nama.spkk, spkk); zip.file(nama.awal, pre.blob);
       return zip.generateAsync({ type: 'blob' });
-    }); if (b) { U.unduh(b, namaFile(p, 'berkas ISBN') + '.zip'); HP.catatBerkas(p, 'zip_isbn'); if (!p.isbn.lampiran_meterai) U.toast('Lampiran di ZIP belum ber-e-meterai. Unggah PDF lampiran yang sudah ber-e-meterai di langkah "Berkas lengkap" lalu unduh ZIP lagi.', 'peringatan'); if (!p.isbn.diajukan) PB.setTahap(p, 'isbn', 'proses'); if (!p.web.tampil) { p.web.tampil = true; U.toast('Buku ditandai tampil di website (label "Segera terbit"). Perbarui website sebelum mengajukan ISBN.', 'peringatan'); } await U.simpanProyek(p, true); U.renderTetap(); }
+    }); if (b) { U.unduh(b, HP.namaZipIsbn(p)); HP.catatBerkas(p, 'zip_isbn'); if (!p.isbn.lampiran_meterai) U.toast('Lampiran di ZIP belum ber-e-meterai. Unggah PDF lampiran yang sudah ber-e-meterai di langkah "Berkas lengkap" lalu unduh ZIP lagi.', 'peringatan'); if (!p.isbn.diajukan) PB.setTahap(p, 'isbn', 'proses'); if (!p.web.tampil) { p.web.tampil = true; U.toast('Buku ditandai tampil di website (label "Segera terbit"). Perbarui website sebelum mengajukan ISBN.', 'peringatan'); } await U.simpanProyek(p, true); U.renderTetap(); }
   };
   // Paket Google Play Books: berkas buku + sampul + lembar isian berurutan sesuai formulir Pusat Partner + checklist
   // Kalkulator: berapa yang diterima penerbit dan penulis per eksemplar terjual
