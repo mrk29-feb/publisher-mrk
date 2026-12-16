@@ -19,7 +19,7 @@
   T.susunBuku = (p, set, kamusPenulis) => {
     const lini = T.lini(p, set); const profil = set.profil || PB.profilBawaan();
     const orang = PB.penulisProyek(p, kamusPenulis);
-    const B = { judul: p.judul || 'Tanpa Judul', subjudul: p.subjudul || '', lini, profil, akademik: lini.id !== 'novel', book_chapter: PB.bookChapter(p), depan: [], bab: [], belakang: [], penulis: orang.penulis, editor: orang.editor, p };
+    const B = { judul: p.judul || 'Tanpa Judul', subjudul: p.subjudul || '', seri: String(p.seri || '').trim(), lini, profil, akademik: lini.id !== 'novel', book_chapter: PB.bookChapter(p), depan: [], bab: [], belakang: [], penulis: orang.penulis, editor: orang.editor, p };
     if (B.book_chapter) {
       if (p.naskah_depan && p.naskah_depan.model) { const s = DX.susun(p.naskah_depan.model); s.depan.concat(s.bab).forEach((d) => B.depan.push(Object.assign({ gambar: p.naskah_depan.model.gambar, catatan: p.naskah_depan.model.catatan }, d, { jenis: d.jenis || 'pengantar' }))); }
       (p.bab_penulis || []).filter((b) => b.status !== 'ditolak' && b.naskah && b.naskah.model).forEach((b) => {
@@ -207,7 +207,7 @@
   const GAYA = (lini) => {
     const ak = lini.id !== 'novel'; const fi = lini.font_isi === 'Lora' ? 'Lora' : 'SourceSerif'; const fj = lini.font_judul === 'DMSerif' ? 'DMSerif' : 'SourceSans';
     return {
-      fi, fj, ak,
+      fi, fj, ak, warna: (lini.sampul && lini.sampul.warna) || '#1f3a5f',
       isi: { font: fi, fontSize: lini.ukuran_isi || 10.5, lineHeight: lini.spasi || 1.35, alignment: 'justify' },
       labelBab: { font: ak ? 'SourceSans' : 'Lora', fontSize: 8.5, characterSpacing: 2.2, color: '#6b6b6b', alignment: 'center' },
       judulBab: { font: fj, fontSize: ak ? 15.5 : 18, bold: ak, alignment: 'center', lineHeight: 1.15 },
@@ -225,8 +225,24 @@
   };
 
   // ---------------- blok → pdfmake ----------------
+  // Label di awal judul subbab / soal ("3.5", "A.", "1.", "a."): dipisah agar baris kedua rata dengan teks sesudah nomor
+  const RE_LABEL_JUDUL = /^((?:\d+\.)+\d*|\d+|[A-Z]|[IVXLCDM]+)([.)]?)\s+(?=\S)/;
+  const RE_SOAL = /^(\d{1,3})([.)])\s+(?=\S)/; const RE_OPSI = /^([a-eA-E])([.)])\s+(?=\S)/;
+  const lebarTeks = (t, font, ukuran, tebal, miring) => { const w = T.ukur(t, font, ukuran, tebal, miring); return w == null ? String(t).length * ukuran * 0.52 : w; };
+  // runs tanpa awalan sepanjang n karakter
+  const potongRuns = (runs, n) => { const out = []; let sisa = n; (runs || []).forEach((r) => { if (r.fn) { out.push(r); return; } const x = String(r.x); if (sisa >= x.length) { sisa -= x.length; return; } out.push(Object.assign({}, r, { x: x.slice(sisa) })); sisa = 0; }); return out; };
+  // label + celah selebar w (spasi dengan characterSpacing) sehingga teks sesudahnya mulai tepat di w
+  const labelGantung = (label, w, font, ukuran, tebal, miring) => {
+    const lw = lebarTeks(label, font, ukuran, tebal, miring); const sw = lebarTeks(' ', font, ukuran, false, false);
+    return [{ text: label, bold: !!tebal, italics: !!miring, noWrap: true }, { text: '  ', characterSpacing: Math.max(0, (w - lw - 2 * sw) / 2), bold: false, italics: false }];
+  };
+  const warnaLini = (G) => (G.warna || '#1f3a5f');
+  const campurPutih = (hex, k) => { const m = /^#?([0-9a-f]{6})$/i.exec(String(hex || '')); if (!m) return '#f2f4f7'; const n = parseInt(m[1], 16); const c = [n >> 16, (n >> 8) & 255, n & 255].map((v) => Math.round(v + (255 - v) * k)); return '#' + c.map((v) => v.toString(16).padStart(2, '0')).join(''); };
+  T.adalahKotak = (b) => !!(b && b.t === 'p' && (b.kotak || (DX && DX.awalanKotak && DX.awalanKotak(teks(b.runs)))));
   T.blokPdf = async (blok, ctxBab, G, lebarIsi, opsi) => {
-    const out = []; let awal = true; let daftar = null;
+    const out = []; let awal = true; let daftar = null; const putusan = (opsi && opsi._putusan) || {};
+    const hitung = ctxBab.nomorDaftar || (ctxBab.nomorDaftar = {}); // nomor daftar Word berlanjut antarparagraf (soal 1, 2, 3 meski diselingi opsi a–d)
+    const kunci = (node, i, jenis) => { node._k = `${ctxBab.idBab}:${i}`; node._j = jenis; const d = putusan[node._k]; if (d) { if (d.putus) node.pageBreak = 'before'; if (d.tambah) { const m = node.margin ? node.margin.slice() : [0, 0, 0, 0]; m[3] = (m[3] || 0) + d.tambah; node.margin = m; } } return node; };
     // keterangan tabel/gambar; keterangan TABEL ikut aturan "jangan tertinggal di dasar halaman"
     const nodeKet = (b, i) => {
       // "Gambar 1.1 — Judul | Sumber: …": label tebal, pemisah (—, :, .) dibuang; daftar gambar/tabel memakai judul tanpa "Sumber"
@@ -238,34 +254,96 @@
     };
     const tutupDaftar = () => { if (daftar) { out.push(daftar.node); daftar = null; } };
     let dalamPustaka = false; // paragraf sesudah subjudul "Daftar Pustaka" di dalam bab (book chapter) diperlakukan sebagai entri pustaka
+    const ukIsi = G.isi.fontSize; const indentIsi = 14;
+    // soal bernomor "1." diikuti opsi "a." (pilihan ganda) atau sederet soal bernomor: indentasi gantung
+    const teksB = (b) => (b && b.runs ? teks(b.runs).replace(/^\s+/, '') : '');
+    const soal = (k) => { const b = blok[k]; if (!b || b.t !== 'p' || b.tengah || T.adalahKotak(b)) return false; if (!RE_SOAL.test(teksB(b))) return false; const nx = blok[k + 1]; const pv = blok[k - 1]; return (nx && nx.t === 'p' && (RE_OPSI.test(teksB(nx)) || RE_SOAL.test(teksB(nx)))) || (pv && pv.t === 'p' && (RE_SOAL.test(teksB(pv)) || RE_OPSI.test(teksB(pv)))); };
+    let lebarNoSoal = 0; let dalamSoal = false;
     for (let i = 0; i < blok.length; i++) {
       const b = blok[i];
       if (b.t !== 'li') tutupDaftar();
       if (b.t === 'h2' || b.t === 'h3' || b.t === 'h4') {
-        const id = `h_${ctxBab.idBab}_${i}`; const node = { id: `j_${ctxBab.idBab}_${i}`, text: T.runsPdf(b.runs.map((r) => Object.assign({}, r, { b: 0 }))), style: b.t, margin: b.t === 'h2' ? [0, 12, 0, 5] : [0, 9, 0, 4], headlineLevel: 1 };
+        dalamSoal = false;
+        const id = `h_${ctxBab.idBab}_${i}`; const runs = b.runs.map((r) => Object.assign({}, r, { b: 0 })); const tj = teks(runs).replace(/^\s+/, '');
+        const gaya = G[b.t]; const node = { id: `j_${ctxBab.idBab}_${i}`, style: b.t, margin: b.t === 'h2' ? [0, 12, 0, 5] : [0, 9, 0, 4], headlineLevel: 1, alignment: 'left' };
+        // judul panjang: rata kiri (tidak diratakan kanan-kiri) dengan indentasi gantung sesudah nomor subbab
+        const m = RE_LABEL_JUDUL.exec(tj);
+        if (m && G.ak) {
+          const label = m[1] + m[2]; const w = lebarTeks(label, gaya.font, gaya.fontSize, gaya.bold, gaya.italics) + gaya.fontSize * 0.55;
+          node.text = labelGantung(label, w, gaya.font, gaya.fontSize, gaya.bold, gaya.italics).concat(T.runsPdf(potongRuns(runs, (teks(runs).length - tj.length) + m[0].length)));
+          node.margin = [w, node.margin[1], 0, node.margin[3]]; node.leadingIndent = -w;
+        } else node.text = T.runsPdf(runs);
         if (b.t === 'h2' && G.ak) { node.id = id; ctxBab.sub.push({ id, teks: teks(b.runs).trim() }); }
         if (b.t === 'h2') dalamPustaka = /^(daftar pustaka|referensi|bibliografi|references|kepustakaan)$/i.test(teks(b.runs).replace(/^[A-Z\d]+[.)]\s+/, '').trim());
-        out.push(node); awal = true; continue;
+        out.push(kunci(node, i, 'h')); awal = true; continue;
       }
-      if (b.t === 'pustaka' || (dalamPustaka && b.t === 'p')) { const rp = T.runsPustaka(b.runs, ctxBab, G.pustaka.font, G.pustaka.fontSize, lebarIsi, lebarIsi - 14); out.push({ text: rp, style: 'pustaka', alignment: rp.manual ? 'left' : 'justify', margin: [14, 0, 0, 4], leadingIndent: -14 }); continue; }
-      if (b.t === 'p' || b.t === 'abstrak' || b.t === 'katakunci') { out.push(Object.assign({ text: T.runsPdf(b.runs, ctxBab), style: 'isi', leadingIndent: awal || b.tengah ? 0 : 14, alignment: b.tengah ? 'center' : undefined, margin: [0, 0, 0, G.ak ? 3.5 : 1.5] }, b.kecil ? { fontSize: 9.5, color: '#444', margin: [0, 4, 0, 2] } : {})); awal = false; continue; }
+      if (b.t === 'pustaka' || (dalamPustaka && b.t === 'p')) { const rp = T.runsPustaka(b.runs, ctxBab, G.pustaka.font, G.pustaka.fontSize, lebarIsi, lebarIsi - 14); out.push(kunci({ text: rp, style: 'pustaka', alignment: rp.manual ? 'left' : 'justify', margin: [14, 0, 0, 4], leadingIndent: -14 }, i, 'p')); continue; }
+      // kotak (callout): paragraf berawalan "Kotak Wawasan:", "Studi Kasus:", "Catatan:", atau berarsir/berbingkai di Word
+      if (T.adalahKotak(b)) {
+        const isiK = []; let k = i;
+        while (k < blok.length && T.adalahKotak(blok[k]) && (k === i || blok[k].kotak)) {
+          const bk = blok[k]; const tk = teks(bk.runs); const aw = DX.awalanKotak(tk.replace(/^\s+/, '')); let runs = bk.runs;
+          if (aw) { const lead = tk.length - tk.replace(/^\s+/, '').length; runs = [{ x: aw + ' ', b: true }].concat(potongRuns(bk.runs, lead + aw.length).map((r, j) => (j === 0 ? Object.assign({}, r, { x: String(r.x).replace(/^\s+/, '') }) : r))); }
+          isiK.push({ text: T.runsPdf(runs, ctxBab), style: 'isi', fontSize: ukIsi - 0.5, margin: [0, 0, 0, isiK.length ? 0 : 0] });
+          k++;
+        }
+        isiK.forEach((x, j) => { if (j) x.margin = [0, 3, 0, 0]; });
+        const warna = warnaLini(G); const latar = campurPutih(warna, 0.92);
+        out.push(kunci({ table: { widths: ['*'], body: [[{ stack: isiK, fillColor: latar }]], dontBreakRows: false }, layout: { hLineWidth: () => 0, vLineWidth: (x) => (x === 0 ? 2.4 : 0), vLineColor: () => warna, paddingLeft: () => 9, paddingRight: () => 8, paddingTop: () => 6, paddingBottom: () => 6 }, margin: [0, 4, 0, 8] }, i, 'kotak'));
+        i = k - 1; awal = true; continue;
+      }
+      if (b.t === 'p' && (soal(i) || (dalamSoal && RE_OPSI.test(teksB(b))))) {
+        // soal latihan: nomor rata kiri dengan indentasi gantung; opsi a–e menjorok di bawah teks soal
+        const t0 = teks(b.runs); const lead = t0.length - t0.replace(/^\s+/, '').length; const tb = teksB(b);
+        const ms = RE_SOAL.exec(tb); const mo = !ms && RE_OPSI.exec(tb);
+        if (ms) {
+          if (!dalamSoal) { // lebar nomor terpanjang di deretan soal ini
+            let n = 0; for (let k = i; k < blok.length && blok[k].t === 'p'; k++) { const x = RE_SOAL.exec(teksB(blok[k])); if (x) n = Math.max(n, lebarTeks(x[1] + x[2], G.isi.font, ukIsi)); else if (!RE_OPSI.test(teksB(blok[k]))) break; }
+            lebarNoSoal = n + ukIsi * 0.6;
+          }
+          dalamSoal = true; const w = lebarNoSoal;
+          out.push(kunci({ text: labelGantung(ms[1] + ms[2], w, G.isi.font, ukIsi).concat(T.runsPdf(potongRuns(b.runs, lead + ms[0].length), ctxBab)), style: 'isi', alignment: 'left', margin: [w, 3, 0, 1.5], leadingIndent: -w }, i, 'p'));
+        } else {
+          const w2 = lebarTeks('m)', G.isi.font, ukIsi) + ukIsi * 0.55;
+          out.push(kunci({ text: labelGantung(mo[1] + mo[2], w2, G.isi.font, ukIsi).concat(T.runsPdf(potongRuns(b.runs, lead + mo[0].length), ctxBab)), style: 'isi', alignment: 'left', margin: [lebarNoSoal + w2, 0, 0, 1], leadingIndent: -w2 }, i, 'p'));
+        }
+        awal = false; continue;
+      }
+      dalamSoal = false;
+      if (b.t === 'p' || b.t === 'abstrak' || b.t === 'katakunci') {
+        // akademik: paragraf pertama sesudah judul juga menjorok (kebiasaan buku Indonesia); novel: paragraf pembuka rata
+        const jorok = b.tengah ? 0 : (G.ak ? indentIsi : (awal ? 0 : indentIsi));
+        out.push(kunci(Object.assign({ text: T.runsPdf(b.runs, ctxBab), style: 'isi', leadingIndent: jorok, alignment: b.tengah ? 'center' : undefined, margin: [0, 0, 0, G.ak ? 3.5 : 1.5] }, b.kecil ? { fontSize: 9.5, color: '#444', margin: [0, 4, 0, 2] } : {}), i, 'p')); awal = false; continue;
+      }
       if (b.t === 'li') {
         const tipe = b.ordered ? 'ol' : 'ul';
-        if (!daftar || daftar.tipe !== tipe) { tutupDaftar(); daftar = { tipe, node: { [tipe]: [], style: 'isi', margin: [6, 0, 0, 4] } }; }
+        // nomor daftar Word dilanjutkan per numId/level (soal bernomor yang diselingi opsi tidak kembali ke 1)
+        let mulai = null; let jenisNo = null;
+        if (b.ordered && b.num != null) {
+          const lv = b.level || 0; const kunciNo = b.num + ':' + lv; hitung[kunciNo] = (hitung[kunciNo] || 0) + 1; mulai = hitung[kunciNo];
+          Object.keys(hitung).forEach((x) => { const [nn, l2] = x.split(':'); if (nn === String(b.num) && +l2 > lv) delete hitung[x]; });
+          jenisNo = /lowerletter/i.test(b.fmt || '') ? 'lower-alpha' : /upperletter/i.test(b.fmt || '') ? 'upper-alpha' : /lowerroman/i.test(b.fmt || '') ? 'lower-roman' : /upperroman/i.test(b.fmt || '') ? 'upper-roman' : null;
+        }
+        const sambung = daftar && daftar.tipe === tipe && (mulai == null || (daftar.num === b.num && daftar.level === (b.level || 0) && daftar.berikut === mulai));
+        if (!sambung) { tutupDaftar(); const node = { [tipe]: [], style: 'isi', margin: [6, 0, 0, 4] }; if (mulai != null) { node.start = mulai; if (jenisNo) node.type = jenisNo; } daftar = { tipe, num: b.num, level: b.level || 0, node: kunci(node, i, 'li') }; }
+        if (mulai != null) daftar.berikut = mulai + 1;
         daftar.node[tipe].push({ text: T.runsPdf(b.runs, ctxBab), margin: [(b.level || 0) * 14, 0, 0, 1.5] }); awal = false; continue;
       }
-      if (b.t === 'kutipan') { out.push({ text: T.runsPdf(b.runs, ctxBab), style: 'kutipan', margin: [22, 3, 22, 6] }); awal = true; continue; }
-      if (b.t === 'pemisah') { out.push(T.ornamen(lebarIsi, G)); awal = true; continue; }
-      if (b.t === 'penulis_bab' || b.t === 'afiliasi') { out.push({ text: teks(b.runs), alignment: 'center', italics: b.t === 'afiliasi', fontSize: 9 }); continue; }
-      if (b.t === 'caption') { out.push(nodeKet(b, i)); awal = true; continue; }
+      if (b.t === 'kutipan') { out.push(kunci({ text: T.runsPdf(b.runs, ctxBab), style: 'kutipan', margin: [22, 3, 22, 6] }, i, 'p')); awal = true; continue; }
+      if (b.t === 'pemisah') { out.push(kunci(T.ornamen(lebarIsi, G), i, 'lain')); awal = true; continue; }
+      if (b.t === 'penulis_bab' || b.t === 'afiliasi') { out.push(kunci({ text: teks(b.runs), alignment: 'center', italics: b.t === 'afiliasi', fontSize: 9 }, i, 'lain')); continue; }
+      if (b.t === 'caption') { const n = nodeKet(b, i); out.push(kunci(n, i, n.headlineLevel ? 'cap' : 'p')); awal = true; continue; }
       if (b.t === 'gambar') {
         const g = ctxBab.gambar && ctxBab.gambar[b.rid]; const siap = g ? await T.gambarSiap(g.data, opsi.maks_px_gambar, opsi.kualitas_gambar) : null;
-        if (!siap) { out.push({ text: '[Gambar tidak dapat ditampilkan: ganti dengan PNG/JPG]', italics: true, color: '#b33', alignment: 'center', margin: [0, 4, 0, 4] }); continue; }
+        if (!siap) { out.push(kunci({ text: '[Gambar tidak dapat ditampilkan: ganti dengan PNG/JPG]', italics: true, color: '#b33', alignment: 'center', margin: [0, 4, 0, 4] }, i, 'lain')); continue; }
         let w = b.cx ? b.cx / 914400 * 72 : siap.w * 0.75; let h = b.cy ? b.cy / 914400 * 72 : siap.h * 0.75;
         const skala = Math.min(1, lebarIsi / w, (opsi.tinggi_maks_gambar || 380) / h); w *= skala; h *= skala;
+        const d = putusan[`${ctxBab.idBab}:${i}`]; if (d && d.skala) { w *= d.skala; h *= d.skala; }
         const img = { image: siap.data, width: w, height: h, alignment: 'center', margin: [0, 6, 0, 2] };
         // gambar dan keterangannya (di bawah) tidak boleh terpisah halaman
-        const nx = blok[i + 1]; if (nx && nx.t === 'caption' && !/^tabel/i.test(teks(nx.runs).trim())) { out.push({ stack: [img, nodeKet(nx, i + 1)], unbreakable: true }); i++; } else out.push(img);
+        const nx = blok[i + 1]; let node;
+        if (nx && nx.t === 'caption' && !/^tabel/i.test(teks(nx.runs).trim())) { const cap = nodeKet(nx, i + 1); node = { stack: [img, cap], unbreakable: true }; node._cap = cap; node._img = img; i++; } else { node = { stack: [img], unbreakable: true }; node._img = img; }
+        out.push(kunci(node, i - (node._cap ? 1 : 0), 'fig'));
         awal = true; continue;
       }
       if (b.t === 'karya') {
@@ -275,10 +353,12 @@
         if (tunggal) out.push(Object.assign(sel[0], { margin: [20, 6, 20, 12] })); else for (let k = 0; k < sel.length; k += 2) out.push({ columns: [sel[k], sel[k + 1] || { text: '' }], columnGap: 18 });
         awal = true; continue;
       }
-      if (b.t === 'rumus') { out.push({ text: b.teks || '(rumus)', italics: true, alignment: 'center', margin: [0, 4, 0, 6], font: 'SourceSerif' }); continue; }
-      if (b.t === 'tabel') { out.push(T.tabelPdf(b, ctxBab, lebarIsi)); awal = true; continue; }
+      if (b.t === 'rumus') { out.push(kunci({ text: b.teks || '(rumus)', italics: true, alignment: 'center', margin: [0, 4, 0, 6], font: 'SourceSerif' }, i, 'lain')); continue; }
+      if (b.t === 'tabel') { out.push(kunci(T.tabelPdf(b, ctxBab, lebarIsi), i, 'tab')); awal = true; continue; }
     }
     tutupDaftar();
+    // gambar yang dipindah ke sesudah paragraf berikutnya (agar tidak menyisakan ruang kosong besar)
+    out.filter((n) => n._k && putusan[n._k] && putusan[n._k].geser).forEach((n) => { const g = putusan[n._k].geser; const a = out.indexOf(n); out.splice(a, 1); out.splice(Math.min(out.length, a + g), 0, n); });
     return out;
   };
   // Sel gabungan ke bawah (vMerge di Word): sel lanjutan disatukan dengan sel asal di atasnya (rowSpan).
@@ -315,10 +395,107 @@
     });
     const panjang = Array.from({ length: kolom }, (_, k) => Math.max(1, ...body.map((r) => (r[k] && r[k].text ? JSON.stringify(r[k].text).length : 1))));
     const widths = panjang.every((x) => x < 40) ? Array(kolom).fill('*') : panjang.map((x) => (x > 60 ? '*' : 'auto'));
-    return { table: { headerRows: b.kepala && body.length > 1 ? 1 : 0, widths, body, dontBreakRows: true }, style: 'tabel', margin: [0, 2, 0, 8], layout: { hLineWidth: (i, node) => (i === 0 || i === node.table.body.length || i === (node.table.headerRows || 0) ? 0.8 : 0.3), vLineWidth: () => 0.3, hLineColor: () => '#555', vLineColor: () => '#bbb', paddingLeft: () => 4, paddingRight: () => 4, paddingTop: () => 2.5, paddingBottom: () => 2.5 } };
+    const hr = b.kepala && body.length > 1 ? 1 : 0;
+    // tabel baru dimulai bila judul kolom + minimal 2 baris isi muat; judul kolom diulang di tiap halaman
+    return { table: { headerRows: hr, keepWithHeaderRows: Math.min(2, Math.max(0, body.length - hr)), widths, body, dontBreakRows: true }, style: 'tabel', margin: [0, 2, 0, 8], layout: { hLineWidth: (i, node) => (i === 0 || i === node.table.body.length || i === (node.table.headerRows || 0) ? 0.8 : 0.3), vLineWidth: () => 0.3, hLineColor: () => '#555', vLineColor: () => '#bbb', paddingLeft: () => 4, paddingRight: () => 4, paddingTop: () => 2.5, paddingBottom: () => 2.5 } };
   };
   T.ornamen = (lebar) => { const c = lebar / 2; return { canvas: [{ type: 'line', x1: c - 34, y1: 5, x2: c - 7, y2: 5, lineWidth: 0.5, lineColor: '#888' }, { type: 'polyline', closePath: true, points: [{ x: c, y: 1 }, { x: c + 4, y: 5 }, { x: c, y: 9 }, { x: c - 4, y: 5 }], color: '#888' }, { type: 'line', x1: c + 7, y1: 5, x2: c + 34, y2: 5, lineWidth: 0.5, lineColor: '#888' }], margin: [0, 8, 0, 8] }; };
   const garisBawah = (lebar, warna) => ({ canvas: [{ type: 'line', x1: lebar / 2 - 22, y1: 0, x2: lebar / 2 + 22, y2: 0, lineWidth: 1.2, lineColor: warna || '#888' }], margin: [0, 6, 0, 18] });
+
+  // ---------------- aturan pemenggalan halaman ----------------
+  // Dipanggil pdfmake untuk tiap node saat tata letak (pageBreakBefore, vendor ditambal: posisi per baris, node asli,
+  // daftar node linear, dan nilai 'ulang' = tata ulang tanpa memindah node). Node dari blokPdf membawa _k (kunci stabil)
+  // dan _j (jenis). Keputusan dicatat di `putusan` agar lintasan berikutnya cukup menerapkannya tanpa menata ulang.
+  //  - judul subbab/keterangan tabel ikut pindah bila sesudahnya tidak muat minimal 2 baris paragraf, gambar, atau awal tabel
+  //  - paragraf: tidak boleh 1 baris sendirian di dasar halaman (yatim) atau di puncak halaman berikutnya (janda)
+  //  - gambar yang terdorong ke halaman berikut: diperkecil sampai 70% agar muat, atau paragraf sesudahnya naik mengisi ruang
+  T.pemutus = (o) => {
+    const putusan = o.putusan || {}; const wadah = o.wadah; let lhBelajar = o.lh || 14;
+    const catatPutusan = (node, isi, hal) => { const d = putusan[node._k] = Object.assign(putusan[node._k] || {}, isi); if (hal) { d._hal = hal; d._rel = !!o.relatif; d._sek = String(node._k).split(':')[0]; } return d; };
+    const batas = (p) => p.top - p.verticalRatio * p.pageInnerHeight + p.pageInnerHeight;
+    const lhDari = (pos) => { let lh = 0; for (let k = 1; k < pos.length; k++) if (pos[k].pageNumber === pos[k - 1].pageNumber) { const d = pos[k].top - pos[k - 1].top; if (d > 2 && (!lh || d < lh)) lh = d; } return lh; };
+    const margin = (n) => { const m = n.margin; if (Array.isArray(m)) return m.length === 2 ? [m[0], m[1], m[0], m[1]] : m.slice(); return typeof m === 'number' ? [m, m, m, m] : [0, 0, 0, 0]; };
+    const batasSeksi = (n) => n.pageBreak === 'before' && !n._k;
+    const berikut = (daftar, idx) => { for (let g = idx + 1; g < daftar.length && g < idx + 600; g++) { const n = daftar[g]; if (batasSeksi(n)) return null; if (n._k) return n; } return null; };
+    const sebelum = (daftar, idx) => { for (let g = idx - 1; g >= 0 && g > idx - 600; g--) { const n = daftar[g]; if (n._k) return n; if (batasSeksi(n)) return null; } return null; };
+    const jenisTeks = (j) => j === 'p';
+    // pindahkan node (judul/keterangan) ke halaman berikutnya; judul langsung di atasnya ikut pindah bersamanya
+    const pindah = (daftar, idx, node, alasan) => {
+      let target = node; let k = idx; const u = node.positions[0].pageNumber;
+      for (;;) { const pv = sebelum(daftar, k); if (!pv || pv._j !== 'h' || !pv.positions.length) break; const pl = pv.positions[pv.positions.length - 1]; if (pl.pageNumber !== u || pv.positions[0].verticalRatio < 0.02) break; target = pv; k = daftar.indexOf(pv); }
+      catatPutusan(target, { putus: true, alasan }, target.positions[0].pageNumber);
+      if (target === node) return true;
+      target.pageBreak = 'before'; return 'ulang';
+    };
+    const f = (ni, a1, a2, a3, daftar, idx) => {
+      const node = ni._node; const pos = ni.positions;
+      if (!node || !node._j || !daftar || !pos || !pos.length || o.mati) return false;
+      node._coba = (node._coba || 0) + 1; if (node._coba > 8) return false;
+      if (node._j === 'p') { const lh = lhDari(pos); if (lh) lhBelajar = lh; }
+      // judul subbab dan keterangan tabel
+      if (node._j === 'h' || node._j === 'cap') {
+        const u = pos[pos.length - 1].pageNumber;
+        if (pos[0].verticalRatio < 0.02) return false;
+        if (pos[0].pageNumber !== u) return pindah(daftar, idx, node, 'judul terpotong');
+        const nx = berikut(daftar, idx); if (!nx || !nx.positions.length) return false;
+        if (nx._j === 'fig' && node._j === 'h') return false; // diputuskan oleh gambar
+        const np = nx.positions; let cukup;
+        if (jenisTeks(nx._j)) { const di = np.filter((p) => p.pageNumber === u).length; cukup = di >= Math.min(2, np.length); }
+        else cukup = np[0].pageNumber === u;
+        if (cukup) return false;
+        return pindah(daftar, idx, node, node._j === 'cap' ? 'keterangan tabel' : 'judul subbab');
+      }
+      // gambar yang terdorong ke halaman berikutnya meninggalkan ruang kosong
+      if (node._j === 'fig') {
+        const u = pos[0].pageNumber; const pv = sebelum(daftar, idx);
+        if (!pv || !pv.positions.length || !['p', 'h', 'cap', 'li'].includes(pv._j)) return false;
+        const pl = pv.positions[pv.positions.length - 1]; if (pl.pageNumber !== u - 1) return false;
+        const lhPv = lhDari(pv.positions) || lhBelajar; const ruang = batas(pl) - (pl.top + lhPv) - margin(pv)[3];
+        if (ruang < lhBelajar * 3 && pv._j !== 'h') return false;
+        const img = node._img; if (!img) return false;
+        const capT = node._cap ? (Array.isArray(node._cap.text) ? node._cap.text.map((x) => x.text).join('') : String(node._cap.text || '')) : '';
+        const baris = capT ? Math.max(1, Math.ceil(lebarTeks(capT, 'SourceSans', 8.6) * 1.04 / Math.max(60, (o.lebarIsi || 300) - 20))) : 0;
+        const tinggiCap = capT ? baris * 8.6 * 1.2 * 1.3 + 10 : 0; const tinggi = 8 + img.height + tinggiCap;
+        const kurang = tinggi - ruang;
+        if (kurang > 0 && !node._diskala) {
+          const s = (img.height - kurang - 2) / img.height;
+          if (s >= 0.7) { img.width *= s; img.height *= s; node._diskala = true; const d = catatPutusan(node, {}, u - 1); d.skala = (d.skala || 1) * s; node.pageBreakCalculated = false; return 'ulang'; }
+        }
+        // paragraf sesudah gambar naik mengisi ruang; gambar menyusul sesudahnya
+        const nx = berikut(daftar, idx);
+        if (wadah && nx && ['p', 'li'].includes(nx._j) && (node._geserN || 0) < 6) {
+          const ia = wadah.indexOf(node); const ib = wadah.indexOf(nx);
+          if (ia >= 0 && ib > ia) { wadah.splice(ia, 1); wadah.splice(ib, 0, node); node._geserN = (node._geserN || 0) + 1; const d = catatPutusan(node, {}, u - 1); d.geser = (d.geser || 0) + 1; node.pageBreakCalculated = false; nx.pageBreakCalculated = false; pv.pageBreakCalculated = false; return 'ulang'; }
+        }
+        if (pv._j === 'h') return pindah(daftar, daftar.indexOf(pv), pv, 'judul subbab');
+        return false;
+      }
+      // paragraf: baris yatim (1 baris di dasar halaman) dan janda (1 baris di puncak halaman)
+      if (node._j === 'p') {
+        const u = pos[0].pageNumber; const akhir = pos[pos.length - 1].pageNumber; if (akhir === u) return false;
+        const a = pos.filter((p) => p.pageNumber === u).length; const z = pos.filter((p) => p.pageNumber === akhir).length; const n = pos.length;
+        if (a === 1 && n >= 2) { if (pos[0].verticalRatio < 0.02) return false; catatPutusan(node, { putus: true, alasan: 'baris yatim' }, u); return true; }
+        if (z === 1 && n >= 3 && !node._bulu) {
+          if (a >= 3) {
+            const lh = lhDari(pos) || lhBelajar; const pa = pos.filter((p) => p.pageNumber === u); const t = pa[pa.length - 1];
+            const E = Math.max(0, batas(t) - (t.top + lh)) + lh * 0.5;
+            const dulu = []; for (let g = idx - 1; g >= 0 && g > idx - 600; g--) { const m = daftar[g]; if (batasSeksi(m)) break; if (!m._k || !m.positions.length) continue; const lp = m.positions[m.positions.length - 1].pageNumber; if (lp < u) break; if (lp === u) dulu.push(m); }
+            if (dulu.length && E / dulu.length <= (dulu.length <= 2 ? lh * 1.3 : 8)) {
+              // jarak antarparagraf di halaman itu sedikit dilonggarkan: satu baris ikut turun sehingga 2 baris di halaman berikutnya
+              const tb = E / dulu.length; dulu.forEach((m) => { const mm = margin(m); mm[3] += tb; m.margin = mm; const d = catatPutusan(m, {}); d.tambah = (d.tambah || 0) + tb; });
+              catatPutusan(node, { janda: true }, akhir); node._bulu = true; node.pageBreakCalculated = false; return 'ulang';
+            }
+          }
+          if (a <= 3 && akhir === u + 1 && pos[0].verticalRatio > 0.02) { catatPutusan(node, { putus: true, alasan: 'baris janda' }, u); return true; }
+        }
+      }
+      return false;
+    };
+    // posisi setiap id (daftar isi, rentang bab) dicatat ulang sesudah setiap tata ulang, termasuk node yang
+    // diberi pageBreak "before" (pdfmake tidak memanggil fungsi pemutus untuk node itu)
+    f.catat = (daftar, nHal) => { if (!T._catat) return; const m = {}; let maks = 0; daftar.forEach((n) => { const ni = n.nodeInfo; if (!ni || !ni.startPosition) return; if (ni.id && m[ni.id] === undefined) m[ni.id] = ni.startPosition.pageNumber; maks = Math.max(maks, ni.startPosition.pageNumber); }); Object.assign(T._catat, m); T._catat._total = maks; };
+    f.ringkas = true; return f;
+  };
 
   // ---------------- definisi PDF ----------------
   T.definisi = async (B, set, opsi, posisi) => {
@@ -338,7 +515,8 @@
     const byline = (B.book_chapter && daftarByline.length ? 'Editor:\n' : '') + daftarByline.join(banyak ? ', ' : '\n');
     const logo = profil.logo ? await T.gambarSiap(profil.logo, 900) : (profil.ikon ? await T.gambarSiap(profil.ikon, 400) : null); const logoLengkap = !!profil.logo;
     isi.push({ id: tandai('judul'), stack: [
-      { text: B.judul, font: G.fj, bold: G.ak, fontSize: G.ak ? 19 : 22, alignment: 'center', lineHeight: 1.12, margin: [0, H * 0.16, 0, 8] },
+      B.seri ? { text: B.seri.toUpperCase(), font: G.ak ? 'SourceSans' : G.fi, bold: true, fontSize: 8.2, characterSpacing: 1.6, color: G.warna, alignment: 'center', margin: [0, H * 0.16 - 16, 0, 6] } : { text: '' },
+      { text: B.judul, font: G.fj, bold: G.ak, fontSize: G.ak ? 19 : 22, alignment: 'center', lineHeight: 1.12, margin: [0, B.seri ? 0 : H * 0.16, 0, 8] },
       B.subjudul ? { text: B.subjudul, font: G.fi, italics: true, fontSize: 11.5, alignment: 'center', margin: [0, 0, 0, 0] } : { text: '' },
       { text: byline, font: G.ak ? 'SourceSans' : G.fi, fontSize: daftarByline.length > 8 ? 8.6 : banyak ? 9.4 : 10.5, alignment: 'center', lineHeight: 1.3, margin: [0, banyak ? 24 : 34, 0, 0] },
       logo ? { image: logo.data, fit: logoLengkap ? [160, 34] : [90, 46], alignment: 'center', margin: [0, H * 0.2, 0, 6] } : { text: '', margin: [0, H * 0.24, 0, 0] },
@@ -355,7 +533,7 @@
     const penulisK = namaPolos(B.penulis); const editorK = B.book_chapter ? namaPolos(B.editor) : (md.penyunting ? [md.penyunting] : namaPolos(B.editor));
     const ukNama = penulisK.length > 12 ? 7.2 : penulisK.length > 6 ? 7.8 : 8.4; const fK = G.ak ? 'SourceSans' : G.fi;
     const peran = (label, nama, uk) => (nama.length ? [{ text: label, bold: true, fontSize: 7.4, color: '#555', margin: [0, 5, 0, 1] }, { text: nama.join(', '), fontSize: uk || 8.4, lineHeight: 1.3 }] : []);
-    const blokJudul = [{ text: B.judul, bold: true, fontSize: 10.5, lineHeight: 1.15 }, B.subjudul ? { text: B.subjudul, italics: true, fontSize: 8.6, margin: [0, 1, 0, 0] } : null].filter(Boolean)
+    const blokJudul = [{ text: B.judul, bold: true, fontSize: 10.5, lineHeight: 1.15 }, B.subjudul ? { text: B.subjudul, italics: true, fontSize: 8.6, margin: [0, 1, 0, 0] } : null, B.seri ? { text: 'Seri: ' + B.seri, fontSize: 8.2, margin: [0, 2, 0, 0] } : null].filter(Boolean)
       .concat(peran('Penulis', penulisK, ukNama), peran('Editor', editorK), peran('Cover', md.desain_sampul ? [md.desain_sampul] : []));
     // penerbit: logo, nama, kota–provinsi, kontak (alamat lengkap ada di website dan dokumen resmi)
     const kontak = [profil.email ? 'Surel: ' + profil.email : '', profil.website ? 'Laman: ' + PB.domain(profil) : '', profil.instagram ? 'Instagram: @' + String(profil.instagram).replace(/^@/, '') : ''].filter(Boolean);
@@ -374,7 +552,7 @@
       { text: B.book_chapter ? (editorK.length ? singkat(editorK) + (editorK.length > 1 ? ' (Eds.)' : ' (Ed.)') : 'Para penulis') : singkat(penulisK), bold: true },
       { text: B.judul + (B.subjudul ? ': ' + B.subjudul : '') },
       { text: `${md.edisi || 'Edisi pertama'}, ${tglTerbit}`, margin: [10, 0, 0, 0] }, { text: `${profil.kota || ''}: ${profil.merek || ''}, ${tahun}`.replace(/^: /, ''), margin: [10, 0, 0, 0] },
-      { text: totalHal, margin: [10, 0, 0, 0] }, isbnTeks ? { text: isbnTeks, bold: true, margin: [10, 0, 0, 0] } : null
+      { text: totalHal, margin: [10, 0, 0, 0] }, B.seri ? { text: `(${B.seri})`, margin: [10, 0, 0, 0] } : null, isbnTeks ? { text: isbnTeks, bold: true, margin: [10, 0, 0, 0] } : null
     ].filter(Boolean);
     // ISBN + barcode di halaman awal e-book (Perpusnas 11/2025, Pasal 16): halaman balik judul
     if (isbnSah && !opsi.dummy && root.PBSampul) { const bc = root.PBSampul.barcode(p.isbn.nomor, 4); if (bc) dataBuku.push({ image: bc.toDataURL('image/png'), fit: [104, 44], margin: [10, 4, 0, 0] }); }
@@ -499,14 +677,10 @@
         const tanda = { text: opsi.tanda_pembeli, alignment: 'center', fontSize: 6.4, font: 'SourceSans', color: '#8a8a8a', margin: [mg[0], nomor ? 1 : mg[3] * 0.5, mg[2], 0] };
         return { stack: nomor ? [nomor, tanda] : [tanda] };
       },
-      pageBreakBefore: (node, ikut) => {
-        if (T._catat && node.id && node.startPosition && T._catat[node.id] === undefined) T._catat[node.id] = node.startPosition.pageNumber; if (T._catat && node.startPosition) T._catat._total = Math.max(T._catat._total || 0, node.startPosition.pageNumber);
-        // judul subbab / keterangan tabel tidak boleh tertinggal sendirian di dasar halaman
-        if (node.headlineLevel && node.startPosition && node.startPosition.top > mg[1] + 40 && ((ikut || []).length === 0 || node.startPosition.verticalRatio > 0.88)) { if (T._catat) (T._catat._geser = T._catat._geser || []).push({ hal: node.startPosition.pageNumber, jenis: node.headlineLevel === 2 ? 'keterangan tabel' : 'judul subbab' }); return true; }
-        return false;
-      },
+      pageBreakBefore: T.pemutus({ putusan: opsi._putusan || (opsi._putusan = {}), wadah: isi, lebarIsi, lh: (lini.ukuran_isi || 10.5) * (lini.spasi || 1.35) * 1.27 }),
       content: isi
     };
+    dd._pemutus = { lebarIsi, lh: (lini.ukuran_isi || 10.5) * (lini.spasi || 1.35) * 1.27 };
     if (opsi.dummy && !opsi.preliminari) dd.watermark = { text: 'NASKAH PENGAJUAN ISBN', color: '#9aa7b8', opacity: 0.18, bold: true, fontSize: 30 };
     else if (opsi.tanda_air) dd.watermark = { text: opsi.tanda_air, color: '#9aa7b8', opacity: 0.07, bold: true, fontSize: 22 };
     if (opsi.sampul && opsi.sampulDepan) dd.background = (c) => (c === 1 ? { canvas: [{ type: 'rect', x: 0, y: 0, w: W, h: H, color: '#ffffff' }] } : null);
@@ -514,8 +688,23 @@
   };
 
   // Lintasan 1 (catat posisi) lalu lintasan 2 (final). Mengembalikan blob dan statistik halaman.
+  // Lintasan 0: aturan pemenggalan diputuskan per bagian (bab, bagian depan/belakang) dalam dokumen kecil terpisah.
+  // Tiap bagian mulai di halaman baru, jadi keputusannya sama dengan di buku utuh, tetapi menata ulang satu bab jauh
+  // lebih cepat daripada menata ulang ratusan halaman untuk setiap baris yang dipindah.
+  T.putuskanPerBagian = async (pm, B, set, opsi) => {
+    const dd = await T.definisi(B, set, opsi, null); const isi = dd.content; const bagian = []; let mulai = 0;
+    for (let k = 1; k <= isi.length; k++) if (k === isi.length || isi[k].pageBreak === 'before') { bagian.push(isi.slice(mulai, k)); mulai = k; }
+    for (const bg of bagian) {
+      if (!bg.some((n) => n && n._k)) continue;
+      if (bg[0].pageBreak === 'before') bg[0] = Object.assign({}, bg[0], { pageBreak: undefined });
+      await T.keBlob(pm, { pageSize: dd.pageSize, pageMargins: dd.pageMargins, defaultStyle: dd.defaultStyle, styles: dd.styles, content: bg, pageBreakBefore: T.pemutus(Object.assign({ putusan: opsi._putusan, wadah: bg, relatif: true }, dd._pemutus)) });
+    }
+    return opsi._putusan;
+  };
   T.pdf = async (B, set, opsi) => {
     const pm = await T.muatPdfMake(); await T.siapkanUkur(pm);
+    opsi = Object.assign({}, opsi, { _putusan: {} });
+    if (!opsi.tanpa_aturan_halaman) { try { await T.putuskanPerBagian(pm, B, set, opsi); } catch (e) { console.warn('Aturan halaman per bagian dilewati:', e); opsi._putusan = {}; } }
     T._catat = {}; await T.keBlob(pm, await T.definisi(B, set, opsi, null)); const pos = T._catat; T._catat = null; const adaSB = opsi.belakang && opsi.sampulBelakang && !opsi.cuplikan; if (pos._halaman) { pos._total = Math.max(pos._total || 0, pos._halaman); if (adaSB && !pos.sampul_belakang) pos.sampul_belakang = pos._halaman; }
     const babKeys = Object.keys(pos).filter((k) => /^bab_/.test(k));
     const awalArab = babKeys.length ? Math.min(...babKeys.map((k) => pos[k])) : (pos.akhir_bab || 1);
@@ -531,9 +720,75 @@
     const rentangBab = bk.map((k, i) => ({ i: +k.slice(4), dari: pos2[k] - awal2 + 1, sampai: (i + 1 < bk.length ? pos2[bk[i + 1]] - 1 : akhirInti) - awal2 + 1 }));
     // penanda (bookmark) PDF: daftar isi otomatis di Google Play Books dan pembaca PDF
     let blobAkhir = blob; try { if (T._penanda && T._penanda.length && !opsi.preliminari) blobAkhir = await T.tambahPenanda(blob, T._penanda); } catch (e) { console.warn('Penanda PDF dilewati:', e); } T._penanda = null;
-    return { blob: blobAkhir, statistik: { halaman_total: pos2._total, halaman_romawi: Math.max(0, awal2 - 1), halaman_arab: Math.max(0, (pos2.sampul_belakang ? pos2.sampul_belakang - 1 : pos2._total) - awal2 + 1), halaman_inti: Math.max(0, akhirInti - awal2 + 1), rentang_bab: rentangBab, ukuran_kb: Math.round(blob.size / 1024), penyesuaian: (pos2._geser || []).map((g) => ({ hal: g.hal + 1 >= awal2 ? g.hal + 1 - awal2 + 1 : g.hal + 1, jenis: g.jenis })) } };
+    return { blob: blobAkhir, statistik: { halaman_total: pos2._total, halaman_romawi: Math.max(0, awal2 - 1), halaman_arab: Math.max(0, (pos2.sampul_belakang ? pos2.sampul_belakang - 1 : pos2._total) - awal2 + 1), halaman_inti: Math.max(0, akhirInti - awal2 + 1), rentang_bab: rentangBab, ukuran_kb: Math.round(blob.size / 1024), penyesuaian: T.daftarPenyesuaian(opsi._putusan, pos2, awal2) } };
   };
 
+  // ringkasan penyesuaian otomatis untuk tab Layout (nomor halaman isi seperti tercetak)
+  T.daftarPenyesuaian = (putusan, pos, awalArab) => {
+    const out = [];
+    Object.values(putusan || {}).forEach((d) => {
+      if (!d._hal) return; const dasar = d._rel ? pos[d._sek] : 1; if (!dasar) return; const abs = (d._rel ? dasar + d._hal - 1 : d._hal) + (d.putus ? 1 : 0);
+      const jenis = d.putus ? (d.alasan === 'baris yatim' || d.alasan === 'baris janda' ? 'paragraf pindah utuh agar tidak ada satu baris sendirian' : `${d.alasan || 'judul subbab'} pindah ke halaman berikutnya bersama teks sesudahnya`) : d.janda ? 'jarak antarparagraf dilonggarkan sedikit agar baris terakhir paragraf tidak sendirian' : d.skala ? `gambar diperkecil menjadi ${Math.round(d.skala * 100)}% agar muat` : d.geser ? 'gambar dipindah sesudah paragraf berikutnya agar tidak ada ruang kosong' : '';
+      if (jenis) out.push({ hal: abs >= awalArab ? abs - awalArab + 1 : PB.romawi(abs), urut: abs, jenis });
+    });
+    return out.sort((a, b) => a.urut - b.urut).map((x) => ({ hal: x.hal, jenis: x.jenis }));
+  };
+
+  // ---------------- v1.24: draf ber-watermark untuk penulis ----------------
+  // Teks "DRAF untuk pemeriksaan penulis" + nama penulis digambar miring langsung ke isi setiap halaman (bukan anotasi),
+  // sehingga ikut tercetak dan tidak bisa disembunyikan dari menu pembaca PDF. L = pdf-lib.
+  const ascii = (t) => String(t || '').normalize('NFKD').replace(/[̀-ͯ]/g, '').replace(/[‘’]/g, "'").replace(/[“”]/g, '"').replace(/[–—]/g, '-').replace(/[^\x20-\x7E]/g, '');
+  T.capDraf = async (blob, L, nama) => {
+    const doc = await L.PDFDocument.load(blob instanceof Blob ? await blob.arrayBuffer() : blob);
+    const fB = await doc.embedFont(L.StandardFonts.HelveticaBold); const fR = await doc.embedFont(L.StandardFonts.Helvetica);
+    const t1 = 'DRAF untuk pemeriksaan penulis'; const t2 = ascii(nama || ''); const warna = L.rgb(0.55, 0.12, 0.12);
+    doc.getPages().forEach((pg) => {
+      const { width: w, height: h } = pg.getSize(); const a = Math.atan2(h, w); const sd = (a * 180) / Math.PI;
+      const u1 = Math.min(w * 0.075, (Math.hypot(w, h) * 0.8) / Math.max(1, fB.widthOfTextAtSize(t1, 1)));
+      const tulis = (t, f, u, geser) => { const tw = f.widthOfTextAtSize(t, u); const cx = w / 2 + Math.sin(a) * geser; const cy = h / 2 - Math.cos(a) * geser; pg.drawText(t, { x: cx - (Math.cos(a) * tw) / 2, y: cy - (Math.sin(a) * tw) / 2, size: u, font: f, color: warna, opacity: 0.17, rotate: L.degrees(sd) }); };
+      tulis(t1, fB, u1, 0);
+      if (t2) { const u2 = Math.min(u1 * 0.55, (Math.hypot(w, h) * 0.75) / Math.max(1, fR.widthOfTextAtSize(t2, 1))); tulis(t2, fR, u2, u1 * 1.1); }
+      pg.drawText(ascii(`DRAF - ${nama ? nama + ' - ' : ''}tidak untuk disebarkan`), { x: w * 0.06, y: h - Math.min(18, h * 0.025), size: Math.max(5.5, w * 0.012), font: fR, color: warna, opacity: 0.5 });
+    });
+    doc.setTitle('DRAF - ' + (doc.getTitle() || '')); return new Blob([await doc.save()], { type: 'application/pdf' });
+  };
+
+  // ---------------- v1.24: pemeriksaan otomatis (QC) naskah asli vs hasil layout ----------------
+  // halaman: [{ teks, gambar }] per halaman PDF (indeks 0 = halaman 1), diambil dengan pdf.js (U.isiHalamanPdf).
+  // Setiap paragraf naskah dicari di teks halaman babnya per potongan 6 kata; paragraf yang < 80% potongannya
+  // ditemukan dilaporkan "tidak ditemukan". Jumlah kata, gambar dan tabel per bab juga dibandingkan.
+  const normQc = (t) => String(t || '').toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
+  T.periksaQc = (B, halaman, stat) => {
+    const romawi = (stat && stat.halaman_romawi) || 0; const rentang = (stat && stat.rentang_bab) || [];
+    const kepala = [B.judul].concat(B.bab.map((b) => b.judul)).map(normQc).filter(Boolean).sort((x, y) => y.length - x.length);
+    // kepala halaman (judul buku/bab) dan nomor halaman hanya dibuang di awal atau akhir teks halaman
+    const bersihkan = (t, no) => { let s = normQc(t); const n = String(no); for (let u = 0; u < 3; u++) { const s0 = s; if (s.startsWith(n + ' ')) s = s.slice(n.length + 1); if (s.endsWith(' ' + n)) s = s.slice(0, -n.length - 1); kepala.forEach((k) => { if (s.startsWith(k + ' ')) s = s.slice(k.length + 1); if (s.endsWith(' ' + k)) s = s.slice(0, -k.length - 1); }); if (s === s0) break; } return s; };
+    const hasil = []; let total = { cek: 0 };
+    B.bab.forEach((bab, i) => {
+      const r = rentang.find((x) => x.i === i) || rentang[i]; if (!r) return;
+      const hal = halaman.slice(romawi + r.dari - 1, romawi + r.sampai); const teksBab = ' ' + hal.map((h, k) => bersihkan(h.teks, r.dari + k)).join(' ') + ' ';
+      const kataLayout = teksBab.trim() ? teksBab.trim().split(' ').length : 0; const gambarLayout = hal.reduce((n, h) => n + (h.gambar || 0), 0);
+      let kataNaskah = 0, gambarNaskah = 0, tabelNaskah = 0; const hilang = []; const tabelHilang = [];
+      const ada = (kata) => { if (kata.length < 3) return true; const pot = []; for (let k = 0; k < kata.length; k += 6) { const c = kata.slice(k, k + 6); if (c.length < 3 && pot.length) { pot[pot.length - 1] = pot[pot.length - 1].concat(c); } else pot.push(c); } const ok = pot.filter((c) => teksBab.includes(' ' + c.join(' ') + ' ')).length; return ok / pot.length >= 0.8; };
+      const runsTeks = (runs) => (runs || []).filter((x) => !x.fn).map((x) => x.x).join('');
+      (bab.blok || []).forEach((b) => {
+        if (b.t === 'gambar') { gambarNaskah++; return; }
+        if (b.t === 'tabel') { tabelNaskah++; const sel = (b.baris || []).map((row) => row.map((c) => (c.lanjut ? '' : (c.paragraf || []).map(runsTeks).join(' '))).join(' ')); const kataT = normQc(sel.join(' ')).split(' ').filter(Boolean); kataNaskah += kataT.length; const kepalaT = normQc(sel[0] || '').split(' ').filter(Boolean); if (!ada(kepalaT)) tabelHilang.push(String(sel[0] || '').slice(0, 80)); return; }
+        if (b.t === 'rumus' || b.t === 'pemisah' || b.t === 'karya') return;
+        const t = runsTeks(b.runs); const kata = normQc(t).split(' ').filter(Boolean); kataNaskah += kata.length;
+        if (!ada(kata)) hilang.push({ jenis: b.t === 'li' ? 'butir daftar' : /^h\d/.test(b.t) ? 'judul' : b.t === 'caption' ? 'keterangan' : 'paragraf', teks: t.replace(/\s+/g, ' ').trim().slice(0, 90) });
+      });
+      const rasio = kataNaskah ? kataLayout / kataNaskah : 1;
+      const catatan = [];
+      if (hilang.length) catatan.push(`${hilang.length} bagian teks tidak ditemukan di PDF`);
+      if (tabelHilang.length) catatan.push(`${tabelHilang.length} tabel tidak ditemukan`);
+      if (gambarLayout < gambarNaskah) catatan.push(`gambar di naskah ${gambarNaskah}, di PDF ${gambarLayout}`);
+      if (rasio < 0.97) catatan.push(`jumlah kata PDF ${Math.round(rasio * 100)}% dari naskah`);
+      const status = catatan.length ? 'cek' : 'aman'; if (status === 'cek') total.cek++;
+      hasil.push({ i, judul: bab.judul, dari: r.dari, sampai: r.sampai, kata_naskah: kataNaskah, kata_layout: kataLayout, gambar_naskah: gambarNaskah, gambar_layout: gambarLayout, tabel_naskah: tabelNaskah, tabel_hilang: tabelHilang.length, hilang: hilang.slice(0, 20), jumlah_hilang: hilang.length, catatan, status });
+    });
+    return { tanggal: new Date().toISOString(), status: hasil.length && !total.cek ? 'aman' : 'cek', bab_cek: total.cek, bab: hasil };
+  };
   // Menambah outline (bookmark) ke PDF buatan pdfmake lewat pembaruan inkremental: objek outline baru + katalog yang
   // diperbarui + tabel xref tambahan. Tujuan bookmark memakai named destination yang sudah dibuat pdfmake dari id node.
   T.tambahPenanda = async (blob, item) => {
@@ -576,7 +831,8 @@ table{border-collapse:collapse;width:100%;font-size:.8em;margin:.5em 0 1em;} td,
 .pemisah{text-align:center;margin:1.2em 0;text-indent:0;letter-spacing:.4em;} .penulis{text-align:center;font-weight:bold;text-indent:0;} .afiliasi{text-align:center;font-style:italic;font-size:.85em;text-indent:0;}
 .abstrak{border-top:1px solid #999;border-bottom:1px solid #999;padding:.5em 0;margin:1em 0;font-size:.9em;} .hakcipta p{text-indent:0;font-size:.8em;margin-bottom:.5em;text-align:left;}
 .judulbuku{text-align:center;margin-top:25%;} .judulbuku h1{font-size:1.9em;} .judulbuku p{text-align:center;text-indent:0;}
-.sampul{margin:0;padding:0;text-align:center;} .sampul img{max-width:100%;max-height:100%;} sup{font-size:.7em;}`;
+.sampul{margin:0;padding:0;text-align:center;} .sampul img{max-width:100%;max-height:100%;} sup{font-size:.7em;}
+aside.kotak{margin:1em 0;padding:.6em .9em;background:#eef1f5;border-left:4px solid #1f3a5f;font-size:.95em;} aside.kotak p{text-indent:0;margin:.3em 0;} p.soal{text-indent:-1.6em;padding-left:1.6em;text-align:left;} p.opsi{text-indent:-1.4em;padding-left:3em;text-align:left;} .seri{text-transform:uppercase;letter-spacing:.2em;font-size:.75em;color:#666;}`;
   const xhtml = (judul, body, lang) => `<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE html>\n<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops" xml:lang="${lang}" lang="${lang}"><head><meta charset="UTF-8"/><title>${escX(judul)}</title><link rel="stylesheet" type="text/css" href="style.css"/></head><body>${body}</body></html>`;
   const runsHtml = (runs, catat) => (runs || []).map((r) => { if (r.fn) { catat.push(r.fn); return `<sup>${catat.length}</sup>`; } let s = escX(r.x).replace(/\n/g, '<br/>'); if (r.b) s = `<b>${s}</b>`; if (r.i) s = `<i>${s}</i>`; if (r.sup) s = `<sup>${s}</sup>`; if (r.sub) s = `<sub>${s}</sub>`; return s; }).join('');
   // teks halaman balik judul (kolofon) untuk EPUB dan pembaca Kotak Kado.
@@ -584,7 +840,7 @@ table{border-collapse:collapse;width:100%;font-size:.8em;margin:.5em 0 1em;} td,
   T.kolofonTeks = (B) => {
     const p = B.p; const md = p.metadata; const th = PB.tahunBuku(p);
     const byline = B.book_chapter ? (B.editor.length ? 'Editor: ' + B.editor.map(PB.namaLengkap).join(', ') : '') : B.penulis.map(PB.namaLengkap).join(', ');
-    return [`${B.judul}${B.subjudul ? ': ' + B.subjudul : ''}`, byline, `${md.edisi || 'Edisi pertama'}, ${th}`, p.isbn && p.isbn.pakai ? (p.isbn.nomor ? `ISBN: ${p.isbn.nomor} (PDF)` : 'ISBN: (dalam proses pengajuan)') : '', p.isbn && p.isbn.kdt ? 'Katalog Dalam Terbitan (KDT): ' + p.isbn.kdt : '', `Diterbitkan oleh ${B.profil.merek || ''}, ${B.profil.nama_pt || ''}. ${[B.profil.kota, B.profil.provinsi].filter(Boolean).join(', ')}. ${[B.profil.email ? 'Surel: ' + B.profil.email : '', B.profil.website ? 'Laman: ' + PB.domain(B.profil) : '', B.profil.instagram ? 'Instagram: @' + String(B.profil.instagram).replace(/^@/, '') : ''].filter(Boolean).join(' · ')}`, `Hak cipta © ${th} pada ${B.book_chapter ? 'Para Penulis' : 'Penulis'}. Hak penerbitan edisi digital pada ${B.profil.nama_pt || B.profil.merek || 'penerbit'}.`, 'Hak cipta dilindungi undang-undang. Dilarang memperbanyak, menyebarluaskan, atau mengalihwujudkan sebagian atau seluruh isi buku ini dalam bentuk apa pun tanpa izin tertulis dari penulis dan penerbit.', md.pernyataan_ai || '', B.akademik ? '' : 'Buku ini adalah karya fiksi. Kemiripan dengan kejadian atau orang nyata adalah kebetulan belaka.'].filter(Boolean);
+    return [`${B.judul}${B.subjudul ? ': ' + B.subjudul : ''}`, B.seri ? 'Seri: ' + B.seri : '', byline, `${md.edisi || 'Edisi pertama'}, ${th}`, p.isbn && p.isbn.pakai ? (p.isbn.nomor ? `ISBN: ${p.isbn.nomor} (PDF)` : 'ISBN: (dalam proses pengajuan)') : '', p.isbn && p.isbn.kdt ? 'Katalog Dalam Terbitan (KDT): ' + p.isbn.kdt : '', `Diterbitkan oleh ${B.profil.merek || ''}, ${B.profil.nama_pt || ''}. ${[B.profil.kota, B.profil.provinsi].filter(Boolean).join(', ')}. ${[B.profil.email ? 'Surel: ' + B.profil.email : '', B.profil.website ? 'Laman: ' + PB.domain(B.profil) : '', B.profil.instagram ? 'Instagram: @' + String(B.profil.instagram).replace(/^@/, '') : ''].filter(Boolean).join(' · ')}`, `Hak cipta © ${th} pada ${B.book_chapter ? 'Para Penulis' : 'Penulis'}. Hak penerbitan edisi digital pada ${B.profil.nama_pt || B.profil.merek || 'penerbit'}.`, 'Hak cipta dilindungi undang-undang. Dilarang memperbanyak, menyebarluaskan, atau mengalihwujudkan sebagian atau seluruh isi buku ini dalam bentuk apa pun tanpa izin tertulis dari penulis dan penerbit.', md.pernyataan_ai || '', B.akademik ? '' : 'Buku ini adalah karya fiksi. Kemiripan dengan kejadian atau orang nyata adalah kebetulan belaka.'].filter(Boolean);
   };
   T.epub = async (B, set, opsi) => {
     opsi = opsi || {}; const p = B.p; const zip = new root.JSZip(); const lang = p.bahasa || 'id'; const uid = 'urn:uuid:' + T.uuidDari(p.id);
@@ -595,12 +851,18 @@ table{border-collapse:collapse;width:100%;font-size:.8em;margin:.5em 0 1em;} td,
     const simpanGambar = async (src) => { const g = await T.gambarSiap(src, 1600); if (!g) return null; nGambar++; const ext = /^data:image\/png/.test(g.data) ? 'png' : 'jpg'; const nama = `images/g${nGambar}.${ext}`; O.file(nama, g.data.split(',')[1], { base64: true }); media.push(`<item id="g${nGambar}" href="${nama}" media-type="${ext === 'png' ? 'image/png' : 'image/jpeg'}"/>`); return nama; };
     const tambah = (id, href, judul, body, masukNav) => { O.file(href, xhtml(judul, body, lang)); item.push(`<item id="${id}" href="${href}" media-type="application/xhtml+xml"/>`); spine.push(`<itemref idref="${id}"/>`); if (masukNav) nav.push({ href, judul }); };
     const blokHtml = async (blok, gambar, catat) => {
-      let html = ''; let awal = true; let daftar = null;
+      let html = ''; let awal = true; let daftar = null; const sudahK = new Set();
       const tutup = () => { if (daftar) { html += `</${daftar}>`; daftar = null; } };
       for (const b of blok) {
         if (b.t !== 'li') tutup();
         if (['h2', 'h3', 'h4'].includes(b.t)) { html += `<${b.t}>${runsHtml(b.runs, catat)}</${b.t}>`; awal = true; }
-        else if (b.t === 'p' || b.t === 'abstrak' || b.t === 'katakunci') { html += `<p${awal || b.tengah ? ` class="${b.tengah ? 'tengah' + (b.kecil ? ' penutupkarya' : '') : 'awal'}"` : ''}>${runsHtml(b.runs, catat)}</p>`; awal = false; }
+        else if (b.t === 'p' && T.adalahKotak(b)) {
+          // kotak wawasan/studi kasus: paragraf kotak berurutan menjadi satu kotak; label di awal ditebalkan
+          if (sudahK.has(b)) continue; const isiK = []; let k = blok.indexOf(b);
+          for (; k < blok.length && blok[k].t === 'p' && T.adalahKotak(blok[k]); k++) { sudahK.add(blok[k]); const lab = isiK.length ? '' : (DX && DX.awalanKotak ? DX.awalanKotak(teks(blok[k].runs)) : ''); const ps = lab ? potongRuns(blok[k].runs, lab.length) : null; isiK.push(`<p>${ps ? `<b>${escX(lab)}</b>${runsHtml(ps, catat)}` : runsHtml(blok[k].runs, catat)}</p>`); }
+          html += `<aside class="kotak" epub:type="sidebar">${isiK.join('')}</aside>`; awal = true;
+        }
+        else if (b.t === 'p' || b.t === 'abstrak' || b.t === 'katakunci') { const soal = !b.tengah && /^(\d{1,3}[.)]|[a-eA-E][.)])\s+\S/.test(teks(b.runs)) ? (/^\d/.test(teks(b.runs)) ? 'soal' : 'opsi') : ''; const kls = b.tengah ? 'tengah' + (b.kecil ? ' penutupkarya' : '') : soal || (awal && !B.akademik ? 'awal' : ''); html += `<p${kls ? ` class="${kls}"` : ''}>${runsHtml(b.runs, catat)}</p>`; awal = false; }
         else if (b.t === 'li') { const tipe = b.ordered ? 'ol' : 'ul'; if (daftar !== tipe) { tutup(); html += `<${tipe}>`; daftar = tipe; } html += `<li><p>${runsHtml(b.runs, catat)}</p></li>`; }
         else if (b.t === 'kutipan') { html += `<blockquote><p class="awal">${runsHtml(b.runs, catat)}</p></blockquote>`; awal = true; }
         else if (b.t === 'pustaka') html += `<p class="pustaka">${runsHtml(b.runs, catat)}</p>`;
@@ -615,7 +877,7 @@ table{border-collapse:collapse;width:100%;font-size:.8em;margin:.5em 0 1em;} td,
     };
     if (opsi.sampulDepan) { const g = await T.gambarSiap(opsi.sampulDepan, 2560, 0.9); O.file('images/cover.jpg', g.data.split(',')[1], { base64: true }); tambah('sampul', 'cover.xhtml', 'Sampul', '<div class="sampul"><img src="images/cover.jpg" alt="Sampul"/></div>', false); }
     const byline = B.book_chapter ? (B.editor.length ? 'Editor: ' + B.editor.map(PB.namaLengkap).join(', ') : '') : B.penulis.map(PB.namaLengkap).join(', ');
-    tambah('judulbuku', 'judul.xhtml', B.judul, `<div class="judulbuku"><h1>${escX(B.judul)}</h1>${B.subjudul ? `<p><i>${escX(B.subjudul)}</i></p>` : ''}<p>${escX(byline)}</p><p>${escX(B.profil.merek || '')}</p>${opsi.tanda ? `<p><i>${escX(opsi.tanda)}</i></p>` : ''}</div>`, false);
+    tambah('judulbuku', 'judul.xhtml', B.judul, `<div class="judulbuku">${B.seri ? `<p class="seri">${escX(B.seri)}</p>` : ''}<h1>${escX(B.judul)}</h1>${B.subjudul ? `<p><i>${escX(B.subjudul)}</i></p>` : ''}<p>${escX(byline)}</p><p>${escX(B.profil.merek || '')}</p>${opsi.tanda ? `<p><i>${escX(opsi.tanda)}</i></p>` : ''}</div>`, false);
     const md = p.metadata; const th = PB.tahunBuku(p);
     const hak = T.kolofonTeks(B);
     let barcodeHtml = ''; if (p.isbn && p.isbn.pakai && PB.isbnSah(p.isbn.nomor) && root.PBSampul) { const bc = root.PBSampul.barcode(p.isbn.nomor, 4); const nama = bc ? await simpanGambar(bc.toDataURL('image/png')) : null; if (nama) barcodeHtml = `<p><img src="${nama}" alt="Barcode ISBN ${escX(p.isbn.nomor)}" style="width:40%;max-width:12em"/></p>`; }

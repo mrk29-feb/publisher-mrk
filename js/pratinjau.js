@@ -17,6 +17,17 @@
   U.muatPdfLib = () => (pdfLibSiap = pdfLibSiap || muatSkrip('js/vendor/pdf-lib.min.js').then(() => root.PDFLib));
   // gabungkan beberapa PDF (Blob/ArrayBuffer) menjadi satu
   U.muatPdfJs = () => muatPdfJs();
+  // v1.24: teks dan jumlah gambar per halaman PDF (untuk pemeriksaan otomatis naskah vs layout)
+  U.isiHalamanPdf = async (blob, kabar) => {
+    const lib = await muatPdfJs(); const pdf = await lib.getDocument({ data: new Uint8Array(await blob.arrayBuffer()) }).promise; const OPS = lib.OPS; const out = [];
+    const opsGambar = new Set([OPS.paintImageXObject, OPS.paintInlineImageXObject, OPS.paintImageXObjectRepeat, OPS.paintJpegXObject].filter((x) => x != null));
+    for (let i = 1; i <= pdf.numPages; i++) {
+      const pg = await pdf.getPage(i); const tc = await pg.getTextContent(); let gambar = 0;
+      try { const ol = await pg.getOperatorList(); ol.fnArray.forEach((f) => { if (opsGambar.has(f)) gambar++; }); } catch (e) { gambar = 0; }
+      out.push({ teks: tc.items.map((x) => x.str || '').join(' '), gambar }); pg.cleanup(); if (kabar && i % 25 === 0) kabar(i, pdf.numPages);
+    }
+    await pdf.destroy(); return out;
+  };
   // Mengecilkan PDF dengan merender ulang tiap halaman sebagai gambar JPEG (dipakai bila lampiran ISBN di atas 1,5 MB).
   // Ukuran halaman tetap sama. Jangan dipakai pada PDF yang sudah ber-e-meterai.
   U.kecilkanPdf = async (blob, target) => {

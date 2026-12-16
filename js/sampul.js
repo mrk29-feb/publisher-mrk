@@ -68,7 +68,7 @@
     const nama = manual ? manual.split(/\s*;\s*|\n+/).map((x) => x.trim()).filter(Boolean) : ns.nama;
     const awalan = manual ? '' : ns.awalan;
     // label lini ("AKADEMIKA") tidak lagi dicetak; logo penerbit sudah tampil di sampul
-    return { judul: t.judul || p.judul || 'Judul Buku', subjudul: t.subjudul != null ? t.subjudul : (p.subjudul || ''), byline: manual || PB.bylineSampul(p, kamus) || '', nama, awalan, label: t.label != null ? t.label : '', lini: t.lini != null ? t.lini : '' };
+    return { judul: t.judul || p.judul || 'Judul Buku', subjudul: t.subjudul != null ? t.subjudul : (p.subjudul || ''), byline: manual || PB.bylineSampul(p, kamus) || '', nama, awalan, label: t.label != null ? t.label : '', lini: t.lini != null ? t.lini : '', seri: String(p.seri || '').trim() };
   };
   // Susun nama per baris tanpa memotong nama. Bila ada gelar (mengandung koma) atau ≥3 nama: satu nama per baris.
   S.barisNama = (ctx, tx, maxW, fontFn, ukuran, maksBaris) => {
@@ -124,20 +124,37 @@
     };
     if (gaya === 'pita') {
       const bg = pal[0]; ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
-      const pitaH = H * 0.07, artY = pitaH, artH = H * 0.55;
-      if (art) coverFit(ctx, art, 0, artY, W, artH, fx, fy); else pola(ctx, 0, artY, W, artH, pal, (tx.judul.length * 13) % 997);
-      const warnaPita = pal[1]; ctx.fillStyle = bg; ctx.fillRect(0, 0, W, pitaH);
-      const tPita = S.teksDi(bg, [pal[2], '#ffffff']);
-      ctx.fillStyle = tPita; ctx.font = `600 ${Math.round(W * 0.026)}px "${fTeks}"`; ctx.textBaseline = 'middle';
-      ctx.save(); ctx.letterSpacing = '4px'; ctx.textAlign = 'left'; ctx.fillText(tx.lini, W * 0.07, pitaH / 2); ctx.textAlign = 'right'; ctx.fillText(tx.label, W * 0.93, pitaH / 2); ctx.restore();
-      ctx.fillStyle = warnaPita; ctx.fillRect(0, artY + artH, W, H * 0.012);
+      const pitaH = H * 0.07, artY = pitaH; const lb = W * 0.84;
       const tWarna = S.teksDi(bg, [pal[2], '#ffffff']); ctx.textBaseline = 'alphabetic';
-      let y = artY + artH + H * 0.075; const lb = W * 0.84;
-      const j = pas(ctx, tx.judul, (u) => `700 ${u}px "${fJudul}"`, lb, Math.round(W * 0.092), 3, Math.round(W * 0.05)); ctx.font = `700 ${j.ukuran}px "${fJudul}"`; ctx.fillStyle = tWarna;
-      y = tulis(ctx, j.baris, W * 0.08, y + j.ukuran * 0.2, j.ukuran * 1.12, 'left');
-      if (tx.subjudul) { const s = pas(ctx, tx.subjudul, (u) => `italic 400 ${u}px "${fTeks}"`, lb, Math.round(W * 0.04), 2, Math.round(W * 0.026)); ctx.font = `italic 400 ${s.ukuran}px "${fTeks}"`; ctx.fillStyle = rgba(tWarna, 0.88); y = tulis(ctx, s.baris, W * 0.08, y + s.ukuran * 0.35, s.ukuran * 1.25, 'left'); }
-      ctx.fillStyle = tWarna; const nb = S.barisNama(ctx, tx, (lengkap ? W * 0.54 : adaTanda ? W * 0.58 : W * 0.84), (u) => `600 ${u}px "${fTeks}"`, Math.round(W * 0.032), 3); ctx.font = `600 ${nb.ukuran}px "${fTeks}"`;
-      tulis(ctx, nb.baris, W * 0.08, H * 0.93 - (nb.baris.length - 1) * nb.ukuran * 1.25, nb.ukuran * 1.25, 'left');
+      // v1.24: nama penulis diukur lebih dulu; judul + anak judul diperkecil (atau artwork dipendekkan) agar tidak menabrak nama
+      const nb = S.barisNama(ctx, tx, (lengkap ? W * 0.54 : adaTanda ? W * 0.58 : W * 0.84), (u) => `600 ${u}px "${fTeks}"`, Math.round(W * 0.032), 3);
+      const lhN = nb.ukuran * 1.25; const yNama = H * 0.93 - (nb.baris.length - 1) * lhN; const batas = nb.baris.length ? yNama - nb.ukuran * 0.95 - H * 0.03 : (namaPita ? H * 0.8 : H * 0.9);
+      const susun = (artH, u) => {
+        const j = pas(ctx, tx.judul, (v) => `700 ${v}px "${fJudul}"`, lb, u, 4, Math.round(W * 0.042)); const lhJ = j.ukuran * 1.12;
+        const uS = Math.round(Math.max(W * 0.024, Math.min(W * 0.04, j.ukuran * 0.46)));
+        const s = tx.subjudul ? pas(ctx, tx.subjudul, (v) => `italic 400 ${v}px "${fTeks}"`, lb, uS, 3, Math.round(W * 0.022)) : null;
+        const yJ = artY + artH + H * 0.075 + j.ukuran * 0.2; let y = yJ + j.baris.length * lhJ; let bawah = y - lhJ + j.ukuran * 0.28;
+        if (s) { const yS = y + s.ukuran * 0.35; bawah = yS + (s.baris.length - 1) * s.ukuran * 1.25 + s.ukuran * 0.3; }
+        return { j, lhJ, s, yJ, bawah, artH };
+      };
+      let L = null;
+      for (let artH = H * 0.55; artH >= H * 0.37; artH -= H * 0.03) { for (let u = Math.round(W * 0.092); u >= W * 0.042; u -= 4) { L = susun(artH, u); if (L.bawah <= batas) break; } if (L.bawah <= batas) break; }
+      const artH = L.artH;
+      if (art) coverFit(ctx, art, 0, artY, W, artH, fx, fy); else pola(ctx, 0, artY, W, artH, pal, (tx.judul.length * 13) % 997);
+      const warnaPita = pal[1]; ctx.fillStyle = tx.seri ? warnaPita : bg; ctx.fillRect(0, 0, W, pitaH);
+      const tPita = S.teksDi(tx.seri ? warnaPita : bg, [pal[2], '#ffffff', '#141414']);
+      ctx.fillStyle = tPita; ctx.font = `600 ${Math.round(W * 0.026)}px "${fTeks}"`; ctx.textBaseline = 'middle';
+      ctx.save(); ctx.letterSpacing = '4px';
+      if (tx.seri) { const ss = pas(ctx, tx.seri.toUpperCase(), (v) => `700 ${v}px "${fTeks}"`, W * 0.86, Math.round(W * 0.028), 1, Math.round(W * 0.016)); ctx.font = `700 ${ss.ukuran}px "${fTeks}"`; ctx.textAlign = 'center'; ctx.fillText(ss.baris[0] || '', W / 2, pitaH / 2); }
+      else { ctx.textAlign = 'left'; ctx.fillText(tx.lini, W * 0.07, pitaH / 2); ctx.textAlign = 'right'; ctx.fillText(tx.label, W * 0.93, pitaH / 2); }
+      ctx.restore();
+      ctx.fillStyle = warnaPita; ctx.fillRect(0, artY + artH, W, H * 0.012);
+      ctx.textBaseline = 'alphabetic';
+      ctx.font = `700 ${L.j.ukuran}px "${fJudul}"`; ctx.fillStyle = tWarna;
+      let y = tulis(ctx, L.j.baris, W * 0.08, L.yJ, L.lhJ, 'left');
+      if (L.s) { ctx.font = `italic 400 ${L.s.ukuran}px "${fTeks}"`; ctx.fillStyle = rgba(tWarna, 0.88); y = tulis(ctx, L.s.baris, W * 0.08, y + L.s.ukuran * 0.35, L.s.ukuran * 1.25, 'left'); }
+      ctx.fillStyle = tWarna; ctx.font = `600 ${nb.ukuran}px "${fTeks}"`;
+      tulis(ctx, nb.baris, W * 0.08, yNama, lhN, 'left');
       tandaPenerbit(W * 0.93, H * 0.945, 'kanan', W * 0.24, H * 0.032, rgba(tWarna, 0.92));
       ctx.fillStyle = warnaPita; ctx.fillRect(W * 0.08, artY + artH + H * 0.035, W * 0.12, H * 0.006);
     } else if (gaya === 'bingkai') {
@@ -240,6 +257,8 @@
       tulis(ctx, baris, W / 2, y, lhP, 'center'); ctx.restore();
       if (tandaPenerbit.tunda) { tandaPenerbit.atas = true; const [mw, tl, wr, un] = tandaPenerbit.tunda; const yLogo = gaya === 'pita' ? H * 0.07 + H * 0.06 : gaya === 'bingkai' ? W * 0.17 : gaya === 'panel' ? H * 0.085 : H * 0.07; tandaPenerbit(W * 0.93, yLogo, 'kanan', mw * 0.8, tl, wr, un); }
     }
+    // pita seri (v1.24) untuk gaya selain "pita" (gaya pita memakai pita atasnya sendiri)
+    if (tx.seri && gaya !== 'pita') { ctx.save(); ctx.shadowBlur = 0; const hB = H * 0.045; ctx.fillStyle = rgba(pal[1], 0.96); ctx.fillRect(0, 0, W, hB); ctx.fillStyle = S.teksDi(pal[1], ['#ffffff', '#141414']); ctx.textBaseline = 'middle'; ctx.letterSpacing = '4px'; const ss = pas(ctx, tx.seri.toUpperCase(), (v) => `700 ${v}px "${fTeks}"`, W * 0.86, Math.round(W * 0.024), 1, Math.round(W * 0.014)); ctx.font = `700 ${ss.ukuran}px "${fTeks}"`; ctx.textAlign = 'center'; ctx.fillText(ss.baris[0] || '', W / 2, hB / 2); ctx.restore(); }
     ctx.textAlign = 'left';
     return c;
   };

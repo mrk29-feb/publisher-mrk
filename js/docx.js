@@ -20,9 +20,13 @@
     [/^(penulis bab|author|nama penulis)$/, 'penulis_bab'], [/^(afiliasi|affiliation)$/, 'afiliasi'],
     [/^(abstrak|abstract)$/, 'abstrak'], [/^(kata kunci|keywords?)$/, 'katakunci'],
     [/^(pemisah adegan|scene break)$/, 'pemisah'],
+    [/^(kotak|kotak wawasan|callout|box|kotak info|studi kasus)$/, 'kotak'],
     [/^(toc ?\d|toc heading|daftar isi \d|table of figures)/, 'toc'],
     [/^(list paragraph|list bullet|list number|daftar|paragraf daftar|list)/, 'li']
   ];
+  // paragraf kotak dikenali dari awalan "Kotak Wawasan:", "Studi Kasus:", "Catatan:" (huruf besar/kecil bebas)
+  X.RE_KOTAK = /^\s*(kotak(\s+[\p{L}]+){0,2}|studi kasus|catatan)\s*(\d+(\.\d+)*)?\s*:/iu;
+  X.awalanKotak = (teks) => { const m = X.RE_KOTAK.exec(String(teks || '')); return m ? m[0].trim() : ''; };
   X.jenisGaya = (nama, id) => {
     const cari = (s) => { s = String(s || '').toLowerCase().replace(/\s+/g, ' ').trim(); for (const [re, j] of PETA_GAYA) if (re.test(s)) return j; return null; };
     return cari(nama) || cari(String(id || '').replace(/([a-z])([A-Z0-9])/g, '$1 $2')) || null;
@@ -149,11 +153,19 @@
         const b = { t: peran, runs: rapi };
         // nomor otomatis Word: subbab mendapat labelnya ("A. ..."), judul bab menyimpan label saja (bab dinomori ulang saat layout)
         if (label && peran !== 'h1' && !teks.startsWith(label)) b.runs = [{ x: label + ' ' }].concat(rapi); else if (label && peran === 'h1') b.label_nomor = label;
-        if (peran === 'li') { const ilvl = atr(satu(numPr, 'ilvl'), 'val') || '0'; const nid = atr(satu(numPr, 'numId'), 'val'); const fmt = (nomorFmt[nid] || {})[ilvl]; b.level = +ilvl; b.ordered = !!fmt && fmt !== 'bullet' && fmt !== 'none'; }
+        if (peran === 'li') { const ilvl = atr(satu(numPr, 'ilvl'), 'val') || '0'; const nid = atr(satu(numPr, 'numId'), 'val'); const fmt = (nomorFmt[nid] || {})[ilvl]; b.level = +ilvl; b.ordered = !!fmt && fmt !== 'bullet' && fmt !== 'none'; if (b.ordered) { b.num = nid; b.fmt = fmt; } }
         if (peran === 'p' && /^(\*\s*){3}$|^#$|^~{3}$/.test(teks)) b.t = 'pemisah';
         if (peran === 'p' && teks.length < 140 && rapi.filter((r) => r.x.trim()).every((r) => r.b) && !/[.:;,]$/.test(teks)) { b.kandidat_judul = true; tambahTemuan('judul_manual', 'peringatan', 'Ada baris tebal yang tampak seperti judul tetapi tidak memakai Style judul (Heading). Baris ini dibaca sebagai paragraf biasa.', teks.slice(0, 70)); }
         if (rapi.some((r) => r.fn)) stat.catatan_kaki += rapi.filter((r) => r.fn).length;
         const jj = atr(satu(pPr, 'jc'), 'val'); if (jj === 'center') b.tengah = true;
+        // kotak (callout): Style "Kotak", paragraf berarsir (w:shd) atau berbingkai (w:pBdr)
+        if (peran === 'kotak') { b.t = 'p'; b.kotak = true; }
+        else if (peran === 'p' && !b.kandidat_judul) {
+          const shd = satu(pPr, 'shd'); const isi = String(atr(shd, 'fill') || '').toLowerCase();
+          const berarsir = shd && isi && !['auto', 'ffffff', 'none'].includes(isi);
+          const bdr = satu(pPr, 'pBdr'); const berbingkai = bdr && anak(bdr).some((e) => !['nil', 'none'].includes(String(atr(e, 'val') || '').toLowerCase()));
+          if (berarsir || berbingkai || X.awalanKotak(teks)) b.kotak = true;
+        }
         tujuan.push(b);
       }
       ctx.rumus.forEach((r) => tujuan.push({ t: 'rumus', teks: r }));
@@ -380,11 +392,12 @@ ${st('Abstrak', 'Abstrak', { custom: 1, ppr: '<w:ind w:left="567" w:right="567"/
 ${st('KataKunci', 'Kata Kunci', { custom: 1, ppr: '<w:ind w:left="567" w:right="567"/>', rpr: '<w:i/><w:sz w:val="20"/>' })}
 ${st('PemisahAdegan', 'Pemisah Adegan', { custom: 1, ppr: '<w:jc w:val="center"/><w:spacing w:before="240" w:after="240"/>' })}
 ${st('Petunjuk', 'Petunjuk', { custom: 1, ppr: '<w:shd w:val="clear" w:color="auto" w:fill="FFF4D6"/><w:jc w:val="left"/>', rpr: '<w:color w:val="7A5200"/><w:sz w:val="20"/>' })}
+${st('Kotak', 'Kotak', { custom: 1, ppr: '<w:pBdr><w:left w:val="single" w:sz="24" w:space="8" w:color="1F3A5F"/></w:pBdr><w:shd w:val="clear" w:color="auto" w:fill="E9EEF4"/><w:ind w:left="170" w:right="113"/><w:jc w:val="both"/>' })}
 <w:style w:type="table" w:default="1" w:styleId="TableNormal"><w:name w:val="Normal Table"/><w:tblPr><w:tblInd w:w="0" w:type="dxa"/><w:tblCellMar><w:top w:w="0" w:type="dxa"/><w:left w:w="108" w:type="dxa"/><w:bottom w:w="0" w:type="dxa"/><w:right w:w="108" w:type="dxa"/></w:tblCellMar></w:tblPr></w:style>
 <w:style w:type="table" w:styleId="TableGrid"><w:name w:val="Table Grid"/><w:basedOn w:val="TableNormal"/><w:tblPr><w:tblBorders><w:top w:val="single" w:sz="4" w:space="0" w:color="auto"/><w:left w:val="single" w:sz="4" w:space="0" w:color="auto"/><w:bottom w:val="single" w:sz="4" w:space="0" w:color="auto"/><w:right w:val="single" w:sz="4" w:space="0" w:color="auto"/><w:insideH w:val="single" w:sz="4" w:space="0" w:color="auto"/><w:insideV w:val="single" w:sz="4" w:space="0" w:color="auto"/></w:tblBorders></w:tblPr></w:style>
 </w:styles>`;
   };
-  const GAYA_ID = { judul: 'Title', subjudul: 'Subtitle', h1: 'Heading1', h2: 'Heading2', h3: 'Heading3', caption: 'Caption', kutipan: 'Quote', li: 'ListParagraph', pustaka: 'Bibliography', penulis_bab: 'PenulisBab', afiliasi: 'Afiliasi', abstrak: 'Abstrak', katakunci: 'KataKunci', pemisah: 'PemisahAdegan', petunjuk: 'Petunjuk' };
+  const GAYA_ID = { judul: 'Title', subjudul: 'Subtitle', h1: 'Heading1', h2: 'Heading2', h3: 'Heading3', caption: 'Caption', kutipan: 'Quote', li: 'ListParagraph', pustaka: 'Bibliography', penulis_bab: 'PenulisBab', afiliasi: 'Afiliasi', abstrak: 'Abstrak', katakunci: 'KataKunci', pemisah: 'PemisahAdegan', petunjuk: 'Petunjuk', kotak: 'Kotak' };
   // Teks dengan **tebal** dan _miring_ sederhana → runs
   X.markupKeRuns = (t) => { const out = []; String(t == null ? '' : t).split(/(\*\*[^*]+\*\*|__[^_]+__)/).forEach((s) => { if (!s) return; if (/^\*\*.*\*\*$/.test(s)) out.push({ x: s.slice(2, -2), b: 1 }); else if (/^__.*__$/.test(s)) out.push({ x: s.slice(2, -2), i: 1 }); else out.push({ x: s }); }); return out; };
   const runXml = (r) => { const rpr = (r.b ? '<w:b/>' : '') + (r.i ? '<w:i/>' : '') + (r.u ? '<w:u w:val="single"/>' : '') + (r.sup ? '<w:vertAlign w:val="superscript"/>' : '') + (r.sz ? `<w:sz w:val="${r.sz * 2}"/>` : '') + (r.warna ? `<w:color w:val="${r.warna.replace('#', '')}"/>` : ''); return String(r.x).split('\n').map((seg, i) => `${i ? '<w:r><w:br/></w:r>' : ''}<w:r>${rpr ? `<w:rPr>${rpr}</w:rPr>` : ''}<w:t xml:space="preserve">${escX(seg)}</w:t></w:r>`).join(''); };
@@ -399,7 +412,7 @@ ${st('Petunjuk', 'Petunjuk', { custom: 1, ppr: '<w:shd w:val="clear" w:color="au
       return `<w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="${cx}" cy="${cy}"/><wp:docPr id="${n}" name="Gambar ${n}"/><a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:nvPicPr><pic:cNvPr id="${n}" name="${nama}"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="${rid}"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${cx}" cy="${cy}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r>`;
     };
     const para = (b) => {
-      const gid = GAYA_ID[b.t]; const jc = b.rata ? `<w:jc w:val="${b.rata === 'tengah' ? 'center' : b.rata === 'kanan' ? 'right' : b.rata === 'kiri' ? 'left' : 'both'}"/>` : '';
+      const gid = GAYA_ID[b.kotak ? 'kotak' : b.t]; const jc = b.rata ? `<w:jc w:val="${b.rata === 'tengah' ? 'center' : b.rata === 'kanan' ? 'right' : b.rata === 'kiri' ? 'left' : 'both'}"/>` : '';
       const sp = (b.sebelum != null || b.sesudah != null) ? `<w:spacing${b.sebelum != null ? ` w:before="${b.sebelum * 20}"` : ''}${b.sesudah != null ? ` w:after="${b.sesudah * 20}"` : ''}/>` : '';
       const ind = b.indent ? `<w:ind w:left="${Math.round(b.indent * 567)}"/>` : '';
       const halBaru = b.halaman_baru ? '<w:pageBreakBefore/>' : '';
@@ -467,6 +480,7 @@ ${st('Abstrak', 'Abstrak', { custom: 1, ppr: '<w:ind w:left="567" w:right="567"/
 ${st('KataKunci', 'Kata Kunci', { custom: 1, ppr: '<w:ind w:left="567" w:right="567"/>', rpr: `<w:i/><w:sz w:val="${sz - 2}"/>` })}
 ${st('PemisahAdegan', 'Pemisah Adegan', { custom: 1, ppr: '<w:jc w:val="center"/><w:spacing w:before="240" w:after="240"/>' })}
 ${st('Petunjuk', 'Petunjuk', { custom: 1, ppr: '<w:pBdr><w:left w:val="single" w:sz="18" w:space="6" w:color="E0A800"/></w:pBdr><w:shd w:val="clear" w:color="auto" w:fill="FFF4D6"/><w:jc w:val="left"/><w:spacing w:after="80" w:line="260" w:lineRule="auto"/>', rpr: `<w:rFonts w:ascii="Calibri" w:hAnsi="Calibri"/><w:color w:val="7A5200"/><w:sz w:val="${Math.max(16, sz - 4)}"/>` })}
+${st('Kotak', 'Kotak', { custom: 1, ppr: '<w:pBdr><w:left w:val="single" w:sz="24" w:space="8" w:color="1F3A5F"/></w:pBdr><w:shd w:val="clear" w:color="auto" w:fill="E9EEF4"/><w:ind w:left="170" w:right="113"/><w:jc w:val="both"/><w:spacing w:before="120" w:after="120"/>', rpr: `<w:sz w:val="${Math.max(18, sz - 2)}"/>` })}
 ${st('TOC1', 'toc 1', { ui: 39, sembunyi: 1, ppr: '<w:tabs><w:tab w:val="right" w:leader="dot" w:pos="${TAB}"/></w:tabs><w:spacing w:before="120" w:after="40"/>', rpr: '<w:b/>' })}
 ${st('TOC2', 'toc 2', { ui: 39, sembunyi: 1, ppr: '<w:tabs><w:tab w:val="right" w:leader="dot" w:pos="${TAB}"/></w:tabs><w:ind w:left="425"/><w:spacing w:after="40"/>' })}
 ${st('TOC3', 'toc 3', { ui: 39, sembunyi: 1, ppr: '<w:tabs><w:tab w:val="right" w:leader="dot" w:pos="${TAB}"/></w:tabs><w:ind w:left="851"/><w:spacing w:after="40"/>' })}
@@ -511,6 +525,7 @@ ${st('Footer', 'footer', { ui: 99, sembunyi: 1, ppr: '<w:jc w:val="center"/><w:s
       isi += PET('2) Judul bab = Style Heading 1; subbab = Heading 2; sub-subbab = Heading 3; bagian tanpa nomor (Kata Pengantar, Daftar Pustaka, Lampiran, Tentang Penulis) = Style Judul Bagian. Paragraf biasa = Normal. Daftar pustaka = Bibliography.');
       isi += PET('3) Keterangan tabel ditaruh DI ATAS tabel, keterangan gambar DI BAWAH gambar. Untuk keterangan baru: salin keterangan contoh, ubah teksnya. Nomor diperbarui otomatis.');
       isi += PET('4) Setelah menulis, tekan Ctrl+A lalu F9 (atau klik kanan → Update Field → Update entire table) untuk memperbarui nomor, daftar isi, daftar tabel, dan daftar gambar. Saat dokumen dibuka dan Word bertanya "update the fields", pilih Yes.');
+      isi += PET('6) Kotak wawasan, studi kasus, atau catatan penting: pakai Style Kotak (contoh ada di Bab 1). Paragraf yang diawali "Kotak Wawasan:", "Studi Kasus:" atau "Catatan:" juga otomatis jadi kotak.');
       isi += PET('5) Gambar: sisipkan PNG/JPG (bukan grafik Excel atau text box). Rumus sebaiknya sebagai gambar. Header, footer, dan nomor halaman sudah disiapkan; tata letak akhir dibuat penerbit.');
       isi += pp('Title', r('Judul Buku')) + pp('Subtitle', r('Anak Judul Buku (bila ada)'));
       isi += pp('JudulBagian', r('Kata Pengantar')) + pp('', r('Tuliskan kata pengantar di sini.'));
@@ -525,6 +540,7 @@ ${st('Footer', 'footer', { ui: 99, sembunyi: 1, ppr: '<w:jc w:val="center"/><w:s
           isi += keterangan('Tabel', 'Contoh Keterangan Tabel', true, 1, 1) + tabelContoh(lebarTeks) + pp('', '', '<w:spacing w:after="60"/>');
           isi += pp('', r('[Sisipkan gambar PNG/JPG di sini]', RPR('<w:color w:val="888888"/>')), '<w:keepNext/><w:jc w:val="center"/>') + keterangan('Gambar', 'Contoh Keterangan Gambar', true, 1, 1);
           isi += pp('Quote', r('Kutipan langsung yang panjang (lebih dari empat baris) ditulis dengan Style Quote.'));
+          isi += pp('Kotak', r('Kotak Wawasan:', RPR('<w:b/>')) + r(' Kotak (ringkasan, studi kasus, catatan penting) memakai Style Kotak. Awali dengan label seperti "Kotak Wawasan:", "Studi Kasus:" atau "Catatan:". Di buku jadi tampil sebagai kotak berwarna.'));
           isi += pp('Heading2', r('Subbab Kedua')) + pp('', r('Isi subbab kedua.'));
         } else isi += pp('Heading2', r('Subbab')) + pp('', r('Tulis isi bab di sini.'));
       }
