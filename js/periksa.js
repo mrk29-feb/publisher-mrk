@@ -405,7 +405,7 @@
           nomor.forEach((nm, k) => {
             if (nm.length === 1 && !opsi.book_chapter) tambah('nomor_tanpa_bab', 'Nomor tabel/gambar tanpa nomor bab', 'peringatan', { lokasi: `Bab ${i + 1}`, kata: `${labelKet[j][k]} ${ket[j][k]}`, saran: `${labelKet[j][k]} ${i + 1}.${k + 1}` }, 'Di buku akademik, tabel dan gambar dinomori per bab (misalnya Tabel 2.1, Gambar 2.3). Tombol "Rapikan penomoran" menomori ulang semuanya sekaligus, termasuk rujukannya di teks.');
             if (nm.length > 1 && !opsi.book_chapter && nm[0] !== i + 1) tambah('nomor_bab', 'Nomor tabel/gambar tidak sesuai nomor bab', 'peringatan', { lokasi: `Bab ${i + 1}`, kata: `${j} ${ket[j][k]}`, saran: `${j} ${i + 1}.${nm[nm.length - 1]}` });
-            const urutan = nm[nm.length - 1]; if (urutan !== k + 1) tambah('nomor_loncat', 'Penomoran tabel/gambar tidak berurutan', 'peringatan', { lokasi: `Bab ${i + 1}`, kata: `${j} ${ket[j][k]}`, saran: `urutan ke-${k + 1}` });
+            const urutan = nm[nm.length - 1]; if (urutan !== k + (nomor[0][nomor[0].length - 1] === 0 ? 0 : 1)) tambah('nomor_loncat', 'Penomoran tabel/gambar tidak berurutan', 'peringatan', { lokasi: `Bab ${i + 1}`, kata: `${j} ${ket[j][k]}`, saran: `urutan ke-${k + 1}` });
           });
         });
         // struktur bab
@@ -435,16 +435,17 @@
     const R = { keterangan: [], rujukan: [], cek: [] };
     const global = { Tabel: {}, Gambar: {} };
     const data = (bab || []).map((b) => {
-      const peta = { Tabel: {}, Gambar: {} }; const baruAda = { Tabel: new Set(), Gambar: new Set() }; const hitung = { Tabel: 0, Gambar: 0 }; const adaUbah = { Tabel: false, Gambar: false };
+      const peta = { Tabel: {}, Gambar: {} }; const baruAda = { Tabel: new Set(), Gambar: new Set() }; const hitung = { Tabel: 0, Gambar: 0 }; const mulaiNol = {}; const adaUbah = { Tabel: false, Gambar: false };
       (b.blok || []).forEach((x) => {
         if (x.t !== 'caption' || !x.runs) return; const t = teks(x.runs); const m = t.match(RE_KET);
         if (!m) { R.cek.push({ lokasi: b.lokasi, kata: t.trim().slice(0, 70), alasan: 'Keterangan tanpa nomor, tidak ikut dinomori. Beri nomor di naskah bila perlu.' }); return; }
-        const j = jenisDari(m[2]); const n = ++hitung[j]; const baru = b.nomor != null ? `${b.nomor}.${n}` : String(n); const lama = m[4];
+        const j = jenisDari(m[2]); if (!(j in mulaiNol)) { mulaiNol[j] = /(^|\.)0$/.test(m[4]); if (mulaiNol[j]) hitung[j] = -1; } // penomoran mulai dari x.0 (mis. peta konsep) dipertahankan
+        const n = ++hitung[j]; const baru = b.nomor != null ? `${b.nomor}.${n}` : String(n); const lama = m[4];
         (peta[j][lama] || (peta[j][lama] = [])).push(baru); baruAda[j].add(baru);
         (global[j][lama] || (global[j][lama] = [])).push({ lokasi: b.lokasi, baru, label: kapital(m[2]) });
         if (lama !== baru) {
           adaUbah[j] = true; const awal = m[1].length + m[2].length + m[3].length;
-          R.keterangan.push({ lokasi: b.lokasi, label: kapital(m[2]), lama, baru, ganti: baru, judul: t.slice(awal + lama.length).replace(/^\s*[.:]?\s*/, '').trim().slice(0, 90), runs: x.runs, blok: x, sel: null, awal, akhir: awal + lama.length });
+          R.keterangan.push({ lokasi: b.lokasi, label: kapital(m[2]), lama, baru, ganti: baru, judul: t.slice(awal + lama.length).replace(/^\s*[.:—–-]?\s*/, '').trim().slice(0, 90), runs: x.runs, blok: x, sel: null, awal, akhir: awal + lama.length });
         }
       });
       return { b, peta, baruAda, adaUbah };

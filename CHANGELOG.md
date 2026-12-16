@@ -1,5 +1,14 @@
 # Changelog — Publisher Studio MRK
 
+## v1.23.0 (2026-12-16)
+Naskah yang sudah hampir sesuai template tidak lagi dirusak, dan bagian ketikan penulis yang dibuat ulang dashboard dibuang saat impor.
+- **"Rapikan ke template" hanya untuk naskah yang judul babnya belum memakai Heading 1** (atau baru satu bab). Naskah yang babnya sudah ber-Heading 1 tidak ditawari Rapikan sama sekali, baik saat unggah maupun di tab Naskah. Rapikan juga tidak pernah lagi mengubah baris daftar isi ("Bab 1. Judul<tab>11", termasuk yang dicetak tebal), isi bagian Daftar Isi/Daftar Gambar, halaman judul, atau baris "BAB 1"/"BAB I" yang berdiri sendiri menjadi judul. Pada naskah tanpa Heading 1, "BAB I" + judul di baris berikutnya kini menjadikan baris judul itu Heading 1 dan membuang baris "BAB I".
+- **Impor membuang bagian buatan penulis** dan mencatatnya di Hasil cek template: Daftar Isi; Daftar Gambar, Daftar Tabel, atau "Daftar Gambar dan Tabel" (termasuk baris ber-Heading 3 dan keterangan di dalamnya); halaman judul sebelum bagian pertama (judul dan subjudul disimpan, subjudul mengisi data proyek bila masih kosong); baris "BAB 1" tepat di atas judul bab ber-Heading 1 (nomor bab dibuat saat layout). Bila di bawah judul "Daftar Isi" ternyata ada isi sungguhan (tabel, gambar, banyak paragraf panjang, atau awal bab tanpa Heading), hanya baris daftarnya yang dibuang.
+- **Bagian depan dan belakang dikenali lebih luas:** "Tentang Buku Ini …", "Cara Menggunakan Buku Ini", "Petunjuk Penggunaan", "Catatan Lisensi" masuk bagian depan; "Kunci Jawaban …" dan "Indeks Istilah/Subjek/Nama" masuk bagian belakang. Sebelumnya semuanya terbaca sebagai bab bernomor.
+- **Keterangan tabel/gambar tanpa Style Caption** dikenali dengan pemisah "—", "–", ":", atau "." sesudah nomor (mis. "Gambar 1.1 — Judul | Sumber: …"); keterangan miring atau rata tengah boleh panjang. Kalimat isi seperti "Tabel 1.1 menunjukkan bahwa … ." tidak lagi dijadikan keterangan. Di PDF, pemisah dibuang (label tebal + judul); Daftar Gambar dan Daftar Tabel memakai judul tanpa bagian "Sumber: …".
+- **Penomoran mulai dari x.0** (mis. "Gambar 1.0 — Peta konsep") tidak lagi dianggap loncat di Pemeriksaan, dan "Rapikan penomoran" tidak menggesernya menjadi x.1.
+- Uji baru: tests/uji_naskah_manual.js (tiruan buku ajar; dump .txt naskah asli bisa diberikan sebagai argumen tanpa disimpan di repo).
+
 ## v1.22.0 (2026-12-16)
 Impor formulir kirim naskah membaca semua kolom penting.
 - **Penulis pendamping** dari kolom "Penulis pendamping (bila ada)" kini menjadi penulis proyek, setelah penulis utama (peran penulis; untuk book chapter: editor). Nama dipisah dengan cermat: label "Nama :" (huruf besar atau kecil), baris baru, titik koma, daftar bernomor, "dan", atau koma, tanpa memotong gelar seperti "S. Pd., M.T.". Nama huruf kapital semua dirapikan (FARA TRIADI → Fara Triadi), email/NIDN di belakang nama dibuang. Penulis yang sudah ada di daftar dipakai ulang, tidak digandakan.

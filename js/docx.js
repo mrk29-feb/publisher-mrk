@@ -192,27 +192,112 @@
     if (zip.file('word/comments.xml')) tambahTemuan('komentar', 'info', 'Naskah berisi komentar Word. Komentar tidak ikut dicetak.');
     if (stat.kosong > 5) tambahTemuan('paragraf_kosong', 'info', `Ada ${stat.kosong} paragraf kosong (biasanya untuk memberi jarak). Semuanya diabaikan.`);
 
+    // daftar isi, daftar gambar/tabel, halaman judul, dan baris "BAB n" ketikan penulis dibuang (dibuat ulang oleh dashboard)
+    const bersih = X.bersihkanManual(blok); blok.length = 0; blok.push(...bersih.blok);
+    bersih.dibuang.forEach((d) => tambahTemuan(d.kode, 'info', d.pesan, d.contoh));
+    const sisaJudulManual = blok.filter((b) => b.kandidat_judul && b.t === 'p'); const jm = temuan.find((t) => t.kode === 'judul_manual');
+    if (jm && !sisaJudulManual.length) temuan.splice(temuan.indexOf(jm), 1); else if (jm) { jm.jumlah = sisaJudulManual.length; jm.contoh = sisaJudulManual.slice(0, 5).map((b) => teksRuns(b.runs).trim().slice(0, 70)); }
     const hitung = (t) => blok.filter((b) => b.t === t).length;
     if (!hitung('h1') && !hitung('judul')) tambahTemuan('tanpa_judul_bab', 'galat', 'Tidak ada satu pun paragraf ber-Style Heading 1 (Judul Bab). Tanpa itu bab tidak bisa dikenali; terapkan Style Heading 1 pada setiap judul bab, atau tekan "Rapikan ke template" di tab Naskah agar dashboard mengenali judul bab dari pola teks (mis. "BAB I") lalu Anda cek.');
     // gambar & tabel tanpa keterangan
     blok.forEach((b, i) => {
       if (b.t !== 'gambar' && b.t !== 'tabel') return;
       const dekat = [blok[i - 1], blok[i + 1], blok[i - 2], blok[i + 2]].filter(Boolean);
-      if (!dekat.some((x) => x.t === 'caption' || (x.t === 'p' && /^(gambar|tabel|grafik|bagan|figure|table)\s+[\dIVX]/i.test(teksRuns(x.runs).trim())))) tambahTemuan(b.t === 'gambar' ? 'gambar_tanpa_ket' : 'tabel_tanpa_ket', 'peringatan', b.t === 'gambar' ? 'Ada gambar tanpa keterangan ber-Style Caption (Keterangan).' : 'Ada tabel tanpa keterangan ber-Style Caption (Keterangan).');
+      if (!dekat.some((x) => x.t === 'caption' || (x.t === 'p' && (X.miripKeterangan(x) || /^(figure|table)\s+[\dIVX]/i.test(teksRuns(x.runs).trim()))))) tambahTemuan(b.t === 'gambar' ? 'gambar_tanpa_ket' : 'tabel_tanpa_ket', 'peringatan', b.t === 'gambar' ? 'Ada gambar tanpa keterangan ber-Style Caption (Keterangan).' : 'Ada tabel tanpa keterangan ber-Style Caption (Keterangan).');
       else if (!dekat.some((x) => x.t === 'caption')) tambahTemuan('keterangan_tanpa_style', 'info', 'Keterangan gambar/tabel ditulis sebagai paragraf biasa. Dibaca otomatis, tetapi sebaiknya memakai Style Caption.');
     });
     // keterangan paragraf biasa "Tabel 1.1 ..." diubah menjadi caption
-    blok.forEach((b) => { if (b.t === 'p' && /^(gambar|tabel|grafik|bagan)\s+\d+(\.\d+)*[.:]?\s+\S/i.test(teksRuns(b.runs).trim()) && teksRuns(b.runs).length < 220) b.t = 'caption'; });
+    blok.forEach((b) => { if (b.t === 'p' && X.miripKeterangan(b)) b.t = 'caption'; });
     return { blok, gambar, catatan, temuan, statistik: stat, dibaca: new Date().toISOString() };
   };
 
   X.teks = (runs) => (runs || []).map((r) => r.x).join('');
+
+  // ---------------- keterangan tabel/gambar tanpa Style Caption ----------------
+  // "Tabel 1.1 Judul", "Gambar 1.1 — Judul | Sumber: …", "Gambar 2.3: Judul", "Tabel 3.1. Judul".
+  // Kalimat biasa yang kebetulan diawali "Tabel 1.1 menunjukkan … ." tidak dianggap keterangan.
+  X.RE_KET_AWAL = /^(gambar|tabel|grafik|bagan)\s+(\d+(?:\.\d+)*)\.?\s*([—–:-]|\.(?=\s))?\s*(\S.*)$/i;
+  X.miripKeterangan = (b) => {
+    if (!b || !b.runs) return false; const t = X.teks(b.runs).replace(/\s+/g, ' ').trim(); const m = t.match(X.RE_KET_AWAL); if (!m) return false;
+    const isi = b.runs.filter((r) => (r.x || '').trim()); const miring = isi.length && isi.every((r) => r.i); const tebal = isi.length && isi.every((r) => r.b);
+    if (miring || b.tengah) return t.length <= 1200; // keterangan miring/di tengah boleh panjang (memuat "Sumber: …")
+    if (m[3]) return t.length <= 400; // ada pemisah setelah nomor: "—", ":", "."
+    return t.length < 160 && (tebal || !/[.!?]$/.test(t));
+  };
+  // label dan judul keterangan: "Gambar 1.1 — Judul | Sumber: …" → { label: 'Gambar 1.1', judul: 'Judul | Sumber: …', judul_pendek: 'Judul' }
+  X.pecahKeterangan = (t) => {
+    t = String(t || '').replace(/\s+/g, ' ').trim(); const m = t.match(/^((?:tabel|gambar|grafik|bagan)\s+[\dIVX]+(?:\.[\dIVX]+)*)\.?\s*(?:[—–:-]\s*|\.\s+)?(.*)$/i);
+    if (!m) return { label: '', judul: t, judul_pendek: t.split(/\s+\|\s+(?:sumber|source)\s*:/i)[0] };
+    return { label: m[1], judul: m[2], judul_pendek: m[2].split(/\s+\|\s+(?:sumber|source)\s*:/i)[0].trim() };
+  };
+
+  // ---------------- buang bagian buatan penulis yang dibuat ulang oleh dashboard ----------------
+  // 1) Daftar Isi / Daftar Gambar / Daftar Tabel ketikan penulis (termasuk baris ber-Heading di dalamnya),
+  // 2) halaman judul sebelum Heading 1 pertama (judul & subjudul disimpan sebagai blok judul/subjudul),
+  // 3) baris "BAB 1" / "BAB I" tepat di atas judul bab ber-Heading 1 (nomor bab dibuat dashboard).
+  const RE_DAFTAR_MANUAL = /^(daftar\s+(isi|gambar|tabel|lampiran|grafik|bagan)(\s*(,|dan|&)\s*(gambar|tabel|lampiran|grafik|bagan))*|table of contents|contents|list of (figures|tables)( and (figures|tables))?)$/i;
+  const RE_BAB_SAJA = /^(bab|chapter|bagian)\s+([0-9]+|[ivxlcdm]+)\.?$/i;
+  const RE_ENTRI_DI = /(\t|\.{3,}|…|\s{3,})\s*[ivxlcdm\d]+\s*$/i;
+  X.RE_DAFTAR_MANUAL = RE_DAFTAR_MANUAL; X.RE_BAB_SAJA = RE_BAB_SAJA;
+  X.entriDaftarIsi = (b) => !!(b && b.runs) && X.teks(b.runs).length < 220 && RE_ENTRI_DI.test(X.teks(b.runs).replace(/\s+$/, ''));
+  X.bersihkanManual = (blokAsal) => {
+    const B = blokAsal.slice(); const dibuang = []; const buang = new Set(); const tx = (b) => (b && b.runs ? X.teks(b.runs).replace(/\s+/g, ' ').trim() : '');
+    const judulBagian = (b) => b && (b.t === 'h1' || ((b.t === 'p' || b.t === 'h2') && b.runs && tx(b).length < 60));
+    // 1) daftar manual
+    for (let i = 0; i < B.length; i++) {
+      const b = B[i]; if (!judulBagian(b) || !RE_DAFTAR_MANUAL.test(tx(b).replace(/[:.]$/, ''))) continue;
+      const judul = tx(b); let j = i + 1;
+      if (b.t === 'h1') {
+        // sampai Heading 1 berikutnya, tetapi berhenti bila bertemu isi sungguhan (tabel, gambar, atau banyak paragraf panjang)
+        let panjang = 0; let akhir = i + 1;
+        for (; j < B.length && B[j].t !== 'h1' && B[j].t !== 'judul'; j++) {
+          const x = B[j]; if (x.t === 'tabel' || x.t === 'gambar') break;
+          const t = tx(x);
+          // awal bab yang belum ber-Heading ("BAB I" + judul di baris berikutnya, atau "BAB I PENDAHULUAN" tanpa nomor halaman): berhenti
+          if (x.t === 'p' && /^(bab|chapter)\s+([0-9]+|[ivxlcdm]+)\b/i.test(t) && !X.entriDaftarIsi(x) && !(RE_BAB_SAJA.test(t) && B[j + 1] && B[j + 1].t === 'h1')) break; const daftarLike = !t || X.entriDaftarIsi(x) || X.RE_KET_AWAL.test(t) || ['h2', 'h3', 'h4', 'caption', 'toc'].includes(x.t) || t.length <= 120 || RE_BAB_SAJA.test(t);
+          if (!daftarLike && ++panjang > 3) break; akhir = j + 1;
+        }
+        // baris "BAB n" di ujung daftar milik bab berikutnya: ditangani langkah 3
+        while (akhir > i + 1 && B[akhir - 1].t === 'p' && RE_BAB_SAJA.test(tx(B[akhir - 1])) && B[akhir] && B[akhir].t === 'h1') akhir--;
+        j = akhir;
+      } else { while (j < B.length && B[j].t !== 'h1' && X.entriDaftarIsi(B[j])) j++; if (j === i + 1) continue; }
+      for (let k = i; k < j; k++) buang.add(B[k]);
+      const n = j - i - 1; const gambar = /gambar|tabel|figure|table|grafik|bagan/i.test(judul) && !/isi|contents/i.test(judul);
+      dibuang.push({ kode: gambar ? 'daftar_gambar_manual' : 'daftar_isi_manual', pesan: `"${judul}" ketikan penulis (${n} baris) dibuang. ${gambar ? 'Daftar gambar dan tabel' : 'Daftar isi'} dibuat otomatis saat layout.`, contoh: judul });
+      i = j - 1;
+    }
+    // 3) "BAB n" sendirian tepat di atas judul bab ber-Heading 1
+    const sisa = B.filter((b) => !buang.has(b));
+    let nBab = 0; const contohBab = [];
+    sisa.forEach((b, i) => { if (b.t !== 'p' || !RE_BAB_SAJA.test(tx(b))) return; const n = sisa[i + 1]; if (n && n.t === 'h1' && !RE_BAB_SAJA.test(tx(n))) { buang.add(b); nBab++; if (contohBab.length < 3) contohBab.push(tx(b)); } });
+    if (nBab) dibuang.push({ kode: 'baris_bab_manual', pesan: `${nBab} baris "${contohBab[0]}" dan sejenisnya di atas judul bab dibuang. Nomor bab dibuat otomatis saat layout.`, contoh: contohBab.join(', ') });
+    // 2) halaman judul buatan penulis (sebelum Heading 1 pertama), hanya untuk naskah buku (≥ 2 Heading 1)
+    const akhir = B.filter((b) => !buang.has(b)); const iH1 = akhir.findIndex((b) => b.t === 'h1'); const tambahan = [];
+    if (iH1 > 0 && akhir.filter((b) => b.t === 'h1').length >= 2) {
+      const pra = akhir.slice(0, iH1).filter((b) => ['p', 'li', 'caption', 'kutipan'].includes(b.t) && b.runs && tx(b));
+      if (pra.length) {
+        const adaJudul = akhir.slice(0, iH1).some((b) => b.t === 'judul'); const adaSub = akhir.slice(0, iH1).some((b) => b.t === 'subjudul');
+        const kunci = (t) => t.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim(); const hit = {}; pra.forEach((b) => { const k = kunci(tx(b)); hit[k] = (hit[k] || 0) + 1; });
+        const semuaMiring = (b) => { const r = b.runs.filter((x) => (x.x || '').trim()); return r.length && r.every((x) => x.i); };
+        const semuaTebal = (b) => { const r = b.runs.filter((x) => (x.x || '').trim()); return r.length && r.every((x) => x.b); };
+        const pendek = pra.filter((b) => tx(b).length <= 200 && !/^\d{4}$/.test(tx(b)));
+        const calonJudul = pendek.filter((b) => hit[kunci(tx(b))] > 1 && /\p{Ll}/u.test(tx(b)))[0] || pendek.find((b) => hit[kunci(tx(b))] > 1) || pendek.find(semuaTebal) || pendek[0];
+        const iJ = calonJudul ? pra.indexOf(calonJudul) : -1; const calonSub = iJ >= 0 ? pra.slice(iJ + 1).find((b) => semuaMiring(b) && tx(b).length >= 8 && tx(b).length <= 200) : null;
+        if (calonJudul && !adaJudul) tambahan.push({ t: 'judul', runs: [{ x: tx(calonJudul) }] });
+        if (calonSub && !adaSub) tambahan.push({ t: 'subjudul', runs: [{ x: tx(calonSub) }] });
+        pra.forEach((b) => buang.add(b));
+        dibuang.push({ kode: 'halaman_judul_manual', pesan: `Halaman judul ketikan penulis (${pra.length} baris sebelum bagian pertama) dibuang. Halaman judul dibuat otomatis dari data proyek${calonSub && !adaSub ? '; subjudul diambil dari naskah' : ''}.`, contoh: pra.slice(0, 3).map(tx).join(' · ').slice(0, 140) });
+      }
+    }
+    const hasil = B.filter((b) => !buang.has(b)); if (tambahan.length) hasil.splice(hasil.findIndex((b) => b.t === 'h1'), 0, ...tambahan);
+    return { blok: hasil, dibuang };
+  };
   X.teksBlok = (b) => (b.t === 'tabel' ? b.baris.map((r) => r.map((c) => c.paragraf.map(X.teks).join(' ')).join(' | ')).join('\n') : b.t === 'rumus' ? b.teks : X.teks(b.runs));
 
   // ---------------- SUSUN: depan / bab / belakang ----------------
-  const RE_DEPAN = /^(kata pengantar|prakata|pengantar( editor| penulis)?|persembahan|kata sambutan|sambutan|ucapan terima kasih|foreword|preface|daftar singkatan|daftar istilah|kata pengantar editor)$/i;
-  const RE_LEWATI = /^daftar (isi|tabel|gambar|lampiran)$/i;
-  const RE_BELAKANG = [[/^(daftar pustaka|referensi|bibliografi|references|bibliography|kepustakaan)$/i, 'pustaka'], [/^(lampiran|appendix|lampiran-lampiran)/i, 'lampiran'], [/^(glosarium|glossary)$/i, 'glosarium'], [/^(indeks|index)$/i, 'indeks'], [/^(tentang penulis|biodata penulis|profil penulis|tentang editor|biodata editor|profil editor|riwayat hidup penulis)$/i, 'tentang']];
+  const RE_DEPAN = /^(kata pengantar|prakata|pengantar( editor| penulis)?|persembahan|kata sambutan|sambutan|ucapan terima kasih|foreword|preface|daftar singkatan|daftar istilah|kata pengantar editor|tentang buku( ini)?( .*)?|cara (menggunakan|membaca|memakai) buku( ini)?|petunjuk (penggunaan|pemakaian)( buku)?( ini)?|catatan lisensi|lisensi|hak cipta dan lisensi|pendahuluan buku)$/i;
+  const RE_LEWATI = RE_DAFTAR_MANUAL;
+  const RE_BELAKANG = [[/^(daftar pustaka|referensi|bibliografi|references|bibliography|kepustakaan)$/i, 'pustaka'], [/^(lampiran|appendix|lampiran-lampiran)/i, 'lampiran'], [/^(glosarium|glossary)$/i, 'glosarium'], [/^(indeks|index)( istilah| subjek| nama| pengarang)?$/i, 'indeks'], [/^(kunci jawaban|kunci jawab|jawaban latihan|answer key)\b/i, 'kunci'], [/^(tentang penulis|biodata penulis|profil penulis|tentang editor|biodata editor|profil editor|riwayat hidup penulis)$/i, 'tentang']];
   const RE_LABEL_BAB = /^(bab|chapter|bagian)\s+([0-9]+|[ivxlcdm]+)\b[\s.:\-–—]*/i;
   X.bersihJudul = (t) => String(t || '').replace(/\s+/g, ' ').trim();
   X.susun = (model) => {

@@ -229,9 +229,10 @@
     const out = []; let awal = true; let daftar = null;
     // keterangan tabel/gambar; keterangan TABEL ikut aturan "jangan tertinggal di dasar halaman"
     const nodeKet = (b, i) => {
-      const t = teks(b.runs).trim(); const m = t.match(/^((?:Tabel|Gambar|Grafik|Bagan)\s+[\dIVX.]+[.:]?)\s*(.*)$/i);
+      // "Gambar 1.1 — Judul | Sumber: …": label tebal, pemisah (—, :, .) dibuang; daftar gambar/tabel memakai judul tanpa "Sumber"
+      const t = teks(b.runs).replace(/\s+/g, ' ').trim(); const pk = DX.pecahKeterangan(t); const m = pk.label ? [t, pk.label, pk.judul] : null;
       const id = `c_${ctxBab.idBab}_${i}`; const jenis = m && /tabel/i.test(m[1]) ? 'tabel' : 'gambar';
-      if (G.ak) ctxBab.ket.push({ id, jenis, teks: t, label: m ? m[1].replace(/[.:]$/, '') : '', judul: m ? m[2] : t });
+      if (G.ak) ctxBab.ket.push({ id, jenis, teks: t, label: m ? m[1] : '', judul: m ? pk.judul_pendek : t });
       const n = { id, text: m ? [{ text: m[1] + ' ', bold: true }, { text: m[2] }] : t, style: 'caption', margin: jenis === 'tabel' ? [10, 6, 10, 3] : [10, 2, 10, 8] };
       if (jenis === 'tabel') n.headlineLevel = 2; return n;
     };

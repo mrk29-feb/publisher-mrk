@@ -226,14 +226,17 @@
   const RE_BAB = /^(bab|chapter)\s+([0-9]+|[ivxlcdm]+)\b\.?\s*[:.\-–]?\s*/i; const RE_DEPAN_BELAKANG = /^(kata pengantar|prakata|sambutan|persembahan|daftar pustaka|referensi|bibliografi|kepustakaan|lampiran(\s+\d+)?|tentang penulis|biodata penulis|profil penulis|glosarium|indeks|prolog|epilog|ucapan terima kasih)$/i;
   const RE_DI = /^(daftar isi|table of contents|contents)$/i; const RE_KET = /^(tabel|gambar|grafik|bagan)\s+\d+(\.\d+)*\s*[.:]?\s*\S/i;
   HP.rencanaRapikan = (m, lini) => {
-    if (!m || !m.blok) return []; const out = []; const B = m.blok; let diAwal = -1;
+    if (!m || !m.blok) return []; const out = []; const B = m.blok; let diAwal = -1; let dalamDaftar = false; const iH1 = B.findIndex((b) => b.t === 'h1');
     const tebal = (b) => (b.runs || []).filter((r) => (r.x || '').trim()).length && (b.runs || []).filter((r) => (r.x || '').trim()).every((r) => r.b);
     for (let i = 0; i < B.length; i++) {
-      const b = B[i]; if (!b || b.t !== 'p' || !b.runs) continue; const t = DX.teks(b.runs).trim(); if (!t || t.length > 140) continue;
-      if (RE_DI.test(t)) { let j = i + 1; while (j < B.length && B[j].t === 'p' && B[j].runs && (/(\.{3,}|…|\t)\s*[ivxlcdm\d]+\s*$/i.test(DX.teks(B[j].runs)) || /\s\d{1,3}\s*$/.test(DX.teks(B[j].runs).trim())) && DX.teks(B[j].runs).length < 160) j++; if (j > i + 1) { out.push({ jenis: 'daftar_isi', i, sampai: j, teks: `${t} (${j - i - 1} baris)`, ke: 'hapus' }); i = j - 1; diAwal = j; } continue; }
+      const b = B[i]; if (b && b.t === 'h1') dalamDaftar = DX.RE_DAFTAR_MANUAL.test(DX.teks(b.runs).replace(/\s+/g, ' ').trim().replace(/[:.]$/, ''));
+      // isi Daftar Isi / Daftar Gambar ketikan penulis, baris daftar isi ("Bab 1. Judul<tab>11"), dan halaman judul sebelum Heading 1 pertama tidak pernah dijadikan judul
+      if (i < iH1 || dalamDaftar || !b || b.t !== 'p' || !b.runs || DX.entriDaftarIsi(b)) continue; const t = DX.teks(b.runs).trim(); if (!t || t.length > 140) continue;
+      if (RE_DI.test(t) || DX.RE_DAFTAR_MANUAL.test(t.replace(/[:.]$/, ''))) { let j = i + 1; while (j < B.length && B[j].t === 'p' && B[j].runs && (/(\.{3,}|…|\t)\s*[ivxlcdm\d]+\s*$/i.test(DX.teks(B[j].runs)) || /\s\d{1,3}\s*$/.test(DX.teks(B[j].runs).trim())) && DX.teks(B[j].runs).length < 160) j++; if (j > i + 1) { out.push({ jenis: 'daftar_isi', i, sampai: j, teks: `${t} (${j - i - 1} baris)`, ke: 'hapus' }); i = j - 1; diAwal = j; } continue; }
       const akhirTitik = /[.;,]$/.test(t) && !RE_BAB.test(t);
-      // "BAB I" sendirian lalu judul di baris berikutnya: keduanya satu judul bab (baris judul tidak diusulkan sebagai subbab)
-      if (RE_BAB.test(t) && !t.replace(RE_BAB, '').trim()) { const n = B[i + 1]; const tn = n && n.t === 'p' && n.runs ? DX.teks(n.runs).trim() : ''; if (tn && tn.length < 120 && !/[.;,]$/.test(tn) && !RE_BAB.test(tn)) { out.push({ jenis: 'h1', i, teks: `${t} · ${tn}`, ke: 'h1' }); i++; continue; } }
+      // "BAB I" sendirian tidak pernah dijadikan judul. Bila judulnya di baris berikutnya (paragraf biasa), baris judul itu yang menjadi
+      // Heading 1 dan baris "BAB I" dibuang (nomor bab dibuat dashboard). Bila baris berikutnya sudah Heading 1, tidak ada yang diusulkan.
+      if (RE_BAB.test(t) && !t.replace(RE_BAB, '').trim()) { const n = B[i + 1]; const tn = n && n.t === 'p' && n.runs ? DX.teks(n.runs).trim() : ''; if (tn && tn.length < 120 && !/[.;,]$/.test(tn) && !RE_BAB.test(tn)) { out.push({ jenis: 'h1', i: i + 1, hapus: i, teks: `${t} · ${tn}`, ke: 'h1' }); i++; } continue; }
       if (RE_BAB.test(t) || RE_DEPAN_BELAKANG.test(t)) { if (!akhirTitik) out.push({ jenis: 'h1', i, teks: t, ke: 'h1' }); continue; }
       if (RE_KET.test(t) && t.length < 140) { out.push({ jenis: 'caption', i, teks: t, ke: 'caption' }); continue; }
       // novel: baris pendek bercetak tebal biasanya judul bab; yang di tengah halaman tercentang, sisanya "tidak yakin"
@@ -248,7 +251,8 @@
   };
   const NAMA_RAPI = { h1: 'Judul bab / bagian depan-belakang (Heading 1)', h2: 'Subbab (Heading 2)', h3: 'Sub-subbab (Heading 3)', caption: 'Keterangan tabel/gambar (Caption)', daftar_isi: 'Daftar isi ketikan penulis (dibuang; dibuat otomatis saat layout)' };
   AKSI['rapikan-tinjau'] = (el) => {
-    const p = S.pk; const R = HP.rencanaRapikan(p.naskah.model, p.lini); if (!R.length) return U.toast('Tidak ada yang perlu dirapikan.', 'ok');
+    const p = S.pk; if (!HP.bisaRapikan(p.naskah.model)) return U.toast('Judul bab naskah ini sudah memakai Heading 1, jadi Rapikan tidak diperlukan.', 'ok');
+    const R = HP.rencanaRapikan(p.naskah.model, p.lini); if (!R.length) return U.toast('Tidak ada yang perlu dirapikan.', 'ok');
     const grup = {}; R.forEach((x, k) => { (grup[x.jenis] = grup[x.jenis] || []).push(k); });
     const awal = el && el.dataset && el.dataset.awal ? `<div class="info kuning">Naskah ini belum sepenuhnya memakai template: ${p.naskah.model.blok.some((b) => b.t === 'h1') ? 'sebagian judul bab atau subbab' : 'judul bab'} belum memakai Style Heading. Dashboard mengenali calon judul di bawah ini dari pola teksnya (mis. "BAB I", "1.1", baris tebal pendek). Kotak teks, grafik bawaan Word, rumus, dan track changes tetap dicatat di Hasil cek template dan perlu diperbaiki manual.</div>` : '';
     U.modal('Rapikan ke template', `${awal}<p>Baris di bawah ini dikenali dari pola teksnya. Semua tercentang kecuali yang ditandai <i>tidak yakin</i>. Hapus centang yang keliru, lalu tekan <b>Terapkan</b>. Berkas asli penulis tidak berubah; yang dirapikan adalah naskah di dashboard.</p>
@@ -257,7 +261,7 @@
   };
   AKSI['rapikan-terapkan'] = async (f) => {
     const p = S.pk; const m = p.naskah.model; const R = HP.rencanaRapikan(m, p.lini); const pilih = new Set([].concat(U.dataForm(f).k || []).map(Number)); let n = 0; const hapus = new Set();
-    R.forEach((x, k) => { if (!pilih.has(k)) return; if (x.ke === 'hapus') { for (let j = x.i; j < x.sampai; j++) hapus.add(m.blok[j]); n++; } else { const b = m.blok[x.i]; b.t = x.ke; delete b.kandidat_judul; n++; } });
+    R.forEach((x, k) => { if (!pilih.has(k)) return; if (x.ke === 'hapus') { for (let j = x.i; j < x.sampai; j++) hapus.add(m.blok[j]); n++; } else { const b = m.blok[x.i]; b.t = x.ke; delete b.kandidat_judul; if (x.hapus != null) hapus.add(m.blok[x.hapus]); n++; } });
     if (hapus.size) m.blok = m.blok.filter((b) => !hapus.has(b));
     // perbarui catatan template yang berkaitan
     const sisaManual = m.blok.filter((b) => b.kandidat_judul && b.t === 'p').length; m.temuan = (m.temuan || []).filter((t) => !(t.kode === 'tanpa_judul_bab' && m.blok.some((b) => b.t === 'h1')) && !(t.kode === 'judul_manual' && !sisaManual) && !(t.kode === 'keterangan_tanpa_style' && !m.blok.some((b) => b.t === 'p' && b.runs && RE_KET.test(DX.teks(b.runs).trim()))));
@@ -283,9 +287,9 @@
     const m = p.naskah && p.naskah.model; let isi = '';
     if (m) {
       const s = DX.susun(m); const bab = S.tmp && S.tmp.pratinjau_bab != null ? +S.tmp.pratinjau_bab : 0; const b = s.bab[bab];
-      const rp = HP.rencanaRapikan(m, p.lini);
+      const bisaRapi = HP.bisaRapikan(m); const rp = bisaRapi ? HP.rencanaRapikan(m, p.lini) : [];
       isi = `<div class="grid2"><div class="panel"><h2>Hasil cek template ${ringkasTemuan(m)}</h2>${statistik(m)}${daftarTemuan(m)}
-        <div class="info${rp.length ? ' kuning' : ''}">${rp.length ? `<b>${rp.length} baris</b> tampak seperti judul bab, subbab, atau keterangan tetapi tidak memakai Style template.` : 'Struktur naskah sudah memakai Style template.'} <button class="kecil emas" data-aksi="rapikan-tinjau"${rp.length ? '' : ' disabled'}>Rapikan ke template…</button> <button class="kecil" data-aksi="unduh-naskah-tertata">⬇ Unduh naskah tertata (.docx)</button></div>
+        <div class="info${rp.length ? ' kuning' : ''}">${rp.length ? `<b>${rp.length} baris</b> tampak seperti judul bab, subbab, atau keterangan tetapi tidak memakai Style template.` : bisaRapi ? 'Struktur naskah sudah memakai Style template.' : `Judul bab sudah memakai Heading 1 (${s.bab.length} bab terbaca), jadi Rapikan ke template tidak diperlukan.`} ${bisaRapi ? `<button class="kecil emas" data-aksi="rapikan-tinjau"${rp.length ? '' : ' disabled'}>Rapikan ke template…</button> ` : ''}<button class="kecil" data-aksi="unduh-naskah-tertata">⬇ Unduh naskah tertata (.docx)</button></div>
         <div class="aksi">${tombolTahap(p, 'template')}</div></div>
         <div class="panel"><h2>Struktur yang terbaca</h2>${s.judul_buku && s.judul_buku !== p.judul ? `<div class="info">Judul di naskah: <b>${esc(s.judul_buku)}</b> <button class="kecil" data-aksi="pakai-judul" data-judul="${esc(s.judul_buku)}" data-sub="${esc(s.subjudul || '')}">Pakai sebagai judul proyek</button></div>` : ''}
         ${panelKataGanti(p)}<dl class="dl"><dt>Bagian depan</dt><dd>${s.depan.map((x) => esc(x.judul)).join(', ') || '-'}</dd><dt>Bab (${s.bab.length})</dt><dd><ol style="margin:0;padding-left:18px">${s.bab.map((x) => `<li>${esc(x.judul)} <span class="kecil">(${x.blok.filter((y) => y.runs).reduce((n, y) => n + PB.jumlahKata(teks(y.runs)), 0).toLocaleString('id-ID')} kata)</span></li>`).join('')}</ol></dd><dt>Bagian belakang</dt><dd>${s.belakang.map((x) => esc(x.judul)).join(', ') || '-'}</dd>${s.tanpa_judul.length ? `<dt>Tanpa judul bab</dt><dd class="kuning">${s.tanpa_judul.length} paragraf sebelum Heading 1 pertama (tidak dicetak)</dd>` : ''}</dl></div></div>
@@ -329,13 +333,16 @@
     const p = S.pk; const m = await U.sibuk('Membaca naskah…', () => bacaDocx(f)); if (!m) return;
     if (p.naskah) p.versi_naskah.push({ nama_file: p.naskah.nama_file, diunggah: p.naskah.diunggah, kata: p.naskah.model && p.naskah.model.statistik ? p.naskah.model.statistik.kata : 0 });
     p.naskah = { nama_file: f.name, diunggah: new Date().toISOString(), model: m };
-    if (!p.judul) { const s = DX.susun(m); p.judul = s.judul_buku || f.name.replace(/\.docx$/i, ''); }
+    { const s = DX.susun(m); if (!p.judul) p.judul = s.judul_buku || f.name.replace(/\.docx$/i, ''); if (!p.subjudul && s.subjudul) p.subjudul = s.subjudul; }
     PB.setTahap(p, 'masuk', 'selesai'); if (p.tahapan.template.status === 'belum') PB.setTahap(p, 'template', 'proses');
     await U.simpanProyek(p, true); U.toast(`Naskah terbaca: ${m.statistik.kata.toLocaleString('id-ID')} kata, ${m.temuan.length} catatan template.`, 'ok'); U.renderTetap();
     // naskah di luar template: langsung tawarkan Rapikan ke template (judul bab tanpa Heading 1 atau calon judul bab ditemukan)
     if (HP.perluRapikan(m, p.lini)) AKSI['rapikan-tinjau']({ dataset: { awal: '1' } });
   };
-  HP.perluRapikan = (m, lini) => { const R = HP.rencanaRapikan(m, lini); return R.length > 0 && (!m.blok.some((b) => b.t === 'h1') || R.some((x) => x.jenis === 'h1' && !x.tidak_yakin)); };
+  // Rapikan hanya untuk naskah yang judul babnya belum (atau baru satu) memakai Heading 1. Naskah yang babnya sudah ber-Heading 1
+  // tidak ditawari sama sekali, supaya baris daftar isi atau "BAB 1" tidak berubah menjadi bab palsu.
+  HP.bisaRapikan = (m) => !!(m && m.blok) && DX.susun(m).bab.length < 2;
+  HP.perluRapikan = (m, lini) => { if (!HP.bisaRapikan(m)) return false; const R = HP.rencanaRapikan(m, lini); return R.length > 0 && (!m.blok.some((b) => b.t === 'h1') || R.some((x) => x.jenis === 'h1' && !x.tidak_yakin)); };
   // ZIP dari Novela Studio (paket platform): novelah/01-info-buku.txt, novelah/bab/NN.txt, sampul
   // Novela Studio: ZIP paket lengkap (berisi .docx buku utuh) diutamakan; ZIP unggah platform (novelah/ + karyakarsa/) sebagai cadangan.
   // ZIP di dalam ZIP (mis. unggah-platform.zip di dalam paket lengkap) dibuka otomatis.

@@ -19,7 +19,7 @@ const HP = globalThis.PBHalProyek; const WA = globalThis.PBPesanWa;
 const p_ = (x, o) => Object.assign({ t: 'p', runs: [{ x, b: !!(o && o.b) }] }, o && o.tengah ? { tengah: true } : {}, o && o.k ? { kandidat_judul: true } : {});
 const m1 = { blok: [p_('BAB I', { b: true, k: true }), p_('Pendahuluan', { b: true, k: true }), p_('Isi paragraf pertama yang panjang.'), p_('1.1 Latar Belakang', { b: true, k: true }), p_('1.1.1 Rumusan', { b: true, k: true }), p_('Tabel 1.1 Data penjualan'), p_('BAB II Kajian Pustaka'), p_('TINJAUAN TEORI', { b: true, k: true })] };
 const R1 = HP.rencanaRapikan(m1, 'akademik'); const jenis = (i) => (R1.find((x) => x.i === i) || {}).ke;
-cek('"BAB I" + judul di baris berikutnya: satu judul bab, judulnya tidak diusulkan sebagai subbab', jenis(0) === 'h1' && !R1.some((x) => x.i === 1) && R1.find((x) => x.i === 0).teks === 'BAB I · Pendahuluan');
+cek('"BAB I" + judul di baris berikutnya: baris judul menjadi Heading 1, baris "BAB I" dibuang (tidak pernah menjadi judul sendiri)', jenis(1) === 'h1' && !R1.some((x) => x.i === 0) && R1.find((x) => x.i === 1).teks === 'BAB I · Pendahuluan' && R1.find((x) => x.i === 1).hapus === 0);
 cek('1.1 → Heading 2, 1.1.1 → Heading 3', jenis(3) === 'h2' && jenis(4) === 'h3');
 cek('keterangan tabel → Caption', jenis(5) === 'caption');
 cek('"BAB II Kajian Pustaka" → Heading 1', jenis(6) === 'h1');
