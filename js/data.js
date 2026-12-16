@@ -6,7 +6,7 @@
 (function (root) {
   'use strict';
   const D = {};
-  D.VERSI = '1.21.1';
+  D.VERSI = '1.22.0';
 
   // ------------------------------------------------------------------
   // Alur kerja satu buku. Tidak ada tahap yang mengunci tahap lain:

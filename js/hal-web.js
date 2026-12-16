@@ -22,19 +22,7 @@
     row.push(cur); if (row.some((x) => x.trim())) rows.push(row.map((x) => x.trim())); return rows;
   };
   const KOLOM = {
-    naskah: [
-      { k: 'waktu', n: 'Stempel waktu', re: /stempel|timestamp|waktu/i },
-      { k: 'nama', n: 'Nama lengkap & gelar', re: /nama/i, kecuali: /institusi|instansi|kampus|universitas|buku|judul|bank/i, wajib: 1 },
-      { k: 'afiliasi', n: 'Institusi/afiliasi', re: /institusi|afiliasi|instansi|universitas|kampus|asal/i },
-      { k: 'email', n: 'Email', re: /e-?mail|surel/i },
-      { k: 'wa', n: 'WhatsApp', re: /whats|\bwa\b|hp|telepon|ponsel|nomor/i },
-      { k: 'nidn', n: 'NIDN/NIP', re: /nidn|nip|nuptk/i },
-      { k: 'jenis', n: 'Jenis buku / lini', re: /jenis|lini|kategori/i },
-      { k: 'judul', n: 'Judul naskah', re: /judul/i, wajib: 1 },
-      { k: 'sinopsis', n: 'Sinopsis/ringkasan', re: /sinopsis|ringkasan|abstrak|deskripsi/i },
-      { k: 'berkas', n: 'Tautan berkas naskah', re: /unggah|upload|berkas|file|naskah/i, kecuali: /judul|jenis/i },
-      { k: 'layanan', n: 'Layanan/paket (opsional; bisa dipilih nanti di proyek)', re: /layanan|paket/i }
-    ],
+    naskah: root.PBFormulir.KOLOM_NASKAH, // v1.22: js/formulir.js
     cfc: [
       { k: 'waktu', n: 'Stempel waktu', re: /stempel|timestamp|waktu/i },
       { k: 'nama', n: 'Nama penulis utama', re: /nama/i, kecuali: /institusi|instansi|kampus|universitas|buku|judul|anggota|tim|lain|bank/i, wajib: 1 },
@@ -54,40 +42,110 @@
   const kunciBaris = (r, m) => [normWaktu(r[m.waktu]), r[m.email], r[m.judul], r[m.nama]].map((x) => String(x || '').trim().toLowerCase()).join('|');
   const normKunci = (k) => { const i = k.indexOf(':', k.indexOf(':') + 1); if (i < 0) return k; const rest = k.slice(i + 1).split('|'); rest[0] = normWaktu(rest[0]); return k.slice(0, i + 1) + rest.join('|'); };
   const setSudah = () => new Set((S.set.impor_form || []).map(normKunci));
-  const cariAtauBuatPenulis = async (nama, data) => {
-    const u = U.uraiNama(nama); if (!u.nama) return null; const email = String(data.email || '').trim().toLowerCase();
-    let o = S.penulis.find((x) => (email && (x.email || '').toLowerCase() === email) || x.nama.trim().toLowerCase() === u.nama.trim().toLowerCase());
-    if (!o) { o = PB.penulisBaru(Object.assign(u, { afiliasi: data.afiliasi || '', email: data.email || '', wa: data.wa || '', nidn: data.nidn || '' })); S.penulis.push(o); }
-    else { ['afiliasi', 'email', 'wa', 'nidn'].forEach((k) => { if (!o[k] && data[k]) o[k] = data[k]; }); if (!o.gelar_depan && u.gelar_depan) o.gelar_depan = u.gelar_depan; if (!o.gelar_belakang && u.gelar_belakang) o.gelar_belakang = u.gelar_belakang; }
+  // pena: nama pena (lini fiksi) → nama penulis = nama pena, nama sesuai KTP = nama lengkap dari formulir
+  const cariPenulis = (nama, data, pena) => {
+    const u = U.uraiNama(nama); const email = String((data || {}).email || '').trim().toLowerCase(); const sama = (a, b) => String(a || '').trim().toLowerCase() === String(b || '').trim().toLowerCase() && !!String(a || '').trim();
+    const up = pena ? U.uraiNama(pena) : null;
+    return S.penulis.find((x) => (email && (x.email || '').toLowerCase() === email)) || S.penulis.find((x) => (up && sama(x.nama, up.nama)) || sama(x.nama, u.nama) || sama(x.nama_ktp, u.nama)) || null;
+  };
+  const cariAtauBuatPenulis = async (nama, data, pena) => {
+    const u = U.uraiNama(nama); if (!u.nama) return null; data = data || {};
+    let o = cariPenulis(nama, data, pena);
+    if (!o) {
+      const isi = { afiliasi: data.afiliasi || '', email: data.email || '', wa: data.wa || '', nidn: data.nidn || '' };
+      o = pena ? PB.penulisBaru(Object.assign({ nama: U.uraiNama(pena).nama || pena, gelar_depan: '', gelar_belakang: '', nama_ktp: u.nama }, isi)) : PB.penulisBaru(Object.assign(u, isi)); S.penulis.push(o);
+    } else { ['afiliasi', 'email', 'wa', 'nidn'].forEach((k) => { if (!o[k] && data[k]) o[k] = data[k]; }); if (!pena) { if (!o.gelar_depan && u.gelar_depan) o.gelar_depan = u.gelar_depan; if (!o.gelar_belakang && u.gelar_belakang) o.gelar_belakang = u.gelar_belakang; } else if (!o.nama_ktp && o.nama !== u.nama) o.nama_ktp = u.nama; }
     await U.simpan('penulis', o, true); return o;
   };
-  const jenisDari = (t) => { t = String(t || '').toLowerCase(); if (/novel|fiksi/.test(t)) return 'novel'; if (/chapter|rampai|bab/.test(t)) return 'book_chapter'; if (/monograf/.test(t)) return 'monograf'; if (/ajar|teks/.test(t)) return 'buku_ajar'; return 'buku_referensi'; };
+  HW.cariAtauBuatPenulis = cariAtauBuatPenulis; HW.tebakKolom = tebakKolom;
+  const FM = root.PBFormulir;
+  const namaBidang = (u) => (u.lini === 'novel' ? (D.GENRE_NOVEL.find((g) => g.id === u.genre) || {}).nama : (D.BIDANG.find((b) => b.id === u.bidang) || {}).nama) || '';
+  // proyek yang dibuat dari baris formulir ini (kunci disimpan sejak v1.22; proyek lama dikenali dari stempel waktu, lalu judul)
+  const proyekDariBaris = (kunci, u) => {
+    let c = S.proyek.filter((p) => p.formulir && p.formulir.kunci && normKunci(p.formulir.kunci) === normKunci(kunci)); if (c.length === 1) return c[0];
+    const w = normWaktu(u.waktu); if (w) { c = S.proyek.filter((p) => p.formulir && !p.formulir.kunci && normWaktu(p.formulir.waktu) === w); if (c.length === 1) return c[0]; if (c.length > 1) c = c.filter((p) => (p.judul || '').trim().toLowerCase() === u.judul.toLowerCase()); if (c.length === 1) return c[0]; }
+    c = S.proyek.filter((p) => p.formulir && !p.formulir.kunci && (p.judul || '').trim().toLowerCase() === u.judul.toLowerCase()); return c.length === 1 ? c[0] : null;
+  };
+  const isiFormulir = (u, kunci) => ({ waktu: u.waktu, berkas: u.berkas, kunci, nama_pena: u.pena, halaman: u.halaman || '', bidang_teks: u.bidang_teks, genre_teks: u.genre_teks, pendamping: u.pendamping.slice(), isian: u.isian });
+  // Lengkapi proyek lama dari barisnya: hanya mengisi yang kosong atau masih nilai bawaan impor lama; tidak mengubah suntingan.
+  // rencana (tanpa efek) dipakai di pratinjau; lengkapiProyek menjalankannya.
+  HW.rencanaLengkapi = (p, u) => {
+    const kamus = U.kamus(); const r = { ubah: [] };
+    const adaNama = (n) => { const un = U.uraiNama(n).nama.toLowerCase(); return (p.penulis || []).some((x) => { const o = kamus[x.penulis_id]; return o && [o.nama, o.nama_ktp].some((v) => String(v || '').trim().toLowerCase() === un); }); };
+    r.pendamping = u.pendamping.filter((n) => !adaNama(n)); if (r.pendamping.length) r.ubah.push(`${r.pendamping.length} penulis pendamping (${r.pendamping.join('; ')})`);
+    // impor sebelum v1.22 selalu memberi bidang "ekonomi" (akademik) atau genre "romansa" (fiksi)
+    const lamaOtomatis = !(p.formulir || {}).bidang_dari;
+    if (p.lini !== 'novel' && u.bidang && u.lini !== 'novel' && p.bidang !== u.bidang && p.bidang === 'ekonomi' && lamaOtomatis) { r.bidang = u.bidang; r.ubah.push(`bidang ilmu ${(D.BIDANG.find((b) => b.id === p.bidang) || {}).nama} → ${namaBidang(u)}`); }
+    if (p.lini === 'novel' && u.genre && u.lini === 'novel' && p.genre !== u.genre && p.genre === 'romansa' && lamaOtomatis) { r.genre = u.genre; r.ubah.push(`genre ${(D.GENRE_NOVEL.find((g) => g.id === p.genre) || {}).nama} → ${namaBidang(u)}`); }
+    if (!p.metadata.sinopsis && u.sinopsis) { r.sinopsis = 1; r.ubah.push('sinopsis'); }
+    if (!p.metadata.pernyataan_ai_penulis && u.ai) { r.ai = 1; r.ubah.push('pernyataan AI penulis'); }
+    if (!(p.formulir || {}).berkas && u.berkas) r.ubah.push('tautan berkas naskah di Google Drive');
+    if (!(p.formulir || {}).isian && u.isian.length) r.ubah.push(`isian formulir lain (${u.isian.length} kolom)`);
+    // NIDN penulis utama yang tersimpan mentah ("Nuptk : 326…") dirapikan bila belum disunting
+    const utama = kamus[((p.penulis || []).find((x) => x.peran !== 'editor') || (p.penulis || [])[0] || {}).penulis_id];
+    if (utama && u.data.nidn && (!utama.nidn || (utama.nidn === u.nidn_mentah && u.nidn_mentah !== u.data.nidn))) { r.utama = utama; r.ubah.push(`NIDN/NUPTK penulis utama ${u.data.nidn}`); }
+    return r;
+  };
+  HW.lengkapiProyek = async (p, u, kunci) => {
+    const r = HW.rencanaLengkapi(p, u); const peran = PB.bookChapter(p) ? 'editor' : (((p.penulis || []).find((x) => x.peran !== 'editor') || {}).peran || 'penulis');
+    for (const n of r.pendamping) { const a = await cariAtauBuatPenulis(n, {}); if (a && !p.penulis.some((x) => x.penulis_id === a.id)) p.penulis.push({ penulis_id: a.id, peran, porsi: '' }); }
+    if (r.bidang) p.bidang = r.bidang; if (r.genre) p.genre = r.genre; if (r.sinopsis) p.metadata.sinopsis = u.sinopsis; if (r.ai) p.metadata.pernyataan_ai_penulis = u.ai;
+    if (r.utama) { r.utama.nidn = u.data.nidn; await U.simpan('penulis', r.utama, true); }
+    const lama = p.formulir || {}; p.formulir = Object.assign(isiFormulir(u, kunci), { waktu: lama.waktu || u.waktu, berkas: lama.berkas || u.berkas, bidang_dari: 'formulir' });
+    if (r.ubah.length) p.catatan.push({ tanggal: PB.hariIni(), teks: `Dilengkapi dari formulir: ${r.ubah.join('; ')}.` });
+    await U.simpanProyek(p, true); return r.ubah;
+  };
+  // pasangan kolom dari pilihan di modal (atau tebakan)
+  const petaDari = (d, mode) => { const m = {}; KOLOM[mode].forEach((k) => { m[k.k] = d[k.k] === '' || d[k.k] == null ? '' : +d[k.k]; }); return m; };
+  const ringkasBaris = (u) => `<tr><td>${esc(u.judul)}</td><td>${esc(u.nama)}${u.pena ? `<div class="kecil">nama pena: ${esc(u.pena)}</div>` : ''}</td><td>${u.pendamping.length ? u.pendamping.map((n) => esc(n)).join('<br>') : '<span class="redup">—</span>'}</td><td>${esc(PB.jenis({ jenis: u.jenis }).nama)}<div class="kecil">${esc(namaBidang(u))}${u.bidang_cocok ? '' : (u.lini === 'novel' ? u.genre_teks : u.bidang_teks) ? ` <span class="kuning">("${esc(u.lini === 'novel' ? u.genre_teks : u.bidang_teks)}" tidak dikenali)</span>` : ' <span class="kuning">(ditebak dari judul)</span>'}</div></td></tr>`;
   HW.modalImpor = (mode, proyekId, rows) => {
     S.tmp = S.tmp || {}; S.tmp.impor = { mode, proyekId, rows }; const kepala = rows[0]; const m = tebakKolom(kepala, mode);
-    const sudah = setSudah(); const baru = rows.slice(1).filter((r) => !sudah.has(mode + ':' + (proyekId || '') + ':' + kunciBaris(r, m))).length;
+    const sudah = setSudah(); const kunciR = (r) => mode + ':' + (proyekId || '') + ':' + kunciBaris(r, m);
+    const baruR = rows.slice(1).filter((r) => !sudah.has(kunciR(r))); const baru = baruR.length;
     const opsi = (sel) => `<option value="">—</option>` + kepala.map((x, i) => `<option value="${i}"${String(sel) === String(i) ? ' selected' : ''}>${esc(x.slice(0, 60))}</option>`).join('');
+    let pratinjau = ''; S.tmp.impor_ada_lama = 0;
+    if (mode === 'naskah') {
+      const ub = baruR.map((r) => FM.uraiBaris(r, m, kepala)).filter((u) => u.nama && u.judul);
+      if (ub.length) pratinjau += `<h3>Akan diimpor</h3><table class="tabel"><tr><th>Judul</th><th>Penulis</th><th>Penulis pendamping</th><th>Jenis · bidang/genre</th></tr>${ub.slice(0, 15).map(ringkasBaris).join('')}</table>${ub.length > 15 ? `<p class="kecil">… dan ${ub.length - 15} baris lain.</p>` : ''}`;
+      // baris yang sudah pernah diimpor: tawarkan melengkapi proyeknya
+      const lama = rows.slice(1).filter((r) => sudah.has(kunciR(r))).map((r) => { const u = FM.uraiBaris(r, m, kepala); return { u, p: proyekDariBaris(kunciR(r), u) }; }).filter((x) => x.p);
+      S.tmp.impor_ada_lama = lama.length;
+      if (lama.length) pratinjau += `<h3>Proyek yang sudah ada</h3><p class="kecil">Baris ini pernah diimpor sebelum dashboard membaca semua kolom formulir. Centang untuk melengkapi proyeknya: penulis pendamping ditambahkan dan bagian yang masih kosong (atau masih nilai bawaan impor lama) diisi. Yang sudah Anda sunting tidak diubah dan penulis tidak digandakan.</p>${lama.map(({ u, p }) => { const ub = HW.rencanaLengkapi(p, u).ubah; return ub.length ? `<label class="cek"><input type="checkbox" name="lengkapi" value="${esc(p.id)}" checked><span><b>${esc(p.judul)}</b><span class="kecil" style="display:block">Ditambahkan: ${esc(ub.join('; '))}.</span></span></label>` : `<p class="kecil"><b>${esc(p.judul)}</b>: sudah lengkap.</p>`; }).join('')}`;
+    }
     U.modal(mode === 'cfc' ? 'Impor pendaftar call for chapter' : 'Impor kiriman naskah', `<p class="kecil">${rows.length - 1} baris di CSV, <b>${baru}</b> belum pernah diimpor. Periksa pasangan kolom di bawah (ditebak otomatis dari judul kolom formulir).</p>
       <form data-kirim="impor-jalan"><div class="grid2">${KOLOM[mode].map((f) => `<label>${esc(f.n)}${f.wajib ? ' *' : ''}<select name="${f.k}">${opsi(m[f.k])}</select></label>`).join('')}</div>
-      <p class="kecil">${mode === 'cfc' ? 'Setiap baris menjadi satu bab berstatus "Abstrak masuk" dengan subtema yang dicocokkan dari namanya.' : 'Setiap baris menjadi satu proyek baru berstatus "Naskah masuk". Penulis dicocokkan lewat email atau nama; yang belum ada dibuat otomatis.'} Baris yang sudah pernah diimpor dilewati.</p>
-      <div class="aksi"><button class="utama" type="submit">Impor ${baru} baris</button></div></form>`, { lebar: true });
+      <p class="kecil">${mode === 'cfc' ? 'Setiap baris menjadi satu bab berstatus "Abstrak masuk" dengan subtema yang dicocokkan dari namanya.' : 'Setiap baris menjadi satu proyek baru berstatus "Naskah masuk". Penulis dan penulis pendamping dicocokkan lewat email atau nama; yang belum ada dibuat otomatis. Kolom yang tidak dipasangkan (mis. Asal karya, Sumber pendanaan, Status penulisan) disimpan sebagai isian formulir di proyek.'} Baris yang sudah pernah diimpor dilewati.</p>
+      ${pratinjau}
+      <div class="aksi"><button class="utama" type="submit">${!baru && S.tmp.impor_ada_lama ? 'Lengkapi proyek yang dicentang' : `Impor ${baru} baris${S.tmp.impor_ada_lama ? ' dan lengkapi yang dicentang' : ''}`}</button></div></form>`, { lebar: true });
   };
   AKSI['impor-jalan'] = async (f) => {
-    const d = U.dataForm(f); const { mode, proyekId, rows } = S.tmp.impor; const m = {}; KOLOM[mode].forEach((k) => { m[k.k] = d[k.k] === '' ? '' : +d[k.k]; });
+    const d = U.dataForm(f); const { mode, proyekId, rows } = S.tmp.impor; const m = petaDari(d, mode); const kepala = rows[0];
     if (KOLOM[mode].some((k) => k.wajib && m[k.k] === '')) return U.toast('Kolom bertanda * wajib dipilih.', 'peringatan');
-    const ambil = (r, k) => (m[k] === '' ? '' : String(r[m[k]] || '').trim()); const sudah = setSudah(); let n = 0, lewat = 0;
+    const ambil = (r, k) => (m[k] === '' ? '' : String(r[m[k]] || '').trim()); const sudah = setSudah(); let n = 0, lewat = 0, lengkap = 0;
+    const pilihLengkapi = new Set([].concat(d.lengkapi || []).filter((x) => typeof x === 'string'));
     const p = proyekId ? U.proyek(proyekId) : null;
     for (const r of rows.slice(1)) {
-      const kunci = mode + ':' + (proyekId || '') + ':' + kunciBaris(r, m); if (sudah.has(kunci)) { lewat++; continue; }
-      const data = { email: ambil(r, 'email'), wa: ambil(r, 'wa'), afiliasi: ambil(r, 'afiliasi'), nidn: ambil(r, 'nidn') }; const nama = ambil(r, 'nama'); const judul = ambil(r, 'judul') || (mode === 'cfc' ? ambil(r, 'subtema') : ''); if (!nama || !judul) continue;
-      const o = await cariAtauBuatPenulis(nama, data); if (!o) continue;
+      const kunci = mode + ':' + (proyekId || '') + ':' + kunciBaris(r, m);
+      if (sudah.has(kunci)) {
+        if (mode === 'naskah' && pilihLengkapi.size) { const u = FM.uraiBaris(r, m, kepala); const pl = proyekDariBaris(kunci, u); if (pl && pilihLengkapi.has(pl.id)) { const ub = await HW.lengkapiProyek(pl, u, kunci); if (ub.length) lengkap++; } }
+        lewat++; continue;
+      }
       if (mode === 'naskah') {
-        const jenis = jenisDari(ambil(r, 'jenis')); const pr = PB.proyekBaru({ judul, jenis }); pr.metadata.sinopsis = ambil(r, 'sinopsis'); pr.penulis = [{ penulis_id: o.id, peran: PB.bookChapter(pr) ? 'editor' : 'penulis', porsi: '' }];
-        pr.formulir = { waktu: ambil(r, 'waktu'), berkas: ambil(r, 'berkas') }; PB.setTahap(pr, 'masuk', 'proses', 'Dari formulir. Unduh naskah dari Google Drive lalu unggah di tab Naskah.');
+        const u = FM.uraiBaris(r, m, kepala); if (!u.nama || !u.judul) continue;
+        const o = await cariAtauBuatPenulis(u.nama, u.data, u.lini === 'novel' ? u.pena : ''); if (!o) continue;
+        const pr = PB.proyekBaru({ judul: u.judul, jenis: u.jenis }); pr.metadata.sinopsis = u.sinopsis;
+        if (u.lini === 'novel') pr.genre = u.genre; else pr.bidang = u.bidang;
+        if (u.ai) pr.metadata.pernyataan_ai_penulis = u.ai;
+        const peran = PB.bookChapter(pr) ? 'editor' : 'penulis'; pr.penulis = [{ penulis_id: o.id, peran, porsi: '' }];
+        for (const nm of u.pendamping) { const a = await cariAtauBuatPenulis(nm, {}); if (a && !pr.penulis.some((x) => x.penulis_id === a.id)) pr.penulis.push({ penulis_id: a.id, peran, porsi: '' }); }
+        pr.formulir = Object.assign(isiFormulir(u, kunci), { bidang_dari: 'formulir' }); PB.setTahap(pr, 'masuk', 'proses', 'Dari formulir. Unduh naskah dari Google Drive lalu unggah di tab Naskah.');
         pr.masuk = { status: 'masuk', tanggal: PB.hariIni(), catatan: '', riwayat: [{ status: 'masuk', tanggal: PB.hariIni() }] };
-        const lyT = ambil(r, 'layanan').toLowerCase(); const lyIt = lyT && S.set.layanan ? S.set.layanan.items.find((x) => lyT.includes(x.nama.toLowerCase()) || x.nama.toLowerCase().includes(lyT)) : null; if (lyIt) pr.layanan = Object.assign({}, pr.layanan, { id: lyIt.id });
-        pr.catatan.push({ tanggal: PB.hariIni(), teks: `Masuk lewat Google Form${pr.formulir.waktu ? ' (' + pr.formulir.waktu + ')' : ''}.${pr.formulir.berkas ? ' Berkas: ' + pr.formulir.berkas : ''}` });
+        const lyT = u.layanan.toLowerCase(); const lyIt = lyT && S.set.layanan ? S.set.layanan.items.find((x) => lyT.includes(x.nama.toLowerCase()) || x.nama.toLowerCase().includes(lyT)) : null; if (lyIt) pr.layanan = Object.assign({}, pr.layanan, { id: lyIt.id });
+        pr.catatan.push({ tanggal: PB.hariIni(), teks: `Masuk lewat Google Form${u.waktu ? ' (' + u.waktu + ')' : ''}.${u.pendamping.length ? ' Penulis pendamping: ' + u.pendamping.join('; ') + '.' : ''}${u.berkas ? ' Berkas: ' + u.berkas : ''}` });
         S.proyek.push(pr); await U.simpanProyek(pr, true);
       } else if (p) {
+        const data = { email: ambil(r, 'email'), wa: ambil(r, 'wa'), afiliasi: ambil(r, 'afiliasi'), nidn: ambil(r, 'nidn') }; const nama = ambil(r, 'nama'); const judul = ambil(r, 'judul') || ambil(r, 'subtema'); if (!nama || !judul) continue;
+        const o = await cariAtauBuatPenulis(nama, data); if (!o) continue;
         const ids = [o.id]; for (const nm of ambil(r, 'anggota').split(/[;\n]|,(?=\s*(?:Dr|Prof|[A-Z][a-z]+\s+[A-Z]))/).map((x) => x.trim()).filter(Boolean)) { const a = await cariAtauBuatPenulis(nm, { afiliasi: data.afiliasi }); if (a && !ids.includes(a.id)) ids.push(a.id); }
         const sub = ambil(r, 'subtema').toLowerCase(); const st = (p.cfc.subtema || []).find((x) => sub && (x.nama.toLowerCase() === sub || sub.includes(x.nama.toLowerCase()) || x.nama.toLowerCase().includes(sub)));
         p.bab_penulis.push({ id: PB.id('bab'), judul, penulis_ids: ids, korespondensi_id: o.id, status: 'abstrak', naskah: null, subtema_id: st ? st.id : '', abstrak: ambil(r, 'abstrak'), berkas_link: ambil(r, 'berkas'), masuk: ambil(r, 'waktu') || PB.hariIni() });
@@ -97,7 +155,7 @@
     if (p && mode === 'cfc') p.cfc.respon_terbaca = Math.max(Number(p.cfc.respon_terbaca) || 0, rows.length - 1); // dipakai Google Form otomatis
     if (p) await U.simpanProyek(p, true);
     S.set.impor_form = Array.from(sudah); await U.simpanSet('impor_form'); U.tutupModal();
-    U.toast(`${n} baris diimpor${lewat ? `, ${lewat} dilewati (sudah pernah diimpor)` : ''}.`, n ? 'ok' : 'peringatan'); U.renderTetap();
+    U.toast(`${n} baris diimpor${lengkap ? `, ${lengkap} proyek dilengkapi` : ''}${lewat - lengkap > 0 ? `, ${lewat - lengkap} dilewati (sudah pernah diimpor)` : ''}.`, n || lengkap ? 'ok' : 'peringatan'); U.renderTetap();
   };
   // ---------------- tarik jawaban Google Form otomatis (Apps Script, kunci rahasia) ----------------
   // Skrip ditempel di editor Apps Script milik Google Form (Ekstensi → Apps Script), di-deploy sebagai aplikasi web.
@@ -532,7 +590,7 @@ function tanggalID_(iso) { const b = ['Januari', 'Februari', 'Maret', 'April', '
         <div class="grid2" style="margin-top:16px"><div style="background:${esc(t.akademik)};color:#fff;border-radius:10px;padding:18px;font:400 22px 'DM Serif Display',serif">Akademik</div><div style="background:${esc(t.novel)};color:#fff;border-radius:10px;padding:18px;font:400 22px 'DM Serif Display',serif">Novel</div></div></div></div></div>`;
     } else if (tab === 'formulir') {
       isi = `<div class="grid2"><div class="panel"><h2>Formulir kirim naskah</h2>${U.f.teks('Tautan Google Form kirim naskah', 'set:profil.form_naskah', pr.form_naskah)}<p class="kecil">Tampil sebagai tombol "Kirim naskah" di website, di undangan penulis, dan di pesan Rincian Layanan.</p>
-        <h3>Pertanyaan yang disarankan</h3><ol class="kecil"><li>Nama lengkap dengan gelar</li><li>Institusi/afiliasi</li><li>Email</li><li>Nomor WhatsApp</li><li>NIDN/NIP (opsional)</li><li>Jenis buku (Buku ajar / Buku referensi / Monograf / Book chapter / Novel)</li><li>Judul naskah</li><li>Sinopsis atau ringkasan</li><li>Unggah naskah (.docx saja)</li><li>Centang: pernyataan keaslian karya</li><li>Centang: menyetujui kebijakan editorial</li></ol>
+        <h3>Pertanyaan yang disarankan</h3><ol class="kecil"><li>Nama lengkap dengan gelar</li><li>Institusi/afiliasi</li><li>Email</li><li>Nomor WhatsApp</li><li>NIDN/NIP/NUPTK (opsional)</li><li>Penulis pendamping (bila ada; satu nama per baris, dengan gelar)</li><li>Jenis naskah (Buku ajar / Buku referensi / Monograf / Book chapter / Novel / Antologi)</li><li>Bidang ilmu (akademik) atau Genre (fiksi)</li><li>Nama pena (fiksi, bila ada)</li><li>Judul naskah</li><li>Sinopsis atau ringkasan</li><li>Unggah naskah (.docx saja)</li><li>Centang: pernyataan keaslian karya</li><li>Centang: menyetujui kebijakan editorial</li></ol>
         <p class="kecil">Pertanyaan unggah file mewajibkan pengirim masuk akun Google, dan berkas tersimpan di Google Drive pemilik formulir. Buat formulir dari akun Google penerbit.</p>
         <h3>Impor jawaban</h3><p class="kecil">Google Form → Jawaban → Tautkan ke Spreadsheet → File → Download → .csv, lalu unggah di sini. Baris yang sudah diimpor dilewati.</p><label>CSV jawaban formulir naskah<input type="file" accept=".csv,.txt" data-unggah="impor-naskah"></label>
         <h3>Tarik jawaban otomatis (Apps Script)</h3><p class="kecil">Tanpa unduh-unggah CSV: sekali pasang skrip kecil di Google Form, lalu cukup tekan "Tarik jawaban baru". Formulirnya tidak diubah.</p>

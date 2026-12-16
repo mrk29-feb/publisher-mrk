@@ -1,5 +1,16 @@
 # Changelog — Publisher Studio MRK
 
+## v1.22.0 (2026-12-16)
+Impor formulir kirim naskah membaca semua kolom penting.
+- **Penulis pendamping** dari kolom "Penulis pendamping (bila ada)" kini menjadi penulis proyek, setelah penulis utama (peran penulis; untuk book chapter: editor). Nama dipisah dengan cermat: label "Nama :" (huruf besar atau kecil), baris baru, titik koma, daftar bernomor, "dan", atau koma, tanpa memotong gelar seperti "S. Pd., M.T.". Nama huruf kapital semua dirapikan (FARA TRIADI → Fara Triadi), email/NIDN di belakang nama dibuang. Penulis yang sudah ada di daftar dipakai ulang, tidak digandakan.
+- **Bidang ilmu dan genre** dicocokkan ke pilihan dashboard: mis. Ilmu komputer/Informatika/Teknik/Sistem informasi → Teknik & informatika, Manajemen/Bisnis → Ekonomi & manajemen, Akuntansi/Keuangan → Akuntansi & keuangan, Pendidikan → Pendidikan; yang tidak dikenali → Umum (sebelumnya selalu Ekonomi & manajemen). Fiksi: Romansa, Horor, Komedi, Remaja, dst. ke genre novel. Jenis "Antologi" ikut dikenali.
+- **Kolom lain:** NIDN/NIP/NUPTK tanpa awalan ("Nuptk : 326…" → "326…"); nama pena (fiksi) menjadi nama penulis dengan nama lengkap sebagai nama sesuai KTP; perkiraan jumlah halaman ("200.0" → 200); penggunaan AI → "Pernyataan AI dari penulis". Kolom yang tidak dipasangkan (Asal karya, Sumber pendanaan, Dokumen pendukung, Target pembaca, Pernah dipublikasikan, Status penulisan, Dari mana mengetahui LARAYA, Pernyataan penulis) disimpan dan tampil di tab Ringkasan proyek, panel **Isian formulir kirim naskah**.
+- **Tebakan kolom diperbaiki:** "Nama pena" tidak lagi dianggap nama penulis; kolom unggah berjudul "Unggah berkas. Beri nama berkas: JudulSingkat_NamaPenulis." kini terbaca sebagai tautan berkas (sebelumnya terlewat karena memuat kata "Judul").
+- **Pratinjau impor** menampilkan judul, penulis, penulis pendamping hasil pemisahan, jenis, dan bidang/genre setiap baris sebelum diimpor.
+- **Lengkapi proyek yang sudah ada:** baris yang pernah diimpor sebelum versi ini ditawarkan di jendela impor (CSV maupun "Tarik jawaban baru") dengan daftar yang akan ditambahkan. Bila dicentang: penulis pendamping ditambahkan, bidang ilmu yang masih bawaan impor lama (Ekonomi & manajemen) diganti, sinopsis/pernyataan AI/tautan berkas yang kosong diisi, NIDN yang tersimpan mentah dirapikan, dan isian formulir disimpan. Yang sudah disunting tidak diubah; penulis tidak digandakan; dicatat di Catatan proyek.
+- Daftar "Pertanyaan yang disarankan" di Website → Formulir naskah ditambah penulis pendamping, bidang ilmu/genre, dan nama pena.
+- Uji baru: tests/uji_formulir.js.
+
 ## v1.21.1 (2026-12-16)
 - **Perbaikan pesan WhatsApp Business:** pesan salam tidak lagi menyuruh calon penulis mengetik "/layanan" atau "/form". Pintasan balasan cepat hanya bekerja bila admin yang mengetiknya, jadi pelanggan yang mengetiknya tidak mendapat apa-apa. Pesan salam dan pesan di luar jam kerja kini langsung memuat tautan halaman Layanan dan formulir kirim naskah (dari Pengaturan), lalu mengajak calon penulis menceritakan naskahnya. Balasan /alur juga tidak lagi menyebut "ketik /form".
 - Pengaturan → WhatsApp Business memuat catatan bahwa pintasan diketik oleh admin; setiap kotak balasan cepat diberi keterangan "pintasan, diketik admin".

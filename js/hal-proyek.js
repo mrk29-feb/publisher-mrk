@@ -116,6 +116,20 @@
       ${U.f.area('Catatan untuk penulis / internal', 'pp:masuk.catatan', m.catatan, { baris: 2 })}
       ${(m.riwayat || []).length > 1 ? `<p class="kecil">Riwayat: ${m.riwayat.map((r) => `${esc(PB.namaStatusMasuk(r.status))} (${PB.tanggalID(r.tanggal)})`).join(' → ')}</p>` : ''}</div>`;
   };
+  // v1.22: isian Google Form kirim naskah (kolom yang tidak dipetakan ke data proyek: asal karya, sumber pendanaan, status penulisan, dll.)
+  const panelFormulir = HP.panelFormulir = (p) => {
+    const f = p.formulir; if (!f || !(f.isian && f.isian.length || f.nama_pena || f.halaman || f.bidang_teks || f.genre_teks || (f.pendamping || []).length)) return '';
+    const baris = [];
+    if ((f.pendamping || []).length) baris.push(['Penulis pendamping', f.pendamping.join('; ')]);
+    if (f.nama_pena) baris.push(['Nama pena', f.nama_pena]);
+    if (f.bidang_teks) baris.push(['Bidang ilmu (isian)', f.bidang_teks]);
+    if (f.genre_teks) baris.push(['Genre (isian)', f.genre_teks]);
+    if (f.halaman) baris.push(['Perkiraan jumlah halaman', String(f.halaman)]);
+    (f.isian || []).forEach(([k, v]) => baris.push([k, v]));
+    return `<details class="panel"><summary><b>Isian formulir kirim naskah</b> <span class="kecil">(${baris.length} kolom${f.waktu ? ', dikirim ' + esc(f.waktu) : ''})</span></summary>
+      <table class="tabel">${baris.map(([k, v]) => `<tr><td style="width:34%">${esc(k)}</td><td>${/^https?:\/\//.test(v) ? `<a href="${esc(v)}" target="_blank" rel="noopener">${esc(v)}</a>` : esc(v)}</td></tr>`).join('')}</table>
+      <p class="kecil">Disimpan apa adanya dari formulir. Data buku dan penulis di bawah bisa diubah tanpa memengaruhi isian ini.</p></details>`;
+  };
   AKSI['masuk-status'] = async (el) => {
     const p = S.pk; const st = el.dataset.status; p.masuk = p.masuk || { tanggal: PB.hariIni(), catatan: '', riwayat: [] };
     if (st === 'ditolak' && !U.konfirmasi('Tandai naskah ditolak? Status proyek juga diubah menjadi Ditolak.')) return;
@@ -169,7 +183,7 @@
     const opsiBidang = novel ? D.GENRE_NOVEL.map((g) => ({ v: g.id, t: g.nama })) : D.BIDANG.map((b) => ({ v: b.id, t: b.nama }));
     const barisOrang = (p.penulis || []).map((x, i) => { const o = kamus[x.penulis_id]; return `<tr><td>${o ? esc(PB.namaLengkap(o)) : '<i>(terhapus)</i>'}</td><td><select data-ikat="pp:penulis.${i}.peran" data-render="1">${['penulis', 'editor'].map((v) => `<option${x.peran === v ? ' selected' : ''}>${v}</option>`).join('')}</select></td><td>${x.peran === 'editor' ? '-' : `<input type="number" min="0" max="100" data-ikat="pp:penulis.${i}.porsi" data-tipe="angka" value="${esc(x.porsi)}" placeholder="rata" style="max-width:90px">`}</td><td><button class="kecil bahaya" data-aksi="hapus-orang" data-i="${i}">Hapus</button></td></tr>`; }).join('');
     const itemHarga = BS.harga(S.set).filter((h) => !h.lini || h.lini === p.lini);
-    return `${panelMasuk(p)}${root.PBPesanWa ? root.PBPesanWa.panelProyek(p) : ''}<div class="grid2"><div class="panel"><h2>Data buku</h2>
+    return `${panelMasuk(p)}${panelFormulir(p)}${root.PBPesanWa ? root.PBPesanWa.panelProyek(p) : ''}<div class="grid2"><div class="panel"><h2>Data buku</h2>
       ${U.f.teks('Judul', 'pp:judul', p.judul)}${U.f.teks('Anak judul', 'pp:subjudul', p.subjudul)}
       <div class="grid2">${U.f.pilih('Jenis buku', 'pp:jenis', p.jenis, opsiJenis())}${U.f.pilih(novel ? 'Genre' : 'Bidang ilmu', novel ? 'pp:genre' : 'pp:bidang', novel ? p.genre : p.bidang, opsiBidang)}</div>
       <div class="grid2">${U.f.pilih('Bahasa', 'pp:bahasa', p.bahasa, [{ v: 'id', t: 'Indonesia' }, { v: 'en', t: 'Inggris' }])}${U.f.teks('Edisi', 'pp:metadata.edisi', p.metadata.edisi)}</div>

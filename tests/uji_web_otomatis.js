@@ -76,7 +76,7 @@ cek('lembar isian menyebut nama berkas pendek', lb.includes('1 Lampiran.pdf') &&
     pesanKomit: (r) => `Pembaruan website 2026-12-16: ${r.ubah.length} diperbarui${r.hapus.length ? ', ' + r.hapus.length + ' dihapus' : ''}`,
     jalankan: async (r) => { kirim++; if (tahan) await tahan; cek('mode otomatis tidak menghapus berkas lama', r.hapus.length === 0); return { url: 'u', sha: 's' }; } };
   globalThis.PB_SANDI = () => 'rahasia';
-  require('../js/hal-web.js'); const HW = globalThis.PBHalWeb;
+  require('../js/formulir.js'); require('../js/hal-web.js'); const HW = globalThis.PBHalWeb;
   toast.length = 0; let ok = await HW.terbitOtomatis('uji'); cek('tanpa token: tidak mengirim, ada catatan', ok === false && kirim === 0 && toast.some(([t]) => /token GitHub belum disimpan/.test(t)));
   S.set.web.github = { token: 'enc', repo: 'r/r', cabang: 'main' };
   toast.length = 0; ok = await HW.terbitOtomatis('uji'); cek('dengan token: satu kiriman, waktu terakhir dicatat', ok === true && kirim === 1 && S.set.web.github.terakhir && S.set.web.github.terakhir.sha === 's');
