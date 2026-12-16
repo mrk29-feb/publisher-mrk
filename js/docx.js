@@ -159,6 +159,7 @@
         if (rapi.some((r) => r.fn)) stat.catatan_kaki += rapi.filter((r) => r.fn).length;
         const jj = atr(satu(pPr, 'jc'), 'val'); if (jj === 'center') b.tengah = true;
         // kotak (callout): Style "Kotak", paragraf berarsir (w:shd) atau berbingkai (w:pBdr)
+        if (peran === 'caption') b.gaya_caption = true; // Style Caption Word: keterangan asli, walau huruf pertamanya kecil
         if (peran === 'kotak') { b.t = 'p'; b.kotak = true; }
         else if (peran === 'p' && !b.kandidat_judul) {
           const shd = satu(pPr, 'shd'); const isi = String(atr(shd, 'fill') || '').toLowerCase();
@@ -219,7 +220,7 @@
       else if (!dekat.some((x) => x.t === 'caption')) tambahTemuan('keterangan_tanpa_style', 'info', 'Keterangan gambar/tabel ditulis sebagai paragraf biasa. Dibaca otomatis, tetapi sebaiknya memakai Style Caption.');
     });
     // keterangan paragraf biasa "Tabel 1.1 ..." diubah menjadi caption
-    blok.forEach((b) => { if (b.t === 'p' && X.miripKeterangan(b)) b.t = 'caption'; });
+    blok.forEach((b, i) => { if (b.t === 'p' && X.miripKeterangan(b, [blok[i - 1], blok[i + 1]].some((x) => x && (x.t === 'gambar' || x.t === 'tabel')))) b.t = 'caption'; });
     return { blok, gambar, catatan, temuan, statistik: stat, dibaca: new Date().toISOString() };
   };
 
@@ -229,9 +230,14 @@
   // "Tabel 1.1 Judul", "Gambar 1.1 — Judul | Sumber: …", "Gambar 2.3: Judul", "Tabel 3.1. Judul".
   // Kalimat biasa yang kebetulan diawali "Tabel 1.1 menunjukkan … ." tidak dianggap keterangan.
   X.RE_KET_AWAL = /^(gambar|tabel|grafik|bagan)\s+(\d+(?:\.\d+)*)\.?\s*([—–:-]|\.(?=\s))?\s*(\S.*)$/i;
-  X.miripKeterangan = (b) => {
+  // "Gambar 6.2 memberi konteks …": kalimat isi yang kebetulan diawali nomor gambar/tabel (tanpa pemisah, huruf kecil sesudahnya)
+  X.kalimatIsi = (t) => { const m = String(t || '').replace(/\s+/g, ' ').trim().match(X.RE_KET_AWAL); return !!m && !m[3] && /^\p{Ll}/u.test(m[4]); };
+  // dekat: paragraf bersebelahan dengan gambar/tabel (undefined = tidak diketahui)
+  X.miripKeterangan = (b, dekat) => {
     if (!b || !b.runs) return false; const t = X.teks(b.runs).replace(/\s+/g, ' ').trim(); const m = t.match(X.RE_KET_AWAL); if (!m) return false;
+    if (X.kalimatIsi(t)) return false;
     const isi = b.runs.filter((r) => (r.x || '').trim()); const miring = isi.length && isi.every((r) => r.i); const tebal = isi.length && isi.every((r) => r.b);
+    if (!m[3] && dekat === false && t.length > 160) return false; // tanpa pemisah dan jauh dari gambar/tabel: hanya bila pendek
     if (miring || b.tengah) return t.length <= 1200; // keterangan miring/di tengah boleh panjang (memuat "Sumber: …")
     if (m[3]) return t.length <= 400; // ada pemisah setelah nomor: "—", ":", "."
     return t.length < 160 && (tebal || !/[.!?]$/.test(t));
@@ -240,7 +246,17 @@
   X.pecahKeterangan = (t) => {
     t = String(t || '').replace(/\s+/g, ' ').trim(); const m = t.match(/^((?:tabel|gambar|grafik|bagan)\s+[\dIVX]+(?:\.[\dIVX]+)*)\.?\s*(?:[—–:-]\s*|\.\s+)?(.*)$/i);
     if (!m) return { label: '', judul: t, judul_pendek: t.split(/\s+\|\s+(?:sumber|source)\s*:/i)[0] };
-    return { label: m[1], judul: m[2], judul_pendek: m[2].split(/\s+\|\s+(?:sumber|source)\s*:/i)[0].trim() };
+    const kap = (x) => x.replace(/^(["“'(]?)(\p{Ll})/u, (a, q, h) => q + h.toLocaleUpperCase('id')); // huruf pertama judul keterangan kapital
+    return { label: m[1], judul: kap(m[2]), judul_pendek: kap(m[2].split(/\s+\|\s+(?:sumber|source)\s*:/i)[0].trim()) };
+  };
+  // judul ringkas untuk Daftar Gambar/Tabel: sampai akhir kalimat pertama, atau dipotong ±2 baris dengan "…"; "Sumber" tidak ikut
+  X.judulRingkas = (judul, maks) => {
+    maks = maks || 110; let t = String(judul || '').split(/\s+\|\s+(?:sumber|source)\s*:/i)[0].replace(/\s+/g, ' ').trim();
+    const k = t.search(/[.!?](?=\s+[\p{Lu}"“(])/u); if (k > 15) t = t.slice(0, k);
+    t = t.replace(/[.\s]+$/, '');
+    if (t.length <= maks) return t;
+    const koma = t.slice(0, maks).search(/,\s[^,]*$/); if (koma >= 30) { const s = t.slice(0, koma); const d = s.split(/[—–]/); return d.length % 2 === 0 && s.indexOf(d[d.length - 1]) > 30 ? s.slice(0, s.length - d[d.length - 1].length - 1).trim() : s; }
+    const potong = t.slice(0, maks - 1); const sp = potong.lastIndexOf(' '); return (sp > 40 ? potong.slice(0, sp) : potong).replace(/[,;:\s]+$/, '') + '…';
   };
 
   // ---------------- buang bagian buatan penulis yang dibuat ulang oleh dashboard ----------------
@@ -312,8 +328,62 @@
   const RE_BELAKANG = [[/^(daftar pustaka|referensi|bibliografi|references|bibliography|kepustakaan)$/i, 'pustaka'], [/^(lampiran|appendix|lampiran-lampiran)/i, 'lampiran'], [/^(glosarium|glossary)$/i, 'glosarium'], [/^(indeks|index)( istilah| subjek| nama| pengarang)?$/i, 'indeks'], [/^(kunci jawaban|kunci jawab|jawaban latihan|answer key)\b/i, 'kunci'], [/^(tentang penulis|biodata penulis|profil penulis|tentang editor|biodata editor|profil editor|riwayat hidup penulis)$/i, 'tentang']];
   const RE_LABEL_BAB = /^(bab|chapter|bagian)\s+([0-9]+|[ivxlcdm]+)\b[\s.:\-–—]*/i;
   X.bersihJudul = (t) => String(t || '').replace(/\s+/g, ' ').trim();
+  // Paragraf yang hanya berisi spasi, tab, ganti baris atau karakter tak terlihat dibuang; ganti baris (Shift+Enter)
+  // di awal/akhir paragraf dan spasi berlebih di tepi dirapikan agar tidak ada jarak ganda antarparagraf.
+  const RE_TAKTAMPAK = /[\u200B-\u200D\u2060\uFEFF\u00AD]/g;
+  X.rapikanRuns = (runs) => {
+    const r = (runs || []).map((x) => (x.fn ? x : Object.assign({}, x, { x: String(x.x == null ? '' : x.x).replace(RE_TAKTAMPAK, '') })));
+    const tepi = (dariAkhir) => { for (let k = 0; k < r.length; k++) { const j = dariAkhir ? r.length - 1 - k : k; const x = r[j]; if (x.fn) return; const baru = dariAkhir ? x.x.replace(/[\s\u00A0]+$/, '') : x.x.replace(/^[\s\u00A0]+/, ''); x.x = baru; if (baru) return; } };
+    tepi(false); tepi(true);
+    r.forEach((x) => { if (!x.fn) x.x = x.x.replace(/\n[\s\u00A0]*\n+/g, '\n'); });
+    return r.filter((x) => x.fn || x.x);
+  };
+  // Keterangan yang sebenarnya kalimat isi ("Gambar 6.2 memberi konteks …", dulu terbaca sebagai keterangan karena miring)
+  // dikembalikan jadi paragraf, kecuali ber-Style Caption di Word, atau pendek dan menempel pada gambar/tabel (naskah lama
+  // yang diimpor sebelum v1.25 belum menyimpan asal Style-nya).
+  X.rapikanBlok = (blok) => (blok || []).reduce((out, b, i, semua) => {
+    if (!b || !Array.isArray(b.runs) || b.t === 'tabel') { out.push(b); return out; }
+    const runs = X.rapikanRuns(b.runs); if (!runs.some((x) => (x.x || '').trim() || x.fn)) return out;
+    // blok yang sama (bukan salinan) dipakai lagi, supaya Terapkan perbaikan, penomoran, dan kata ganti tetap mengubah naskah
+    const nb = b; if (runs.length !== b.runs.length || runs.some((x, k) => x.x !== b.runs[k].x)) b.runs.splice(0, b.runs.length, ...runs);
+    if (nb.t === 'caption' && !nb.gaya_caption) {
+      const t = X.teks(runs).trim(); const dekat = [semua[i - 1], semua[i + 1]].some((x) => x && (x.t === 'gambar' || x.t === 'tabel'));
+      if (X.kalimatIsi(t) && (t.length > 100 || !dekat)) nb.t = 'p';
+    }
+    out.push(nb); return out;
+  }, []);
+  // v1.25: naskah hasil koreksi manual (Word yang diunduh lalu diunggah lagi) dibandingkan dengan naskah asli penulis.
+  // Setiap paragraf, judul, butir, dan keterangan naskah asli dicari di naskah koreksi (potongan 6 kata, 80% harus ada),
+  // supaya bagian yang terhapus tidak sengaja ketahuan sebelum layout dibuat ulang. Gambar dan tabel dihitung per bab.
+  X.bandingkanNaskah = (asli, baru) => {
+    const norm = (t) => String(t || '').toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g, '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+    const teksRuns = (runs) => (runs || []).filter((r) => !r.fn).map((r) => r.x).join('');
+    const teksBlok = (b) => (b.t === 'tabel' ? (b.baris || []).map((row) => row.map((c) => (c.lanjut ? '' : (c.paragraf || []).map(teksRuns).join(' '))).join(' ')).join(' ') : teksRuns(b.runs));
+    const SA = X.susun(asli), SB = X.susun(baru);
+    const bagian = (S) => S.depan.concat(S.bab, S.belakang);
+    const seluruh = ' ' + bagian(SB).map((g) => norm(g.judul) + ' ' + g.blok.map((b) => norm(teksBlok(b))).join(' ')).join(' ') + ' ';
+    const ada = (kata) => { if (kata.length < 3) return true; const pot = []; for (let k = 0; k < kata.length; k += 6) { const c = kata.slice(k, k + 6); if (c.length < 3 && pot.length) pot[pot.length - 1] = pot[pot.length - 1].concat(c); else pot.push(c); } return pot.filter((c) => seluruh.includes(' ' + c.join(' ') + ' ')).length / pot.length >= 0.8; };
+    const hitung = (g) => { let kata = 0, gambar = 0, tabel = 0; (g ? g.blok : []).forEach((b) => { if (b.t === 'gambar') gambar++; else if (b.t === 'tabel') { tabel++; kata += norm(teksBlok(b)).split(' ').filter(Boolean).length; } else if (b.runs) kata += norm(teksRuns(b.runs)).split(' ').filter(Boolean).length; }); return { kata, gambar, tabel }; };
+    const jenis = (b) => (b.t === 'li' ? 'butir daftar' : /^h\d/.test(b.t) ? 'judul' : b.t === 'caption' ? 'keterangan' : b.t === 'tabel' ? 'tabel' : 'paragraf');
+    const hasil = []; let cek = 0;
+    SA.bab.forEach((g, i) => {
+      const h = SB.bab[i]; const a = hitung(g), z = hitung(h); const hilang = [];
+      if (!ada(norm(g.judul).split(' ').filter(Boolean))) hilang.push({ jenis: 'judul bab', teks: g.judul.slice(0, 90) });
+      g.blok.forEach((b) => { if (b.t === 'gambar' || b.t === 'rumus' || b.t === 'pemisah' || b.t === 'karya') return; const t = teksBlok(b); if (!ada(norm(t).split(' ').filter(Boolean))) hilang.push({ jenis: jenis(b), teks: t.replace(/\s+/g, ' ').trim().slice(0, 90) }); });
+      const catatan = [];
+      if (!h) catatan.push('bab ini tidak ada di naskah koreksi');
+      if (hilang.length) catatan.push(`${hilang.length} bagian naskah asli tidak ditemukan utuh (terhapus atau banyak berubah)`);
+      if (z.gambar < a.gambar) catatan.push(`gambar asli ${a.gambar}, koreksi ${z.gambar}`);
+      if (z.tabel < a.tabel) catatan.push(`tabel asli ${a.tabel}, koreksi ${z.tabel}`);
+      if (a.kata && z.kata / a.kata < 0.95) catatan.push(`jumlah kata ${Math.round((z.kata / a.kata) * 100)}% dari naskah asli`);
+      const status = catatan.length ? 'cek' : 'aman'; if (status === 'cek') cek++;
+      hasil.push({ i, judul: g.judul, kata_asli: a.kata, kata_baru: z.kata, gambar_asli: a.gambar, gambar_baru: z.gambar, tabel_asli: a.tabel, tabel_baru: z.tabel, hilang: hilang.slice(0, 20), jumlah_hilang: hilang.length, catatan, status });
+    });
+    const tambahan = SB.bab.slice(SA.bab.length).map((g) => g.judul);
+    return { tanggal: new Date().toISOString(), status: cek ? 'cek' : 'aman', bab_cek: cek, bab_asli: SA.bab.length, bab_baru: SB.bab.length, bab_tambahan: tambahan, bab: hasil };
+  };
   X.susun = (model) => {
-    const B = model.blok; const out = { judul_buku: '', subjudul: '', depan: [], bab: [], belakang: [], tanpa_judul: [] };
+    const B = X.rapikanBlok(model.blok); const out = { judul_buku: '', subjudul: '', depan: [], bab: [], belakang: [], tanpa_judul: [] };
     let kini = null;
     const mulai = (judul, blokJudul) => {
       const j = X.bersihJudul(judul);

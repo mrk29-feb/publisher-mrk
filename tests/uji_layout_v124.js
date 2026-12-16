@@ -25,7 +25,7 @@ const modelDari = (teks) => {
     if (/^\|/.test(b0)) { const rows = []; while (k < baris.length && /^\|/.test(baris[k])) { if (!/^\|\s*-{3}/.test(baris[k])) rows.push(baris[k].replace(/^\||\|$/g, '').split('|').map((c) => ({ paragraf: [runsDari(c.trim())] }))); k++; } blok.push({ t: 'tabel', baris: rows, kepala: true }); continue; }
     const b = { t: 'p', runs: runsDari(b0) }; const t = DX.teks(b.runs).replace(/\s+/g, ' ').trim();
     // gambar sebelum keterangan "Gambar x.y — …" (peta konsep tinggi, gambar lain lebar)
-    if (/^gambar \d+\.\d+\s*[—–-]/i.test(t) && blok.length && !/daftar gambar/i.test(JSON.stringify(blok.slice(-8).map((x) => x.runs && DX.teks(x.runs))))) { ng++; gambar['g' + ng] = { data: PNG }; const tinggi = /peta konsep/i.test(t); blok.push({ t: 'gambar', rid: 'g' + ng, cx: (tinggi ? 11 : 12) * 360000, cy: (tinggi ? 14 : 8) * 360000 }); }
+    if (/^gambar \d+\.\d+\s*[—–-]/i.test(t) && blok.length && !/daftar gambar/i.test(JSON.stringify(blok.slice(-8).map((x) => x.runs && DX.teks(x.runs))))) { ng++; gambar['g' + ng] = { data: PNG }; const tinggi = /peta konsep/i.test(t); const uk = (tinggi ? (process.env.PK || '11x14') : (process.env.GB || '12x8')).split('x').map(Number); blok.push({ t: 'gambar', rid: 'g' + ng, cx: uk[0] * 360000, cy: uk[1] * 360000 }); }
     if (t.length < 140 && b.runs.filter((r) => r.x.trim()).every((r) => r.b) && !/[.:;,]$/.test(t)) b.kandidat_judul = true;
     blok.push(b);
   }
@@ -35,7 +35,7 @@ const imporSeperti = (mAsli) => { const m = JSON.parse(JSON.stringify(mAsli)); c
 
 const ISI = 'Paragraf isi yang cukup panjang untuk menjelaskan pokok bahasan kepada pembaca, lengkap dengan contoh penerapan di lapangan dan rujukan yang relevan bagi mahasiswa vokasi di berbagai daerah.';
 const FIXTURE = () => {
-  const bab = (n) => [`# Judul Bab ${n} tentang Kredensial Digital`, '## Tujuan Pembelajaran', ISI, '## Peta Konsep', `*Gambar ${n}.0 — Peta konsep Bab ${n} (diagram buatan penulis).*`, '## Materi',
+  const bab = (n) => [`# Judul Bab ${n} tentang Kredensial Digital`, '## Tujuan Pembelajaran', ISI + ' tambahan'.repeat((+process.env.GES || 0) * n), '## Peta Konsep', `*Gambar ${n}.0 — Peta konsep Bab ${n} (diagram buatan penulis).*`, '## Materi',
     ...Array.from({ length: 6 }, (_, s) => [`### ${n}.${s + 1} Pengakuan: Jembatan antara Belajar, Bekerja, dan Melanjutkan Studi bagian ${s + 1}`, ...Array.from({ length: 3 + (s % 3) }, (_, q) => (ISI + ' ').repeat(2 + ((q + s + n) % 4))),
       s === 2 ? `Kotak Wawasan: ${ISI} ${ISI}` : '', s === 3 ? `***Tabel ${n}.1 — Perbandingan kredensial***\n\n| **A** | **B** | **C** |\n| --- | --- | --- |\n${Array.from({ length: 9 }, (_, r) => `| baris ${r + 1} | ${ISI.slice(0, 60)} | isi |`).join('\n')}` : '',
       s === 4 ? `*Gambar ${n}.1 — Diagram alur penerbitan kredensial.*` : ''].filter(Boolean)).flat(),
@@ -66,7 +66,7 @@ T.pemutus = (o) => { const f = asli(o); const run = []; log.push({ o, run }); co
   // node terakhir per kunci (evaluasi terakhir)
   const per = new Map(); akhir.forEach((x) => per.set(x.node._k, x));
   const urut = [...per.values()].sort((a, b) => a.i - b.i);
-  const halAwal = (x) => x.pos[0].pg; const halAkhir = (x) => x.pos[x.pos.length - 1].pg;
+  const halAwal = (x) => { const ps = x.pos; const akhir = ps[ps.length - 1].pg; if (x.node._j === 'fig') return akhir; if (x.node._j !== 'tab' && x.node._j !== 'kotak') return ps[0].pg; const per = new Map(); ps.forEach((q) => { if (!per.has(q.pg)) per.set(q.pg, new Set()); per.get(q.pg).add(Math.round(q.top)); }); for (const [pg, t] of per) if (t.size >= 2 || pg === akhir) return pg; return akhir; }; const halAkhir = (x) => x.pos[x.pos.length - 1].pg;
   let judulSendiri = [], yatim = [], janda = [], tabelPutus = [], kosongGambar = [];
   urut.forEach((x, k) => {
     const nx = urut[k + 1]; const j = x.node._j;
@@ -75,7 +75,7 @@ T.pemutus = (o) => { const f = asli(o); const run = []; log.push({ o, run }); co
       if (!ok) (j === 'cap' ? tabelPutus : judulSendiri).push(`${x.node._k} hal ${u}: ${JSON.stringify(x.node.text).slice(0, 80)}`);
     }
     if (j === 'p' && halAkhir(x) !== halAwal(x)) { const a = x.pos.filter((q) => q.pg === halAwal(x)).length; const z = x.pos.filter((q) => q.pg === halAkhir(x)).length; if (a === 1 && x.pos[0].vr > 0.02) yatim.push(`${x.node._k} hal ${halAwal(x)}`); if (z === 1 && x.pos.length >= 3) janda.push(`${x.node._k} hal ${halAkhir(x)} (${x.pos.length} baris, ${a} di atas)`); }
-    if (j === 'fig' && k > 0) { const pv = urut[k - 1]; if (halAkhir(pv) === halAwal(x) - 1 && ['p', 'h', 'cap'].includes(pv.node._j)) { const l = pv.pos[pv.pos.length - 1]; const sisa = l.top - l.vr * l.ih + l.ih - l.top; if (sisa > 70) kosongGambar.push(`${x.node._k} hal ${halAwal(x)} sisa ${Math.round(sisa)} pt`); } }
+    if (j === 'fig' && k > 0 && !((log[log.length - 1].o.putusan[String(x.node._k).replace(/:(\d+)$/, (m, n) => ':' + (n - 1))] || {}).putus)) { const pv = urut[k - 1]; if (halAkhir(pv) === halAwal(x) - 1 && ['p', 'h', 'cap'].includes(pv.node._j)) { const l = pv.pos[pv.pos.length - 1]; const sisa = l.top - l.vr * l.ih + l.ih - l.top; if (sisa > 70 && !(nx && nx.node._j === 'h')) kosongGambar.push(`${x.node._k} hal ${halAwal(x)} sisa ${Math.round(sisa)} pt`); } }
   });
   cek('tidak ada judul subbab yang tertinggal tanpa 2 baris teks/gambar sesudahnya', !judulSendiri.length, judulSendiri.slice(0, 5).join(' | '));
   cek('keterangan tabel selalu bersama awal tabelnya', !tabelPutus.length, tabelPutus.join(' | '));
@@ -85,6 +85,8 @@ T.pemutus = (o) => { const f = asli(o); const run = []; log.push({ o, run }); co
   // kotak, soal, indentasi
   const nodes = urut.map((x) => x.node);
   const kotak = nodes.filter((n) => n._j === 'kotak'); cek(`kotak wawasan dirender sebagai kotak (${kotak.length})`, kotak.length >= (arg ? 15 : 4) && kotak[0].table && kotak[0].table.body[0][0].fillColor);
+  const kotakPutus = urut.filter((x) => x.node._j === 'kotak' && halAwal(x) !== halAkhir(x) && new Set(x.pos.filter((q) => q.pg === halAwal(x)).map((q) => Math.round(q.top))).size < 2).map((x) => x.node._k + ' hal ' + halAwal(x));
+  cek('kotak tidak terpotong dengan 1 baris di halaman pertama; kotak pendek tidak dipotong', !kotakPutus.length && kotak.some((n) => n.table.dontBreakRows), kotakPutus.join(' | '));
   const lbl = kotak.length && kotak[0].table.body[0][0].stack[0].text[0]; cek('label kotak tebal', lbl && lbl.bold && /^Kotak Wawasan:/.test(lbl.text), JSON.stringify(lbl));
   const soal = nodes.filter((n) => n._j === 'p' && n.leadingIndent < 0 && n.alignment === 'left'); cek(`soal & opsi berindentasi gantung (${soal.length})`, soal.length >= (arg ? 200 : 40));
   const judul35 = nodes.find((n) => n._j === 'h' && JSON.stringify(n.text).includes('Pengakuan: Jembatan'));
@@ -101,6 +103,11 @@ T.pemutus = (o) => { const f = asli(o); const run = []; log.push({ o, run }); co
     const teks = cp.execFileSync('pdftotext', ['-raw', '-enc', 'UTF-8', tmp, '-'], { maxBuffer: 1 << 28 }).toString().split('\f');
     const gb = {}; cp.execFileSync('pdfimages', ['-list', tmp], { maxBuffer: 1 << 26 }).toString().split('\n').slice(2).forEach((l) => { const m = l.trim().split(/\s+/); if (m[0] && /^\d+$/.test(m[0]) && m[2] === 'image') gb[+m[0]] = (gb[+m[0]] || 0) + 1; });
     const halaman = teks.slice(0, hasil.statistik.halaman_total).map((t, k) => ({ teks: t, gambar: gb[k + 1] || 0 }));
+    // teks PDF: halaman yang berakhir dengan judul subbab atau keterangan tabel (tanpa isi sesudahnya)
+    const layout = cp.execFileSync('pdftotext', ['-layout', '-enc', 'UTF-8', tmp, '-'], { maxBuffer: 1 << 28 }).toString().split('\f');
+    const judulSet = new Set(); B.bab.forEach((b) => b.blok.forEach((x) => { if (/^h[234]$/.test(x.t)) judulSet.add(DX.teks(x.runs).replace(/\s+/g, ' ').trim()); }));
+    const terdampar = []; layout.slice(hasil.statistik.halaman_romawi, hasil.statistik.halaman_total).forEach((t, k) => { let L = t.split('\n').map((x) => x.trim()).filter(Boolean); if (L.length && /^\d+$/.test(L[L.length - 1])) L = L.slice(0, -1); if (!L.length) return; const akhir = L[L.length - 1]; const dua = L.slice(-2).join(' ').replace(/\s+/g, ' '); if (judulSet.has(akhir) || /^Tabel \d+\.\d+/.test(L[L.length - 1]) || /^Tabel \d+\.\d+/.test(L[L.length - 2] || '') && !/\s\d+$/.test(dua)) terdampar.push(`hal ${k + 1}: ${dua.slice(0, 70)}`); });
+    cek('PDF: tidak ada halaman yang berakhir dengan judul subbab atau keterangan tabel', !terdampar.length, terdampar.slice(0, 8).join(' | '));
     const daftarIsi = halaman.slice(0, hasil.statistik.halaman_romawi).map((h) => h.teks).filter((t) => /^\s*Daftar Isi\s*$/m.test(t.split('\n').slice(0, 4).join('\n'))).join('\n');
     cek('daftar isi: semua nomor halaman terisi (tidak ada 000)', !/\s000\s*$/m.test(daftarIsi), (daftarIsi.match(/.*\s000\s*$/gm) || []).slice(0, 5).join(' | '));
     // nomor halaman di daftar isi cocok dengan halaman judul subbab sebenarnya (contoh 8 judul)

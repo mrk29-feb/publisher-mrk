@@ -269,17 +269,61 @@
     p.rapikan = { tanggal: PB.hariIni(), jumlah: n }; U.tutupModal(); await U.simpanProyek(p, true); U.toast(`${n} baris dirapikan ke template. Struktur bab dibaca ulang.`, 'ok'); U.renderTetap();
   };
   // naskah dashboard → .docx bergaya template penerbit (Heading 1/2/3, Caption, Bibliography, gambar, tabel)
-  HP.naskahTertata = async (p) => {
+  // o.koreksi (v1.25): naskah sesudah semua perbaikan otomatis (paragraf kosong dibuang, keterangan palsu jadi paragraf,
+  // huruf pertama keterangan kapital, kotak tetap ber-Style Kotak) untuk dikoreksi manual lalu diunggah lagi.
+  HP.naskahTertata = async (p, o = {}) => {
     const m = p.naskah.model; const blok = [];
     if (p.judul) blok.push({ t: 'judul', teks: p.judul }); if (p.subjudul) blok.push({ t: 'subjudul', teks: p.subjudul });
-    m.blok.forEach((b) => {
+    const sumber = o.koreksi ? DX.rapikanBlok(m.blok) : m.blok;
+    sumber.forEach((b) => {
       if (b.t === 'gambar') { const g = m.gambar && m.gambar[b.rid]; if (g && /^data:image\/(png|jpe?g)/.test(g.data)) { const w = b.cx ? Math.min(14, b.cx / 360000) : 12; const h = b.cy && b.cx ? w * b.cy / b.cx : w * 0.6; blok.push({ t: 'gambar', data: g.data, lebar_cm: w, tinggi_cm: h }); } return; }
       if (b.t === 'tabel') { blok.push({ t: 'tabel', kepala: b.kepala, baris: (b.baris || []).map((r) => r.map((c) => ({ teks: c.lanjut ? '' : (c.paragraf || []).map((ps) => DX.teks(ps)).join('\n') }))) }); return; }
       if (b.t === 'rumus') { blok.push({ t: 'p', teks: b.teks || '' }); return; }
       if (b.t === 'pemisah') { blok.push({ t: 'pemisah', teks: '* * *' }); return; }
-      if (b.runs) blok.push({ t: b.t === 'judul' ? 'judul' : b.t, runs: b.runs.map((r) => ({ x: r.x || '', b: r.b, i: r.i, sup: r.sup })) });
+      if (b.runs) { const nb = { t: b.t === 'judul' ? 'judul' : b.t, runs: b.runs.map((r) => ({ x: r.x || '', b: r.b, i: r.i, sup: r.sup })) }; if (o.koreksi) { if (b.kotak) nb.kotak = true; if (b.t === 'caption') nb.runs = kapitalKeterangan(nb.runs); } blok.push(nb); }
     });
     return DX.buat({ judul: p.judul || 'Naskah', font: 'Times New Roman', ukuran: 12, margin_cm: [3, 3, 4, 3], blok });
+  };
+  // huruf pertama judul keterangan ("Gambar 6.2. peta ..." → "Gambar 6.2. Peta ...") dikapitalkan di run yang memuatnya
+  const kapitalKeterangan = (runs) => {
+    const t = DX.teks(runs); const mm = t.match(DX.RE_KET_AWAL); if (!mm || !mm[4] || !/^\p{Ll}/u.test(mm[4])) return runs;
+    const pos = t.length - mm[4].length; let n = 0;
+    return runs.map((r) => { const x = Object.assign({}, r); const a = n; n += String(x.x == null ? '' : x.x).length; if (!x.fn && pos >= a && pos < n) x.x = x.x.slice(0, pos - a) + x.x.charAt(pos - a).toUpperCase() + x.x.slice(pos - a + 1); return x; });
+  };
+  // v1.25 gerbang koreksi manual: unduh Word sesudah perbaikan otomatis → koreksi di Word → unggah lagi ke proyek yang sama.
+  // Data dan pengaturan proyek tidak berubah; naskah asli penulis disimpan sebagai acuan pemeriksaan (p.naskah_asli).
+  AKSI['unduh-koreksi'] = async () => {
+    const p = S.pk; if (!p.naskah) return; await U.sibuk('Menerapkan perbaikan otomatis…', () => HP.perbaikanOtomatis(p)); const m = p.naskah.model;
+    const lewat = m.blok.filter((b) => b.t === 'gambar' && !(m.gambar && m.gambar[b.rid] && /^data:image\/(png|jpe?g)/.test(m.gambar[b.rid].data))).length;
+    const b = await U.sibuk('Menyusun Word untuk koreksi…', () => HP.naskahTertata(p, { koreksi: true })); if (!b) return;
+    U.unduh(b, namaFile(p, 'untuk koreksi') + '.docx');
+    U.toast(lewat ? `${lewat} gambar bukan PNG/JPG tidak ikut di Word. Jangan hapus tempatnya; unggah koreksi akan menandainya.` : 'Koreksi di Word tanpa mengganti Style, lalu unggah lagi lewat "Unggah koreksi".', lewat ? 'peringatan' : 'ok');
+  };
+  UNGGAH.koreksi = async (f) => {
+    const p = S.pk; if (!p.naskah) return U.toast('Unggah naskah asli penulis dulu.', 'peringatan');
+    const m = await U.sibuk('Membaca naskah koreksi…', () => bacaDocx(f)); if (!m) return;
+    if (!p.naskah_asli) p.naskah_asli = { nama_file: p.naskah.nama_file, diunggah: p.naskah.diunggah, model: p.naskah.model };
+    p.versi_naskah.push({ nama_file: p.naskah.nama_file, diunggah: p.naskah.diunggah, kata: (p.naskah.model.statistik || {}).kata || 0 });
+    const qc = DX.bandingkanNaskah(p.naskah_asli.model, m);
+    p.naskah = { nama_file: f.name, diunggah: new Date().toISOString(), model: m, koreksi: true, qc_asli: qc };
+    p.catatan.push({ tanggal: PB.hariIni(), teks: `Koreksi manual diunggah (${f.name}). ${qc.status === 'aman' ? 'Semua bagian naskah asli masih ada.' : `${qc.bab_cek} bab perlu dicek terhadap naskah asli.`} Layout perlu dibuat ulang.` });
+    await U.simpanProyek(p, true); U.toast(qc.status === 'aman' ? 'Koreksi terbaca. Semua bagian naskah asli masih ada. Buat ulang PDF.' : `Koreksi terbaca. ${qc.bab_cek} bab perlu dicek terhadap naskah asli (lihat panel Koreksi manual).`, qc.status === 'aman' ? 'ok' : 'peringatan'); U.renderTetap();
+  };
+  AKSI['koreksi-batal'] = async () => {
+    const p = S.pk; if (!p.naskah_asli || !U.konfirmasi('Kembalikan naskah asli penulis dan buang hasil koreksi manual?')) return;
+    p.versi_naskah.push({ nama_file: p.naskah.nama_file, diunggah: p.naskah.diunggah, kata: (p.naskah.model.statistik || {}).kata || 0 });
+    p.naskah = p.naskah_asli; delete p.naskah_asli; p.catatan.push({ tanggal: PB.hariIni(), teks: 'Koreksi manual dibatalkan; naskah asli penulis dipakai lagi.' });
+    await U.simpanProyek(p, true); U.renderTetap();
+  };
+  const panelKoreksi = (p) => {
+    if (!p.naskah || PB.bookChapter(p)) return '';
+    const q = p.naskah.koreksi && p.naskah.qc_asli; const usang = q && p.layout && p.layout.tanggal && p.layout.tanggal < p.naskah.diunggah;
+    const hasil = !q ? '' : `<p>${q.status === 'aman' ? '<b class="hijau">Aman</b>: semua paragraf, judul, tabel, dan gambar naskah asli masih ada di naskah koreksi.' : `<b class="merah">Cek bagian ini</b>: ${q.bab_cek} bab berbeda dari naskah asli.`} <span class="kecil">Koreksi <b>${esc(p.naskah.nama_file)}</b> diunggah ${PB.tanggalID(p.naskah.diunggah)}; acuan: <b>${esc(p.naskah_asli ? p.naskah_asli.nama_file : '')}</b>.</span></p>
+        ${usang ? '<div class="info kuning">Layout dibuat sebelum koreksi diunggah. Klik Pratinjau PDF atau buat draf lagi.</div>' : ''}
+        ${q.bab_asli !== q.bab_baru ? `<div class="info kuning">Jumlah bab berubah: asli ${q.bab_asli}, koreksi ${q.bab_baru}.</div>` : ''}
+        <table class="tabel"><tr><th>Bab</th><th>Kata asli → koreksi</th><th>Gambar</th><th>Tabel</th><th>Hasil</th></tr>${q.bab.map((b) => `<tr><td>${b.i + 1}. ${esc(b.judul || '')}</td><td>${b.kata_asli} → ${b.kata_baru}</td><td>${b.gambar_baru}/${b.gambar_asli}</td><td>${b.tabel_baru}/${b.tabel_asli}</td><td>${b.status === 'aman' ? '<span class="hijau">aman</span>' : `<span class="merah">cek</span>: ${esc(b.catatan.join('; '))}${b.hilang.length ? `<ul class="kecil">${b.hilang.map((h) => `<li>${esc(h.jenis)}: "${esc(h.teks)}…"</li>`).join('')}</ul>` : ''}`}</td></tr>`).join('')}</table>`;
+    return `<div class="panel"><h2>Koreksi manual (Word)</h2><p class="kecil">Perbaikan otomatis berjalan setiap kali layout dibuat. Kalau masih ada yang perlu dibetulkan tangan: unduh Word ini (sudah memuat perbaikan otomatis dan Style template LARAYA), koreksi di Word tanpa mengganti Style, lalu unggah lagi. Judul, penulis, dan pengaturan proyek tidak berubah. Naskah asli penulis tetap disimpan sebagai acuan pemeriksaan.</p>
+      <div class="aksi"><button data-aksi="unduh-koreksi">⬇ Unduh Word untuk koreksi</button><label class="tombol" style="margin:0">⬆ Unggah koreksi (.docx)<input type="file" accept=".docx" data-unggah="koreksi" hidden></label>${p.naskah_asli ? '<button class="kecil" data-aksi="koreksi-batal">Kembali ke naskah asli</button>' : ''}</div>${hasil}</div>`;
   };
   AKSI['unduh-naskah-tertata'] = async () => { const p = S.pk; const b = await U.sibuk('Menyusun naskah tertata…', () => HP.naskahTertata(p)); if (b) U.unduh(b, namaFile(p, 'naskah tertata') + '.docx'); };
   TAB_FN.naskah = async (p) => {
@@ -332,7 +376,7 @@
   UNGGAH.naskah = async (f) => {
     const p = S.pk; const m = await U.sibuk('Membaca naskah…', () => bacaDocx(f)); if (!m) return;
     if (p.naskah) p.versi_naskah.push({ nama_file: p.naskah.nama_file, diunggah: p.naskah.diunggah, kata: p.naskah.model && p.naskah.model.statistik ? p.naskah.model.statistik.kata : 0 });
-    p.naskah = { nama_file: f.name, diunggah: new Date().toISOString(), model: m };
+    p.naskah = { nama_file: f.name, diunggah: new Date().toISOString(), model: m }; delete p.naskah_asli; // naskah baru dari penulis = acuan QC baru
     { const s = DX.susun(m); if (!p.judul) p.judul = s.judul_buku || f.name.replace(/\.docx$/i, ''); if (!p.subjudul && s.subjudul) p.subjudul = s.subjudul; }
     PB.setTahap(p, 'masuk', 'selesai'); if (p.tahapan.template.status === 'belum') PB.setTahap(p, 'template', 'proses');
     await U.simpanProyek(p, true); U.toast(`Naskah terbaca: ${m.statistik.kata.toLocaleString('id-ID')} kata, ${m.temuan.length} catatan template.`, 'ok'); U.renderTetap();
@@ -429,7 +473,7 @@
       return { model, judul, sinopsis, ai, sumber, sampul: sampul ? 'data:image/jpeg;base64,' + await sampul.async('base64') : '', belakang: sampulB ? `data:image/${/png$/i.test(sampulB.name) ? 'png' : 'jpeg'};base64,` + await sampulB.async('base64') : '' };
     });
     if (!hasil) return;
-    if (p.naskah) p.versi_naskah.push({ nama_file: p.naskah.nama_file, diunggah: p.naskah.diunggah, kata: (p.naskah.model.statistik || {}).kata || 0 });
+    if (p.naskah) p.versi_naskah.push({ nama_file: p.naskah.nama_file, diunggah: p.naskah.diunggah, kata: (p.naskah.model.statistik || {}).kata || 0 }); delete p.naskah_asli;
     p.naskah = { nama_file: f.name, diunggah: new Date().toISOString(), model: hasil.model, sumber: 'novela', jenis_zip: hasil.sumber };
     if (hasil.ai) p.metadata.ai_novela = hasil.ai; // tidak diisikan otomatis; tombol "Pakai pernyataan dari Novela" di Ringkasan
     if (hasil.judul && !p.judul) p.judul = hasil.judul; if (hasil.sinopsis && !p.metadata.sinopsis) p.metadata.sinopsis = hasil.sinopsis;
@@ -522,7 +566,7 @@
   const muatKamus = () => new Promise((res, rej) => { if (root.PB_KAMUS_DASAR) return res(); const s = document.createElement('script'); s.src = 'js/kamus.js'; s.onload = res; s.onerror = () => rej(new Error('Kamus gagal dimuat.')); document.head.appendChild(s); });
   TAB_FN.periksa = async (p) => {
     const h = p.periksa.hasil; const adaNaskah = PB.bookChapter(p) ? p.bab_penulis.some((b) => b.naskah) : !!(p.naskah && p.naskah.model);
-    const daftar = h ? h.kelompok.map((k) => `<details class="temuan"${k.tingkat !== 'info' && h.kelompok.length < 12 ? ' open' : ''}><summary><span class="badge b-${k.tingkat}">${k.tingkat}</span> ${esc(k.judul)} <span class="kecil">(${k.jumlah})</span></summary><div class="isi">${k.keterangan ? `<p class="kecil">${esc(k.keterangan)}</p>` : ''}<ul>${k.item.slice(0, 80).map((x) => `<li><span class="kode">${esc(x.lokasi || '')}</span> ${x.kata ? `<b>${esc(x.kata)}</b>` : ''}${x.saran ? ` → <span class="hijau">${esc(x.saran)}</span>` : ''}${x.jumlah > 1 ? ` <span class="kecil">(${x.jumlah}×)</span>` : ''}${(k.kode === 'ejaan' || k.kode === 'mirip') && x.kata ? ` <button class="kecil" data-aksi="kenal-kata" data-kata="${esc(x.kata)}">Kenal</button>` : ''}${x.konteks ? `<div class="kutip">${esc(x.konteks)}</div>` : ''}</li>`).join('')}</ul>${k.item.length > 80 ? `<p class="kecil">… ${k.jumlah - 80} temuan lain ada di laporan.</p>` : ''}${KODE_NOMOR.includes(k.kode) ? '<button class="kecil utama" data-aksi="nomor-tinjau">Rapikan penomoran</button>' : ''}<button class="kecil" data-aksi="abaikan-kelompok" data-kode="${k.kode}">Abaikan jenis temuan ini untuk buku ini</button></div></details>`).join('') : '';
+    const daftar = h ? h.kelompok.map((k) => `<details class="temuan"${k.tingkat !== 'info' && h.kelompok.length < 12 ? ' open' : ''}><summary><span class="badge b-${k.tingkat}">${k.tingkat}</span> ${esc(k.judul)} <span class="kecil">(${k.jumlah})</span></summary><div class="isi">${k.keterangan ? `<p class="kecil">${esc(k.keterangan)}</p>` : ''}<ul>${k.item.slice(0, 80).map((x) => `<li><span class="kode">${esc(x.lokasi || '')}</span> ${x.kata ? `<b>${esc(x.kata)}</b>` : ''}${x.saran ? ` → <span class="hijau">${esc(x.saran)}</span>` : ''}${x.jumlah > 1 ? ` <span class="kecil">(${x.jumlah}×)</span>` : ''}${k.kode === 'mirip' && x.kata && x.saran ? ` <button class="kecil utama" data-aksi="mirip-ganti" data-kata="${esc(x.kata)}" data-saran="${esc(x.saran)}" title="Ganti kata ini di seluruh naskah">Ganti</button>` : ''}${(k.kode === 'ejaan' || k.kode === 'mirip') && x.kata ? ` <button class="kecil" data-aksi="kenal-kata" data-kata="${esc(x.kata)}">Kenal</button>` : ''}${x.konteks ? `<div class="kutip">${esc(x.konteks)}</div>` : ''}</li>`).join('')}</ul>${k.item.length > 80 ? `<p class="kecil">… ${k.jumlah - 80} temuan lain ada di laporan.</p>` : ''}${KODE_NOMOR.includes(k.kode) ? '<button class="kecil utama" data-aksi="nomor-tinjau">Rapikan penomoran</button>' : ''}<button class="kecil" data-aksi="abaikan-kelompok" data-kode="${k.kode}">Abaikan jenis temuan ini untuk buku ini</button></div></details>`).join('') : '';
     return `<div class="panel sorot"><h2>Pemeriksaan otomatis</h2><p class="kecil">Ejaan (kamus kata dasar ±30.000 kata + imbuhan), kata tidak baku, kata depan, spasi & tanda baca, kata ganda, huruf kapital${p.lini !== 'novel' ? ', sitasi ↔ daftar pustaka (termasuk tahun yang beda), keseragaman format daftar pustaka dan sitasi, rujukan tabel/gambar, penomoran keterangan, struktur bab' : ''}, tabel yang terlalu lebar atau bersel gabung, tabel berupa gambar, gambar buram atau melayang${p.lini !== 'novel' ? ', tabel/gambar tanpa sumber' : ''}. Temuan tidak menghentikan tahap. Kesalahan yang tetap berupa kata benar (misalnya "dari" tertulis "dan") tidak tertangkap; bacaan editor tetap diperlukan.</p>
       <div class="aksi"><button class="utama" data-aksi="jalankan-periksa"${adaNaskah ? '' : ' disabled'}>${h ? 'Periksa ulang' : 'Jalankan pemeriksaan'}</button>${h ? U.tombolFormat('dok', { jenis: 'proofreading' }, 'Laporan:') : ''}<button class="kecil" data-aksi="nav" data-ke="#/pengaturan/kamus">Kamus penerbit (${S.set.kamus.length} kata)</button></div>
       ${adaNaskah ? panelPerbaikan(p) : ''}
@@ -604,22 +648,90 @@
   const modelPerbaikan = (p, kunci) => { if (kunci === 'naskah_depan') return p.naskah_depan && p.naskah_depan.model ? { model: p.naskah_depan.model, diunggah: p.naskah_depan.diunggah || '' } : null; return modelNomor(p, kunci); };
   const rencanaPerbaikan = (p) => {
     const naskah = sumberPerbaikan(p); const set = new Set(); naskah.forEach((n) => n.model.blok.forEach((b) => set.add(b)));
-    const str = T.struktur(U.buku(p)); const R = root.PBPeriksa.rencanaPerbaikan(str, { abaikan: p.periksa.abaikan, novel: p.lini === 'novel', boleh: (b) => set.has(b) });
-    if (p.lini !== 'novel') { const RP = root.PBPeriksa.rencanaPustaka(str, { abaikan: p.periksa.abaikan, boleh: (b) => set.has(b) }); R.item = R.item.concat(RP.item); Object.entries(RP.per).forEach(([k, v]) => { R.per[k] = (R.per[k] || 0) + v; }); }
+    const str = T.struktur(U.buku(p)); const R = root.PBPeriksa.rencanaPerbaikan(str, { abaikan: p.periksa.abaikan, novel: p.lini === 'novel', boleh: (b) => set.has(b), kamus: kamusPeriksa() });
+    R.urut = [];
+    if (p.lini !== 'novel') {
+      const RP = root.PBPeriksa.rencanaPustaka(str, { abaikan: p.periksa.abaikan, boleh: (b) => set.has(b) }); R.item = R.item.concat(RP.item); Object.entries(RP.per).forEach(([k, v]) => { R.per[k] = (R.per[k] || 0) + v; });
+      if (!p.periksa.abaikan.includes('kel:pustaka_urut')) R.urut = root.PBPeriksa.rencanaUrutPustaka(str, { boleh: (b) => set.has(b) });
+    }
     return { R, naskah };
+  };
+  const kamusPeriksa = () => S.set.kamus.concat(...S.penulis.map((o) => `${o.nama} ${o.gelar_depan || ''}`.toLowerCase().split(/[^\p{L}]+/u).filter(Boolean)));
+  const kunciSumber = (p) => sumberPerbaikan(p).map((n) => n.kunci + '@' + n.diunggah).join('|');
+  // Terapkan perbaikan yang dipilih + urutan daftar pustaka (dihitung ulang sesudah teks berubah). Isi asli paragraf dan
+  // urutan blok dicatat di riwayat agar bisa dikembalikan; log berisi daftar perubahan yang ditampilkan di tab Pemeriksaan.
+  const terapkanRencana = (p, R, naskah, pilih, urutkan, otomatis) => {
+    const item = []; const sudah = new Set(); const log = [];
+    R.item.forEach((e, i) => {
+      if (!pilih.has(i)) return; if (log.length < 600) log.push({ kode: e.kode, lokasi: e.lokasi, kiri: e.kiri, lama: e.lama, ganti: e.ganti, kanan: e.kanan, miring: e.miring });
+      if (sudah.has(e.runs)) return; sudah.add(e.runs);
+      for (const n of naskah) { const k = n.model.blok.indexOf(e.blok); if (k >= 0) { item.push({ kunci: n.kunci, i: k, sel: e.sel, runs: JSON.parse(JSON.stringify(e.runs)) }); break; } }
+    });
+    const per = {}; R.item.forEach((e, i) => { if (pilih.has(i)) per[e.kode] = (per[e.kode] || 0) + 1; });
+    let n = pilih.size ? root.PBPeriksa.terapkanPerbaikan(R, pilih) : 0;
+    const urut = [];
+    if (urutkan && p.lini !== 'novel') {
+      const set = new Set(); naskah.forEach((x) => x.model.blok.forEach((b) => set.add(b)));
+      root.PBPeriksa.rencanaUrutPustaka(T.struktur(U.buku(p)), { boleh: (b) => set.has(b) }).forEach((sg) => {
+        const nk = naskah.find((x) => sg.blok.every((b) => x.model.blok.includes(b))); if (!nk) return;
+        const pos = sg.blok.map((b) => nk.model.blok.indexOf(b)).sort((a, b) => a - b); const asal = sg.urut.map((b) => nk.model.blok.indexOf(b));
+        sg.urut.forEach((b, j) => { nk.model.blok[pos[j]] = b; }); urut.push({ kunci: nk.kunci, pos, asal });
+        per.pustaka_urut = (per.pustaka_urut || 0) + 1; n++; log.push({ kode: 'pustaka_urut', lokasi: sg.lokasi, kiri: '', lama: sg.contoh, ganti: `${sg.blok.length} entri diurutkan menurut abjad`, kanan: '' });
+      });
+    }
+    if (!n) return 0;
+    p.perbaikan = p.perbaikan || {};
+    p.perbaikan.riwayat = [{ tanggal: new Date().toISOString(), jumlah: n, per, otomatis: !!otomatis, naskah: naskah.map((x) => ({ kunci: x.kunci, diunggah: x.diunggah })), item, urut, log }].concat(p.perbaikan.riwayat || []).slice(0, 5);
+    return n;
+  };
+  // Perbaikan otomatis sebelum layout (v1.25): sekali untuk setiap versi naskah. Dialog novel tidak diubah.
+  // Bila dikembalikan, tidak diterapkan lagi sampai naskah diunggah ulang.
+  HP.perbaikanOtomatis = async (p, paksa) => {
+    if (!sumberPerbaikan(p).length) return 0; const kunci = kunciSumber(p);
+    if (!paksa && p.perbaikan && p.perbaikan.otomatis_untuk === kunci) return 0;
+    await muatKamus(); const { R, naskah } = rencanaPerbaikan(p);
+    const pilih = new Set(); R.item.forEach((e, i) => { if (!e.dialog) pilih.add(i); });
+    const n = terapkanRencana(p, R, naskah, pilih, R.urut.length > 0, true);
+    p.perbaikan = p.perbaikan || {}; p.perbaikan.otomatis_untuk = kunci;
+    await U.simpanProyek(p, true);
+    if (n) U.toast(`${n} perbaikan otomatis diterapkan ke naskah (daftarnya di tab Pemeriksaan, bisa dikembalikan).`, 'ok');
+    return n;
   };
   const bisaBatalPerbaikan = (p) => { const r = p.perbaikan && p.perbaikan.riwayat && p.perbaikan.riwayat[0]; return !!r && r.naskah.every((n) => { const m = modelPerbaikan(p, n.kunci); return m && m.diunggah === n.diunggah; }); };
   const panelPerbaikan = (p) => {
-    const r = p.perbaikan && p.perbaikan.riwayat && p.perbaikan.riwayat[0];
-    return `<div class="aksi"><button data-aksi="perbaikan-tinjau">Terapkan perbaikan…</button>${r && bisaBatalPerbaikan(p) ? '<button class="kecil" data-aksi="perbaikan-batal">Kembalikan perbaikan terakhir</button>' : ''}</div>
-      <p class="kecil">Merapikan spasi ganda, spasi di sekitar tanda baca, penulisan Rp dan %, kata tidak baku menjadi baku (dari kamus penerbit), dan di daftar pustaka: huruf miring gaya APA, penulisan DOI, titik di akhir entri. Sitasi yang tidak cocok dengan daftar pustaka tidak diubah otomatis; masuk ke catatan revisi penulis. Daftar sebelum/sesudah ditampilkan dulu; tebakan ejaan dan isi kalimat tidak pernah diubah otomatis.${r ? ` Terakhir diterapkan ${PB.tanggalID(r.tanggal)}: ${r.jumlah} perbaikan.${bisaBatalPerbaikan(p) ? '' : ' Naskah sudah diunggah ulang, jadi perbaikan itu tidak bisa dikembalikan lagi.'}` : ''}</p>`;
+    const r = p.perbaikan && p.perbaikan.riwayat && p.perbaikan.riwayat[0]; const PR = root.PBPeriksa;
+    const log = r && r.log && r.log.length ? `<details class="temuan"><summary><b>Daftar perubahan otomatis</b> <span class="kecil">(${r.jumlah} perubahan, ${PB.tanggalID(r.tanggal)})</span></summary><div class="isi"><p class="kecil">${Object.entries(r.per || {}).map(([k, v]) => `${esc((PR && PR.JENIS_PERBAIKAN[k]) || k)}: ${v}`).join(' · ')}</p><ul>${r.log.slice(0, 300).map((x) => `<li><span class="kode">${esc(x.lokasi || '')}</span> <span class="kecil redup">${esc((PR && PR.JENIS_PERBAIKAN[x.kode]) || x.kode)}</span><br>${esc(x.kiri || '')}<mark>${titik(x.lama || '') || '&nbsp;'}</mark>${esc(x.kanan || '')} → ${esc(x.kiri || '')}<mark class="hijau">${x.miring ? `<i>${esc(x.ganti)}</i>` : titik(x.ganti || '') || '∅'}</mark>${esc(x.kanan || '')}</li>`).join('')}</ul>${r.log.length > 300 ? `<p class="kecil">… dan ${r.log.length - 300} perubahan lain.</p>` : ''}</div></details>` : '';
+    return `<div class="aksi"><button class="utama" data-aksi="perbaikan-otomatis">Terapkan semua perbaikan otomatis</button><button data-aksi="perbaikan-tinjau">Tinjau dulu…</button>${r && bisaBatalPerbaikan(p) ? '<button class="kecil" data-aksi="perbaikan-batal">Kembalikan perbaikan terakhir</button>' : ''}</div>
+      <p class="kecil">Diterapkan otomatis sekali sebelum layout dibuat (Pratinjau/PDF/EPUB/Word koreksi) untuk setiap naskah yang diunggah: spasi dan tanda baca, Rp dan %, kata tidak baku → baku, kata depan di/ke dipisah, awalan di- disambung (hanya kata yang ada di kamus), huruf kapital di awal kalimat (opsi pilihan ganda, singkatan, dan isi kurung dilewati), bentuk sitasi diseragamkan ke bentuk mayoritas; di daftar pustaka: nama penulis dan tahun gaya APA, huruf miring, DOI, titik di akhir, urut abjad per kelompok. Entri pustaka yang tidak terbaca polanya hanya ditandai. Kemungkinan salah ketik tidak pernah diganti otomatis (pakai tombol Ganti per kata). Sitasi yang tidak ada di daftar pustaka dan tabel/gambar tanpa sumber tetap untuk dijawab penulis.${r ? ` Terakhir diterapkan ${PB.tanggalID(r.tanggal)}: ${r.jumlah} perbaikan.${bisaBatalPerbaikan(p) ? '' : ' Naskah sudah diunggah ulang, jadi perbaikan itu tidak bisa dikembalikan lagi.'}` : ''}</p>${log}`;
+  };
+  AKSI['perbaikan-otomatis'] = async () => {
+    const p = S.pk; const n = await U.sibuk('Menerapkan perbaikan otomatis…', () => HP.perbaikanOtomatis(p, true)); if (n == null) return;
+    if (!n) U.toast('Tidak ada yang perlu diperbaiki otomatis.', '');
+    if (p.periksa && p.periksa.hasil) await AKSI['jalankan-periksa'](); else U.renderTetap();
+  };
+  // satu klik untuk kemungkinan salah ketik: ganti kata itu (utuh, besar-kecil huruf mengikuti aslinya) di seluruh naskah
+  AKSI['mirip-ganti'] = async (el) => {
+    const p = S.pk; const lama = el.dataset.kata; const baru = el.dataset.saran; if (!lama || !baru) return;
+    const naskah = sumberPerbaikan(p); const PR = root.PBPeriksa; const re = new RegExp(`(?<![\\p{L}\\d-])${lama.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\p{L}\\d-])`, 'giu');
+    const item = []; const log = []; let n = 0;
+    const ganti = (runs, kunci, i, sel, lokasi) => {
+      if (!runs || !runs.every((r) => typeof r.x === 'string' || r.x == null)) return; const t = DX.teks(runs); const cocok = [...t.matchAll(re)]; if (!cocok.length) return;
+      item.push({ kunci, i, sel, runs: JSON.parse(JSON.stringify(runs)) });
+      cocok.reverse().forEach((m) => { const w = m[0]; const g = w === w.toUpperCase() && w.length > 1 ? baru.toUpperCase() : /^\p{Lu}/u.test(w) ? baru[0].toUpperCase() + baru.slice(1) : baru; if (PR.gantiRentang(runs, m.index, m.index + w.length, g)) { n++; if (log.length < 200) log.push({ kode: 'mirip', lokasi, kiri: t.slice(Math.max(0, m.index - 32), m.index), lama: w, ganti: g, kanan: t.slice(m.index + w.length, m.index + w.length + 32) }); } });
+    };
+    naskah.forEach((nk) => nk.model.blok.forEach((b, i) => { if (b.t === 'tabel') (b.baris || []).forEach((r, ri) => r.forEach((c, ci) => (c.paragraf || []).forEach((ps, pi) => ganti(ps, nk.kunci, i, [ri, ci, pi], 'tabel')))); else ganti(b.runs, nk.kunci, i, null, b.t); }));
+    if (!n) return U.toast(`"${lama}" tidak ditemukan lagi di naskah.`, 'peringatan');
+    p.perbaikan = p.perbaikan || {};
+    p.perbaikan.riwayat = [{ tanggal: new Date().toISOString(), jumlah: n, per: { mirip: n }, naskah: naskah.map((x) => ({ kunci: x.kunci, diunggah: x.diunggah })), item, urut: [], log }].concat(p.perbaikan.riwayat || []).slice(0, 5);
+    const h = p.periksa.hasil; if (h) h.kelompok.forEach((k) => { if (k.kode === 'mirip') { k.item = k.item.filter((x) => x.kata !== lama); k.jumlah = k.item.length; } });
+    await U.simpanProyek(p, true); U.toast(`"${lama}" diganti menjadi "${baru}" (${n}×). Bisa dikembalikan dengan "Kembalikan perbaikan terakhir".`, 'ok'); U.renderTetap();
   };
   const MAKS_TAMPIL = 150;
   const titik = (t) => esc(t).replace(/ /g, '<span class="redup">·</span>');
   AKSI['perbaikan-tinjau'] = async () => {
     const p = S.pk; const z = await U.sibuk('Menyiapkan daftar perbaikan…', async () => { await muatKamus(); return rencanaPerbaikan(p); }); if (!z) return;
     const R = z.R; const PR = root.PBPeriksa;
-    if (!R.item.length) return U.modal('Terapkan perbaikan', '<div class="info">Tidak ada spasi, tanda baca, kata tidak baku, atau format daftar pustaka yang perlu dirapikan.</div><div class="aksi"><button data-aksi="tutup-modal">Tutup</button></div>');
+    if (!R.item.length && !R.urut.length) return U.modal('Terapkan perbaikan', '<div class="info">Tidak ada spasi, tanda baca, kata tidak baku, atau format daftar pustaka yang perlu dirapikan.</div><div class="aksi"><button data-aksi="tutup-modal">Tutup</button></div>');
     const grup = {}; R.item.forEach((x, i) => { (grup[x.kode] = grup[x.kode] || []).push(i); });
     const isi = Object.keys(PR.JENIS_PERBAIKAN).filter((k) => grup[k]).map((k) => {
       const daftar = grup[k]; const tampil = daftar.slice(0, MAKS_TAMPIL);
@@ -627,7 +739,7 @@
         <div class="aksi"><button type="button" class="kecil" data-aksi="perbaikan-centang" data-kode="${k}" data-nilai="1">Centang semua</button><button type="button" class="kecil" data-aksi="perbaikan-centang" data-kode="${k}" data-nilai="0">Kosongkan</button></div>
         ${tampil.map((i) => { const x = R.item[i]; return `<label class="cek" style="align-items:flex-start;margin-bottom:8px"><input type="checkbox" name="i" value="${i}" data-g="${k}"${x.dialog ? '' : ' checked'}><span><span class="kode">${esc(x.lokasi)}</span>${x.dialog ? ' <span class="kecil kuning">di dalam dialog, dibiarkan kecuali dicentang</span>' : ''}<br><span class="kecil redup">Sebelum:</span> ${esc(x.kiri)}<mark>${titik(x.lama) || '&nbsp;'}</mark>${esc(x.kanan)}<br><span class="kecil redup">Sesudah:</span> ${esc(x.kiri)}<mark class="hijau">${x.miring ? `<i>${esc(x.ganti)}</i>` : titik(x.ganti) || '∅'}</mark>${esc(x.kanan)}</span></label>`; }).join('')}
         ${daftar.length > MAKS_TAMPIL ? `<label class="cek"><input type="checkbox" name="g" value="${k}" data-g="${k}" checked><span>Terapkan juga ${daftar.length - MAKS_TAMPIL} perbaikan sejenis lainnya yang tidak ditampilkan</span></label>` : ''}</div></details>`;
-    }).join('');
+    }).join('') + (R.urut.length ? `<details class="temuan" open><summary><b>${esc(PR.JENIS_PERBAIKAN.pustaka_urut)}</b> <span class="kecil">(${R.urut.length} kelompok)</span></summary><div class="isi"><label class="cek"><input type="checkbox" name="urut" value="1" checked><span>Urutkan entri menurut abjad nama penulis di setiap kelompok daftar pustaka (${R.urut.map((x) => esc(x.contoh)).join('; ')}). Dihitung sesudah perbaikan nama penulis.</span></label></div></details>` : '');
     U.modal('Terapkan perbaikan', `<p>Semua perbaikan tercentang. Hapus centang yang tidak ingin diubah, lalu tekan <b>Terapkan</b>. Tanda · berarti spasi. Naskah lain tidak disentuh, dan perbaikan bisa dikembalikan dari tab Pemeriksaan selama naskah belum diunggah ulang.</p>
       <form data-kirim="perbaikan-terapkan">${isi}<div class="aksi"><button class="utama" type="submit">Terapkan</button><button type="button" data-aksi="tutup-modal">Batal</button></div></form>`, { lebar: true });
   };
@@ -637,16 +749,9 @@
     await muatKamus(); const { R, naskah } = rencanaPerbaikan(p);
     const grup = {}; R.item.forEach((x, i) => { (grup[x.kode] = grup[x.kode] || []).push(i); });
     const pilih = new Set(pilihI); Object.entries(grup).forEach(([k, a]) => { if (pilihG.has(k)) a.slice(MAKS_TAMPIL).forEach((i) => { if (!R.item[i].dialog) pilih.add(i); }); });
-    if (!pilih.size) { U.tutupModal(); return U.toast('Tidak ada perbaikan yang dicentang.', 'peringatan'); }
-    const item = []; const sudah = new Set();
-    R.item.forEach((e, i) => {
-      if (!pilih.has(i) || sudah.has(e.runs)) return; sudah.add(e.runs);
-      for (const n of naskah) { const k = n.model.blok.indexOf(e.blok); if (k >= 0) { item.push({ kunci: n.kunci, i: k, sel: e.sel, runs: JSON.parse(JSON.stringify(e.runs)) }); break; } }
-    });
-    const per = {}; R.item.forEach((e, i) => { if (pilih.has(i)) per[e.kode] = (per[e.kode] || 0) + 1; });
-    const n = root.PBPeriksa.terapkanPerbaikan(R, pilih);
-    p.perbaikan = p.perbaikan || {};
-    p.perbaikan.riwayat = [{ tanggal: new Date().toISOString(), jumlah: n, per, naskah: naskah.map((x) => ({ kunci: x.kunci, diunggah: x.diunggah })), item }].concat(p.perbaikan.riwayat || []).slice(0, 5);
+    const urutkan = !!d.urut && R.urut.length > 0;
+    if (!pilih.size && !urutkan) { U.tutupModal(); return U.toast('Tidak ada perbaikan yang dicentang.', 'peringatan'); }
+    const n = terapkanRencana(p, R, naskah, pilih, urutkan, false);
     U.tutupModal(); await U.simpanProyek(p, true);
     U.toast(`${n} perbaikan diterapkan ke naskah. Layout PDF dan EPUB memakai teks yang sudah rapi.`, 'ok');
     if (p.periksa && p.periksa.hasil) await AKSI['jalankan-periksa'](); else U.renderTetap();
@@ -655,6 +760,7 @@
     const p = S.pk; if (!bisaBatalPerbaikan(p)) return U.toast('Perbaikan terakhir tidak bisa dikembalikan karena naskah sudah diunggah ulang.', 'peringatan');
     if (!U.konfirmasi('Kembalikan paragraf yang diubah oleh perbaikan terakhir seperti semula?')) return;
     const r = p.perbaikan.riwayat[0]; let n = 0;
+    (r.urut || []).slice().reverse().forEach((u) => { const m = modelPerbaikan(p, u.kunci); if (!m) return; const kini = u.pos.map((q) => m.model.blok[q]); kini.forEach((b, j) => { m.model.blok[u.asal[j]] = b; }); n++; });
     r.item.forEach((x) => {
       const m = modelPerbaikan(p, x.kunci); const b = m && m.model.blok[x.i]; if (!b) return;
       if (x.sel) { const c = b.baris && b.baris[x.sel[0]] && b.baris[x.sel[0]][x.sel[1]]; if (!c || !c.paragraf[x.sel[2]]) return; const ps = c.paragraf[x.sel[2]]; ps.length = 0; x.runs.forEach((y) => ps.push(y)); }
@@ -667,7 +773,7 @@
   };
   U.buku = (p) => T.susunBuku(p, S.set, U.kamus());
   AKSI['jalankan-periksa'] = async () => {
-    const p = S.pk; const h = await U.sibuk('Memeriksa naskah… (bisa beberapa detik)', async () => { await muatKamus(); const B = U.buku(p); const L = B.lini || {}; const lebar = L.ukuran && L.margin_mm ? (L.ukuran.lebar_mm - L.margin_mm[0] - L.margin_mm[2]) * 72 / 25.4 : 320; return root.PBPeriksa.periksa(T.struktur(B), { lebar_isi_pt: lebar, akademik: p.lini !== 'novel', book_chapter: PB.bookChapter(p), kamus: S.set.kamus.concat(...S.penulis.map((o) => `${o.nama} ${o.gelar_depan || ''}`.toLowerCase().split(/[^\p{L}]+/u).filter(Boolean))), abaikan: p.periksa.abaikan }); });
+    const p = S.pk; const h = await U.sibuk('Memeriksa naskah… (bisa beberapa detik)', async () => { await muatKamus(); const B = U.buku(p); const L = B.lini || {}; const lebar = L.ukuran && L.margin_mm ? (L.ukuran.lebar_mm - L.margin_mm[0] - L.margin_mm[2]) * 72 / 25.4 : 320; return root.PBPeriksa.periksa(T.struktur(B), { lebar_isi_pt: lebar, akademik: p.lini !== 'novel', book_chapter: PB.bookChapter(p), kamus: kamusPeriksa(), abaikan: p.periksa.abaikan }); });
     if (!h) return; p.periksa.hasil = h; p.periksa.tanggal = h.tanggal; if (p.tahapan.proofreading.status === 'belum') PB.setTahap(p, 'proofreading', 'proses'); await U.simpanProyek(p, true); U.renderTetap();
   };
   AKSI['kenal-kata'] = async (el) => { const w = el.dataset.kata.toLowerCase(); if (!S.set.kamus.includes(w)) S.set.kamus.push(w); await U.simpanSet('kamus'); const h = S.pk.periksa.hasil; if (h) h.kelompok.forEach((k) => { if (k.kode === 'ejaan' || k.kode === 'mirip') { k.item = k.item.filter((x) => x.kata !== w); k.jumlah = k.item.length; } }); await U.simpanProyek(S.pk, true); U.toast(`"${w}" ditambahkan ke kamus penerbit.`, 'ok'); U.renderTetap(); };
@@ -696,7 +802,7 @@
       <div class="panel"><h2>Hitungan halaman</h2>${L.halaman_total ? `<dl class="dl"><dt>Total halaman PDF</dt><dd>${L.halaman_total}</dd><dt>Halaman romawi</dt><dd>${L.halaman_romawi} (${PB.romawi(L.halaman_romawi)})</dd><dt>Halaman isi (arab)</dt><dd>${L.halaman_arab || '-'}</dd><dt>Halaman inti (Bab 1 s.d. bab terakhir)</dt><dd><b class="${min && L.halaman_inti < min ? 'merah' : 'hijau'}">${L.halaman_inti}</b>${min ? ` <span class="kecil">(syarat ${esc(j.nama)}: minimal ${min})</span>` : ''}</dd><dt>Ukuran berkas</dt><dd>${(L.ukuran_kb / 1024).toFixed(1)} MB</dd><dt>Dibuat</dt><dd>${PB.tanggalID(L.tanggal)}</dd></dl>
         ${min && L.halaman_inti < min ? `<div class="info merah">Halaman inti kurang ${min - L.halaman_inti} dari syarat ${min}. Periksa dengan tim PAK apakah cara hitung kampus sama.</div>` : ''}
         ${L.halaman_total ? ((L.penyesuaian || []).length ? `<details class="kecil"><summary>${L.penyesuaian.length} penyesuaian otomatis agar halaman rapi (judul ikut teksnya, tabel dan gambar tidak terpotong, tidak ada satu baris paragraf sendirian)</summary><ul>${L.penyesuaian.map((g) => `<li>Halaman ${g.hal}: ${g.jenis}</li>`).join('')}</ul></details>` : '<p class="kecil hijau">Tidak ada penyesuaian halaman yang diperlukan.</p>') : ''}
-        ${PB.bookChapter(p) && L.rentang_bab ? `<h3>Rentang halaman per bab</h3><table class="tabel"><tr><th>Bab</th><th>Halaman</th></tr>${L.rentang_bab.map((r) => { const b = p.bab_penulis.filter((x) => x.status !== 'ditolak' && x.naskah)[r.i]; return `<tr><td>${r.i + 1}. ${esc(b ? b.judul : '')}</td><td>${r.dari}–${r.sampai}</td></tr>`; }).join('')}</table>` : ''}` : '<p class="kosong">Belum dihitung. Klik "Pratinjau PDF".</p>'}</div></div>${panelQc(p)}`;
+        ${PB.bookChapter(p) && L.rentang_bab ? `<h3>Rentang halaman per bab</h3><table class="tabel"><tr><th>Bab</th><th>Halaman</th></tr>${L.rentang_bab.map((r) => { const b = p.bab_penulis.filter((x) => x.status !== 'ditolak' && x.naskah)[r.i]; return `<tr><td>${r.i + 1}. ${esc(b ? b.judul : '')}</td><td>${r.dari}–${r.sampai}</td></tr>`; }).join('')}</table>` : ''}` : '<p class="kosong">Belum dihitung. Klik "Pratinjau PDF".</p>'}</div></div>${panelQc(p)}${panelKoreksi(p)}`;
   };
   // v1.24: pemeriksaan otomatis naskah asli vs PDF hasil layout (per bab)
   const panelQc = (p) => {
@@ -719,6 +825,7 @@
   HP.catatBerkas = async (p, kunci, nilai) => { p.berkas = p.berkas || {}; p.berkas[kunci] = Object.assign({}, p.berkas[kunci], nilai || { dibuat: PB.hariIni() }); await U.simpanProyek(p); };
   AKSI.pdf = async (el) => {
     const p = S.pk; const mode = el.dataset.mode; const o = p.layout.opsi || {};
+    if (!['dummy', 'preliminari'].includes(mode)) await U.sibuk('Menerapkan perbaikan otomatis…', () => HP.perbaikanOtomatis(p));
     if (mode === 'final') peringatanIsbn(p);
     if (mode === 'draf') {
       // draf untuk penulis: PDF lengkap (sampul ikut), diperiksa otomatis, lalu diberi tanda DRAF + nama penulis di setiap halaman
@@ -732,7 +839,7 @@
     if (mode === 'pratinjau') { U.buka(hasil.blob); if (p.tahapan.layout.status === 'belum') { PB.setTahap(p, 'layout', 'proses'); await U.simpanProyek(p, true); } U.renderTetap(); }
     else { U.unduh(hasil.blob, namaFile(p, mode === 'dummy' ? 'naskah pengajuan ISBN' : mode === 'preliminari' ? 'halaman preliminari' : mode === 'cuplikan' ? 'cuplikan' : '') + '.pdf'); await HP.catatBerkas(p, 'pdf_' + mode); if (mode === 'cuplikan' && hasil.blob.size > 5 * 1024 * 1024) U.toast('Cuplikan lebih dari 5 MB; Google Scholar menyarankan PDF di bawah 5 MB.', 'peringatan'); if (mode === 'final') { const qc = await U.sibuk('Memeriksa naskah vs layout…', () => jalankanQc(p, hasil)); if (qc && qc.status !== 'aman') U.toast(`Pemeriksaan otomatis: ${qc.bab_cek} bab perlu dicek (lihat tab Layout).`, 'peringatan'); U.renderTetap(); } }
   };
-  AKSI.epub = async () => { const p = S.pk; const b = await U.sibuk('Menyusun EPUB…', async () => { const sp = await U.sampulData(p); return T.epub(U.buku(p), S.set, { sampulDepan: sp.depan }); }); if (b) { U.unduh(b, namaFile(p) + '.epub'); await HP.catatBerkas(p, 'epub'); } };
+  AKSI.epub = async () => { const p = S.pk; await U.sibuk('Menerapkan perbaikan otomatis…', () => HP.perbaikanOtomatis(p)); const b = await U.sibuk('Menyusun EPUB…', async () => { const sp = await U.sampulData(p); return T.epub(U.buku(p), S.set, { sampulDepan: sp.depan }); }); if (b) { U.unduh(b, namaFile(p) + '.epub'); await HP.catatBerkas(p, 'epub'); } };
 
   // ---------------- TAB: Sampul ----------------
   const opsiLogoJadi = (k, o) => `${U.f.pilih('Posisi', `pp:sampul.${k}.posisi`, o.posisi || 'otomatis', [['otomatis', 'Otomatis (area paling lengang)'], ['kiri-bawah', 'Kiri bawah'], ['tengah-bawah', 'Tengah bawah'], ['kanan-bawah', 'Kanan bawah'], ['kiri-atas', 'Kiri atas'], ['tengah-atas', 'Tengah atas'], ['kanan-atas', 'Kanan atas']].map(([v, t]) => ({ v, t })), { render: true })}${U.f.pilih('Versi logo', `pp:sampul.${k}.versi`, o.versi || 'otomatis', [{ v: 'otomatis', t: 'Otomatis (menyesuaikan latar)' }, { v: 'putih', t: 'Putih' }, { v: 'warna', t: 'Berwarna' }], { render: true })}${U.f.pilih('Ukuran', `pp:sampul.${k}.ukuran`, o.ukuran || 'kecil', [{ v: 'kecil', t: 'Kecil' }, { v: 'sedang', t: 'Sedang' }, { v: 'besar', t: 'Besar' }], { render: true })}`;

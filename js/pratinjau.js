@@ -12,9 +12,10 @@
   const U = root.PBU; const S = root.PBS; const AKSI = root.PBAksi; const DK = root.PBDokumen; const PB = root.PB;
   const muatSkrip = (src) => new Promise((ok, gagal) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = () => gagal(new Error('Gagal memuat ' + src)); document.head.appendChild(s); });
   let pdfjsSiap = null;
-  const muatPdfJs = () => (pdfjsSiap = pdfjsSiap || muatSkrip('js/vendor/pdf.min.js').then(() => { root.pdfjsLib.GlobalWorkerOptions.workerSrc = 'js/vendor/pdf.worker.min.js'; return root.pdfjsLib; }));
+  const V = '?v=' + ((root.PB_DATA || {}).VERSI || ''); // berkas vendor ikut versi dashboard (cache peramban)
+  const muatPdfJs = () => (pdfjsSiap = pdfjsSiap || muatSkrip('js/vendor/pdf.min.js' + V).then(() => { root.pdfjsLib.GlobalWorkerOptions.workerSrc = 'js/vendor/pdf.worker.min.js' + V; return root.pdfjsLib; }));
   let pdfLibSiap = null;
-  U.muatPdfLib = () => (pdfLibSiap = pdfLibSiap || muatSkrip('js/vendor/pdf-lib.min.js').then(() => root.PDFLib));
+  U.muatPdfLib = () => (pdfLibSiap = pdfLibSiap || muatSkrip('js/vendor/pdf-lib.min.js' + V).then(() => root.PDFLib));
   // gabungkan beberapa PDF (Blob/ArrayBuffer) menjadi satu
   U.muatPdfJs = () => muatPdfJs();
   // v1.24: teks dan jumlah gambar per halaman PDF (untuk pemeriksaan otomatis naskah vs layout)
