@@ -57,7 +57,7 @@
   HB.invoiceOtomatis = async (p, opsi) => {
     opsi = opsi || {}; const out = []; if (!p || (p.keu && p.keu.model === 'kurasi')) return { dibuat: out, alasan: 'model kurasi (tanpa biaya)' };
     if (!BS.layananProyek(p, S.set)) return { dibuat: out, alasan: 'layanan proyek belum dipilih (tab Ringkasan)' };
-    const baru = async (pen, u, bab) => { const v = { id: PB.id('iv'), jenis: 'invoice', jenis_dok: 'invoice', otomatis: true, tanggal: PB.hariIni(), jatuh_tempo: PB.tambahHari(PB.hariIni(), 7), proyek_id: p.id, proyek_judul: p.judul, bab_id: bab ? bab.id : '', penulis_id: pen || '', ditujukan: { nama: '', alamat: '' }, baris: u.baris, diskon: u.diskon, catatan: u.catatan }; HB.jadikanGratis(v, p); v.total = BS.total(v); v.nomor = await U.nomor('invoice', v.tanggal); await simpanKeu(v); out.push(v); };
+    const baru = async (pen, u, bab) => { const v = { id: PB.id('iv'), jenis: 'invoice', jenis_dok: 'invoice', otomatis: true, tanggal: PB.hariIni(), jatuh_tempo: PB.tambahHari(PB.hariIni(), 7), proyek_id: p.id, proyek_judul: p.judul, bab_id: bab ? bab.id : '', penulis_id: pen || '', ditujukan: { nama: '', alamat: '' }, baris: u.baris, diskon: u.diskon, catatan: u.catatan }; if (u.diskon_label) v.diskon_label = u.diskon_label; HB.jadikanGratis(v, p); v.total = BS.total(v); v.nomor = await U.nomor('invoice', v.tanggal); await simpanKeu(v); out.push(v); };
     if (PB.bookChapter(p)) {
       const aktif = (p.bab_penulis || []).filter((x) => !['ditolak', 'abstrak'].includes(x.status));
       for (let i = 0; i < aktif.length; i++) { const b = aktif[i]; if (S.keu.some((x) => x.jenis === 'invoice' && x.bab_id === b.id && !x.batal)) continue; const pen = b.korespondensi_id || (b.penulis_ids || [])[0]; if (!pen) continue; await baru(pen, BS.usulanLayanan(p, S.set, { bab: b, pertama: i === 0 })); }
@@ -66,6 +66,14 @@
       const pen = ((p.penulis || []).find((x) => x.peran !== 'editor') || (p.penulis || [])[0] || {}).penulis_id; await baru(pen, BS.usulanLayanan(p, S.set));
     }
     return { dibuat: out };
+  };
+  // Invoice otomatis yang belum dibayar sama sekali dihitung ulang dari layanan proyek (nomor invoice tetap),
+  // mis. setelah kelebihan halaman digratiskan. Book chapter tidak disentuh (satu invoice per bab).
+  HB.perbaruiInvoiceLayanan = async (p) => {
+    const out = []; if (!p || PB.bookChapter(p) || !BS.layananProyek(p, S.set)) return out;
+    const daftar = S.keu.filter((x) => x.jenis === 'invoice' && x.otomatis && x.proyek_id === p.id && !x.batal && x.jenis_dok !== 'penawaran' && BS.terbayar(x, S.keu) <= 0);
+    for (const v of daftar) { const u = BS.usulanLayanan(p, S.set); if (!u) continue; v.baris = u.baris; v.diskon = u.diskon; v.catatan = u.catatan; if (u.diskon_label) v.diskon_label = u.diskon_label; else delete v.diskon_label; delete v.gratis; HB.jadikanGratis(v, p); v.total = BS.total(v); await simpanKeu(v); out.push(v); }
+    return out;
   };
   // model gratis: invoice tetap memuat harga normal, lalu dipotong 100% dengan alasan; total Rp0 dan otomatis lunas
   HB.jadikanGratis = (v, p) => {

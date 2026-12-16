@@ -38,21 +38,28 @@
   B.halamanTagih = (p) => (p.layout && p.layout.halaman_total) || 0;
   B.usulanLayanan = (p, set, opsi) => {
     opsi = opsi || {}; const it = B.layananProyek(p, set); if (!it) return null; const LY = root.PBLayanan; const id = LY ? LY.idHarga(it) : 'lw_' + it.id;
-    const baris = []; let diskon = 0; const pr = p.layanan || {}; const persen = pr.promo ? Number(pr.promo_persen) || 0 : 0; const bulat = Number(((set.layanan || {}).promo || {}).bulat) || 1000;
+    const baris = []; let diskon = 0; let halGratis = 0; const pr = p.layanan || {}; const persen = pr.promo ? Number(pr.promo_persen) || 0 : 0; const bulat = Number(((set.layanan || {}).promo || {}).bulat) || 1000;
     const promoHarga = (h) => (persen > 0 && LY ? LY.hargaPromo(h, { persen, bulat }) : h);
     const tambah = (bid, nama, qty, satuan, harga, catatan, kenaPromo) => { baris.push({ item_id: bid, nama, qty, satuan, harga: n(harga), catatan: catatan || '' }); if (kenaPromo && persen > 0) diskon += (n(harga) - promoHarga(n(harga))) * qty; };
     if (opsi.bab) { const pertama = !!opsi.pertama && n(it.harga_pertama) > 0; tambah(pertama ? id + '_p' : id, pertama ? `${it.nama}: ${it.ket_pertama || 'harga pertama'}` : it.nama, 1, it.satuan || 'bab', pertama ? it.harga_pertama : it.harga, `Bab: ${opsi.bab.judul || '-'}`, it.promo !== false); }
     else {
       tambah(id, it.nama, 1, it.satuan || 'judul', it.harga, '', it.promo !== false);
       const hal = B.halamanTagih(p); const batas = n(it.hal_termasuk); const blok = n(it.tambah_blok) || 50;
-      if (hal && batas && hal > batas && n(it.tambah_harga)) { const q = Math.ceil((hal - batas) / blok); tambah(id + '_t', `${it.nama}: tambahan ${blok} halaman`, q, `${blok} hlm`, it.tambah_harga, `Total ${hal} halaman (termasuk harga paket: ${batas} halaman)`, false); }
+      if (hal && batas && hal > batas && n(it.tambah_harga)) { const q = Math.ceil((hal - batas) / blok); tambah(id + '_t', `${it.nama}: tambahan ${blok} halaman`, q, `${blok} hlm`, it.tambah_harga, `Total ${hal} halaman (termasuk harga paket: ${batas} halaman)`, false);
+        // kelebihan halaman bisa digratiskan per proyek (mis. klien pertama): baris tetap tampil dengan harga normal, lalu dipotong 100%
+        if (pr.tambahan_hal_gratis) halGratis = q * n(it.tambah_harga); }
     }
     if (p.hki && p.hki.pilih && !opsi.bab && B.harga(set).some((x) => x.id === 'hki')) tambah('hki', B.namaItem(set, 'hki'), 1, B.satuanItem(set, 'hki'), B.hargaItem(p, set, 'hki'), '', false);
     // naskah di luar template: Penyesuaian Naskah di atas harga paket (tidak ikut promo); bisa digratiskan per proyek (potongan 100% baris ini)
     const pn = LY && LY.tambahanTemplate ? LY.tambahanTemplate(set) : null; const catat = [];
     if (pn && pr.penyesuaian && !opsi.bab && pn.id !== it.id) { tambah(LY.idHarga(pn), pn.nama, 1, pn.satuan || 'judul', pn.harga, 'Naskah di luar template penerbit', false); if (pr.penyesuaian_gratis && n(pn.harga)) { diskon += n(pn.harga); catat.push(`${pn.nama} digratiskan${pr.penyesuaian_alasan ? ' (' + pr.penyesuaian_alasan + ')' : ''}.`); } }
+    const alasanHal = String(pr.tambahan_hal_alasan || '').trim() || 'Promo klien pertama';
+    if (halGratis) { diskon += halGratis; catat.push(`Kelebihan halaman digratiskan (${alasanHal}).`); }
     if (persen > 0) catat.unshift(`Potongan ${pr.promo_nama || 'promo'} ${persen}% atas harga paket.`);
-    return { baris, diskon: Math.round(diskon), catatan: catat.join(' ') };
+    const hasil = { baris, diskon: Math.round(diskon), catatan: catat.join(' ') };
+    // label potongan dirinci bila kelebihan halaman digratiskan, supaya penulis melihat nilai yang dibebaskan
+    if (halGratis) hasil.diskon_label = [persen > 0 ? `Potongan ${pr.promo_nama || 'promo'} ${persen}%` : '', pn && pr.penyesuaian && pr.penyesuaian_gratis && !opsi.bab && pn.id !== it.id && n(pn.harga) ? `${pn.nama} gratis` : '', `${alasanHal}: gratis kelebihan halaman`].filter(Boolean).join(' + ');
+    return hasil;
   };
   B.total = (inv) => Math.max(0, inv.baris.reduce((s, b) => s + n(b.qty) * n(b.harga), 0) - n(inv.diskon));
 

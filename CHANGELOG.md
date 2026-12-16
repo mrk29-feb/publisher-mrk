@@ -1,5 +1,9 @@
 # Changelog — Publisher Studio MRK
 
+## v1.25.1 (2026-12-16)
+- **Gratiskan kelebihan halaman per proyek** (tab Ringkasan → panel "Layanan yang dipilih", di bawah pilihan promo): untuk paket berbatas halaman (mis. Terbit Ebook Akademik sampai 200 halaman). Mati secara bawaan; proyek lain tetap membayar seperti biasa. Baris "tambahan 50 halaman" tetap tampil di invoice dengan harga normal, lalu dipotong 100% dengan label yang bisa diubah (bawaan "Promo klien pertama: gratis kelebihan halaman"), jadi penulis melihat nilai yang dibebaskan.
+- Invoice otomatis proyek itu yang belum dibayar ikut diperbarui saat pilihan diubah (nomor invoice tetap); Perjanjian dan Persetujuan Penerbitan serta pesan WhatsApp "Kirim invoice" memakai total baru. Invoice yang sudah ada pembayarannya atau dibuat manual tidak diubah.
+
 ## v1.25.0 (2026-12-16)
 Putaran kedua perapian layout, gerbang koreksi manual lewat Word, dan perbaikan otomatis temuan proofreading.
 - **Judul tidak tertinggal di bawah halaman:** judul "Peta Konsep" dan keterangan tabel/gambar selalu ikut pindah bersama gambar atau tabelnya, juga untuk gambar dan tabel yang tidak boleh terpotong. Jarak antarblok yang dilonggarkan untuk mencegah baris yatim kini dibatasi (≤ 3 pt), sehingga tidak ada lagi spasi ganda antarparagraf.

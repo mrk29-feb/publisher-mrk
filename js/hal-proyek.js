@@ -149,18 +149,20 @@
       ${invBayar.length ? `<div class="info kuning">${invBayar.length} invoice proyek ini masih bertagihan (dibuat sebelum model diubah ke Gratis). <button class="kecil" data-aksi="inv-gratiskan" data-proyek="${p.id}">Jadikan invoice gratis</button></div>` : ''}`;
   };
   // ---------------- layanan & promo per proyek ----------------
-  const panelLayanan = (p) => {
+  const panelLayanan = HP.panelLayanan = (p) => {
     const LY = root.PBLayanan; const ly = S.set.layanan; if (!LY || !ly) return '';
     const it = BS.layananProyek(p, S.set); const pl = p.layanan || {}; const st = LY.statusPromo(ly.promo);
     const opsi = ly.items.filter((x) => (!x.tambahan || x.id === pl.id) && (!x.lini || x.lini === p.lini || x.id === pl.id)).sort((a, b) => Number(b.aktif) - Number(a.aktif));
     const pn = LY.tambahanTemplate && LY.tambahanTemplate(S.set);
     const panelPn = pn && it && !it.tambahan && !PB.bookChapter(p) ? `<label class="cek"><input type="checkbox" data-aksi-ubah="layanan-penyesuaian"${pl.penyesuaian ? ' checked' : ''}><span>Naskah di luar template: tambah <b>${esc(pn.nama)}</b> (${PB.rupiah(pn.harga)}) ke invoice<br><span class="kecil">Tidak ikut potongan promo. Centang bila naskah penulis tidak memakai template.</span></span></label>${pl.penyesuaian ? `<label class="cek" style="margin-left:24px"><input type="checkbox" data-aksi-ubah="layanan-penyesuaian-gratis"${pl.penyesuaian_gratis ? ' checked' : ''}><span>Gratiskan untuk proyek ini (mis. selama ${esc(ly.promo.nama || 'promo')})<br><span class="kecil">Baris tetap tampil di invoice dengan harga normal, lalu dipotong 100%.</span></span></label>` : ''}` : '';
+    const lebih = it && !it.tambahan && !PB.bookChapter(p) && Number(it.hal_termasuk) > 0 && Number(it.tambah_harga) > 0;
+    const panelHal = lebih ? `<label class="cek"><input type="checkbox" data-aksi-ubah="layanan-hal-gratis"${pl.tambahan_hal_gratis ? ' checked' : ''}><span>Gratiskan kelebihan halaman untuk proyek ini (di atas ${Number(it.hal_termasuk)} halaman, ${PB.rupiah(it.tambah_harga)} per ${Number(it.tambah_blok) || 50} halaman)<br><span class="kecil">Baris tambahan halaman tetap tampil di invoice dengan harga normal, lalu dipotong 100%. Proyek lain tetap membayar seperti biasa.</span></span></label>${pl.tambahan_hal_gratis ? `<label style="margin-left:24px">Keterangan potongan di invoice<input type="text" data-aksi-ubah="layanan-hal-alasan" value="${esc(pl.tambahan_hal_alasan || 'Promo klien pertama')}"></label>` : ''}` : '';
     const u = it ? BS.usulanLayanan(p, S.set, PB.bookChapter(p) ? { bab: { judul: '(per bab)' } } : {}) : null; const total = u ? BS.total({ baris: u.baris, diskon: u.diskon }) : 0;
     const bisaPromo = it && it.promo !== false && (pl.promo || st.tampil);
     return `<div class="panel${!['kurasi', 'gratis'].includes(p.keu.model) && !it ? ' peringatan' : ''}"><h2>Layanan yang dipilih</h2>${p.keu.model === 'kurasi' ? '<p class="kecil">Model kurasi: penulis tidak membayar, jadi tidak ada invoice.</p>' : p.keu.model === 'gratis' ? `<p class="kecil">Model gratis (${esc(DK.labelGratis(p.keu))}): invoice tetap dibuat dengan harga normal lalu dipotong 100%, total Rp0, dan otomatis lunas.</p>` : ''}
       <label>Layanan<select data-aksi-ubah="layanan-proyek">${['<option value="">— pilih layanan —</option>'].concat(opsi.map((x) => `<option value="${x.id}"${x.id === pl.id ? ' selected' : ''}>${esc(x.nama)} · ${PB.rupiah(x.harga)}/${esc(x.satuan || 'judul')}${x.aktif ? '' : ' (tidak tampil di website)'}</option>`)).join('')}</select></label>
       ${bisaPromo ? `<label class="cek"><input type="checkbox" data-aksi-ubah="layanan-promo"${pl.promo ? ' checked' : ''}><span>Ikut promo: <b>${esc(pl.promo ? (pl.promo_nama || ly.promo.nama) : ly.promo.nama)}</b> (${pl.promo ? pl.promo_persen : st.persen}%)${pl.promo ? ` · harga dikunci ${PB.tanggalID(pl.promo_tanggal)}` : st.sisa != null ? ` · sisa kuota ${st.sisa}` : ''}</span></label>` : it && it.promo !== false && !st.tampil ? `<p class="kecil redup">Promo tidak tersedia: ${esc(st.alasan)}.</p>` : ''}
-      ${panelPn}${u ? `<p class="kecil">Perkiraan tagihan${PB.bookChapter(p) ? ' per bab' : ''}: <b>${PB.rupiah(total)}</b>${u.diskon ? ` (setelah potongan ${PB.rupiah(u.diskon)})` : ''}${!PB.bookChapter(p) ? (p.layout && p.layout.halaman_total ? ` · ${p.layout.halaman_total} halaman final` : ' · jumlah halaman final menyusul setelah layout') : ''}. Invoice dibuat otomatis saat tahap Layout selesai.</p>` : ''}</div>`;
+      ${panelPn}${panelHal}${u ? `<p class="kecil">Perkiraan tagihan${PB.bookChapter(p) ? ' per bab' : ''}: <b>${PB.rupiah(total)}</b>${u.diskon ? ` (setelah potongan ${PB.rupiah(u.diskon)})` : ''}${!PB.bookChapter(p) ? (p.layout && p.layout.halaman_total ? ` · ${p.layout.halaman_total} halaman final` : ' · jumlah halaman final menyusul setelah layout') : ''}. Invoice dibuat otomatis saat tahap Layout selesai.</p>` : ''}</div>`;
   };
   document.addEventListener('change', async (e) => {
     const el = e.target; if (!el || !el.dataset || !S.pk) return; const p = S.pk; const LY = root.PBLayanan; const ly = S.set.layanan;
@@ -169,6 +171,15 @@
       const pl = p.layanan || (p.layanan = {}); if (el.dataset.aksiUbah === 'layanan-penyesuaian') { pl.penyesuaian = el.checked; if (!el.checked) delete pl.penyesuaian_gratis; } else { pl.penyesuaian_gratis = el.checked; if (el.checked && ly.promo && ly.promo.nama) pl.penyesuaian_alasan = ly.promo.nama; else delete pl.penyesuaian_alasan; }
       await U.simpanProyek(p, true); const ada = S.keu && S.keu.some((x) => x.jenis === 'invoice' && x.proyek_id === p.id && !x.batal && x.jenis_dok !== 'penawaran');
       U.toast(ada ? 'Disimpan. Invoice proyek ini sudah ada; tambahkan baris Penyesuaian Naskah lewat invoice baru atau buat ulang invoicenya.' : 'Disimpan. Ikut masuk invoice yang dibuat otomatis saat tahap Layout selesai.', ada ? 'peringatan' : 'ok'); U.renderTetap();
+    }
+    if (el.dataset.aksiUbah === 'layanan-hal-gratis' || el.dataset.aksiUbah === 'layanan-hal-alasan') {
+      const pl = p.layanan || (p.layanan = {});
+      if (el.dataset.aksiUbah === 'layanan-hal-gratis') { pl.tambahan_hal_gratis = el.checked; if (el.checked) pl.tambahan_hal_alasan = pl.tambahan_hal_alasan || 'Promo klien pertama'; else delete pl.tambahan_hal_alasan; }
+      else pl.tambahan_hal_alasan = el.value.trim() || 'Promo klien pertama';
+      await U.simpanProyek(p, true);
+      const HBs = root.PBHalBisnis; const diperbarui = HBs && HBs.perbaruiInvoiceLayanan ? await HBs.perbaruiInvoiceLayanan(p) : [];
+      const sisa = S.keu && S.keu.some((x) => x.jenis === 'invoice' && x.proyek_id === p.id && !x.batal && x.jenis_dok !== 'penawaran' && !diperbarui.includes(x));
+      U.toast(diperbarui.length ? `Disimpan. Invoice ${diperbarui.map((x) => x.nomor).join(', ')} diperbarui (total ${PB.rupiah(diperbarui[0].total)}). Bila sudah terkirim ke penulis, kirim ulang lewat pesan WhatsApp "Kirim invoice".` : sisa ? 'Disimpan. Invoice proyek ini sudah dibayar atau dibuat manual, jadi tidak diubah; buat invoice baru bila perlu.' : 'Disimpan. Ikut masuk invoice yang dibuat otomatis saat tahap Layout selesai.', sisa && !diperbarui.length ? 'peringatan' : 'ok'); U.renderTetap();
     }
     if (el.dataset.aksiUbah === 'layanan-promo') {
       const pl = p.layanan || (p.layanan = {});
