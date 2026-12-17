@@ -93,7 +93,7 @@ T.pemutus = (o) => { const f = asli(o); const run = []; log.push({ o, run }); co
   cek('judul subbab panjang rata kiri dengan indentasi gantung', !arg ? judul35 && judul35.alignment === 'left' && judul35.leadingIndent < 0 && judul35.margin[0] > 0 : true);
   const paraAwal = nodes.find((n, k) => n._j === 'p' && k > 0 && nodes[k - 1]._j === 'h' && n.style === 'isi' && !(n.leadingIndent < 0));
   cek('paragraf pertama sesudah judul juga menjorok (akademik)', paraAwal && paraAwal.leadingIndent === 14);
-  const tab = nodes.filter((n) => n._j === 'tab'); cek('tabel: judul kolom diulang dan baru dimulai bila 2 baris isi muat', tab.length && tab.every((n) => n.table.keepWithHeaderRows === Math.min(2, n.table.body.length - n.table.headerRows)));
+  const tab = nodes.filter((n) => n._j === 'tab'); cek('tabel: judul kolom diulang dan selalu bersama baris isi pertama (v1.26.1)', tab.length && tab.every((n) => n.table.headerRows === 1 && n.table.keepWithHeaderRows === (n._tinggiBaris[0] + n._tinggiBaris[1] <= T.TINGGI_BARIS_PECAH * 1.6 ? 1 : 0)));
   if (process.env.DUMP) { console.log('penyesuaian:', JSON.stringify(hasil.statistik.penyesuaian.slice(0, 40), null, 0)); fs.writeFileSync(process.env.DUMP, Buffer.from(await hasil.blob.arrayBuffer())); }
   // QC naskah vs PDF (teks per halaman lewat pdftotext, gambar per halaman lewat pdfimages) dan draf ber-watermark (pdf-lib)
   const cp = require('child_process'); const os = require('os'); const tmp = path.join(os.tmpdir(), 'uji-qc-' + process.pid + '.pdf');

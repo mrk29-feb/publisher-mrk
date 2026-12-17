@@ -1,5 +1,13 @@
 # Changelog — Publisher Studio MRK
 
+## v1.26.1 (2026-12-17)
+Keterangan tabel tidak lagi tertinggal sendirian di halaman, dan tabel berbaris tinggi tidak lagi melompat meninggalkan halaman kosong.
+- **Keterangan tabel selalu sehalaman dengan judul kolom dan awal baris pertama.** Sebelumnya tabel dengan baris yang sangat tinggi (mis. Tabel 3.3 berisi uraian panjang di tiap sel) dikunci utuh bersama judul kolom, sehingga melompat ke halaman berikutnya dan keterangannya tertinggal sendirian di halaman yang hampir kosong.
+- **Baris tabel yang tinggi (sekitar 10 baris teks ke atas) boleh terpotong di pergantian halaman**, dengan judul kolom diulang di halaman berikutnya. Tabel berbaris pendek tetap tidak dipotong per baris.
+- Bila tabel tetap melompat padahal halaman sebelumnya masih lapang (30% tinggi halaman atau lebih), baris tabel otomatis dibolehkan terpotong sehingga tabel mulai tepat sesudah keterangan atau teks sebelumnya. Bila yang muat hanya judul kolom dan secuil baris pertama, keterangan dan tabel pindah bersama ke halaman berikutnya.
+- Keterangan tanpa label "Tabel" yang tepat di atas tabel kini ikut aturan keterangan tabel. Keterangan gambar yang ditaruh di **atas** gambar kini disatukan dengan gambarnya (sebelumnya hanya keterangan di bawah gambar yang menyatu).
+- Catatan teknis: uji baru tests/uji_tabel_halaman_v1261.js; uji tabel di tests/uji_layout_v124.js disesuaikan dengan aturan baru.
+
 ## v1.26.0 (2026-12-17)
 Tabel lebar dipaskan otomatis, tagihan dari jumlah halaman naskah, dan warna sampul mengikuti tema naskah.
 - **Tabel lebar selalu muat di halaman PDF:** lebar kolom dihitung dari isi sel lalu dipaskan ke lebar isi halaman (kolom pendek seperti "No" tetap utuh). Tabel 6–7 kolom memakai huruf lebih kecil (sampai 7 pt), 8 kolom atau lebih sampai 6,6 pt. Kata yang tetap terlalu panjang untuk kolomnya dipenggal per suku kata dengan tanda hubung ("ketidakpas-tian", "Ketergantu-ngan"); angka tidak pernah dipenggal. Baris judul tabel tetap diulang di setiap halaman lanjutan.

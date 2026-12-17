@@ -257,14 +257,14 @@
     return '';
   };
   T.blokPdf = async (blok, ctxBab, G, lebarIsi, opsi) => {
-    const out = []; let awal = true; let daftar = null; const putusan = (opsi && opsi._putusan) || {};
+    const out = []; let awal = true; let daftar = null; let capAtas = null; const putusan = (opsi && opsi._putusan) || {};
     const hitung = ctxBab.nomorDaftar || (ctxBab.nomorDaftar = {}); // nomor daftar Word berlanjut antarparagraf (soal 1, 2, 3 meski diselingi opsi a–d)
-    const kunci = (node, i, jenis) => { node._k = `${ctxBab.idBab}:${i}`; node._j = jenis; if (jenis === 'p' && (node.style === 'isi' || node.style === 'pustaka' || node.style === 'kutipan')) node._lhDasar = node.lineHeight || (G[node.style] && G[node.style].lineHeight) || G.isi.lineHeight; const d = putusan[node._k]; if (d) { if (d.putus) node.pageBreak = 'before'; if (d.lh && node._lhDasar) node.lineHeight = node._lhDasar * d.lh; if (d.tambah) { const m = node.margin ? node.margin.slice() : [0, 0, 0, 0]; m[3] = (m[3] || 0) + d.tambah; node.margin = m; } } return node; };
+    const kunci = (node, i, jenis) => { node._k = `${ctxBab.idBab}:${i}`; node._j = jenis; if (jenis === 'p' && (node.style === 'isi' || node.style === 'pustaka' || node.style === 'kutipan')) node._lhDasar = node.lineHeight || (G[node.style] && G[node.style].lineHeight) || G.isi.lineHeight; const d = putusan[node._k]; if (d) { if (d.putus) node.pageBreak = 'before'; if (d.longgar != null && node.table) { node.table.dontBreakRows = false; node.table.keepWithHeaderRows = Math.min(node.table.keepWithHeaderRows || 0, d.longgar); } if (d.lh && node._lhDasar) node.lineHeight = node._lhDasar * d.lh; if (d.tambah) { const m = node.margin ? node.margin.slice() : [0, 0, 0, 0]; m[3] = (m[3] || 0) + d.tambah; node.margin = m; } } return node; };
     // keterangan tabel/gambar; keterangan TABEL ikut aturan "jangan tertinggal di dasar halaman"
-    const nodeKet = (b, i) => {
+    const nodeKet = (b, i, paksa) => {
       // "Gambar 1.1 — Judul | Sumber: …": label tebal, pemisah (—, :, .) dibuang; daftar gambar/tabel memakai judul tanpa "Sumber"
       const t = teks(b.runs).replace(/\s+/g, ' ').trim(); const pk = DX.pecahKeterangan(t); const m = pk.label ? [t, pk.label, pk.judul] : null;
-      const id = `c_${ctxBab.idBab}_${i}`; const jenis = m && /tabel/i.test(m[1]) ? 'tabel' : 'gambar';
+      const id = `c_${ctxBab.idBab}_${i}`; const jenis = m ? (/^tab(el|le)\b/i.test(m[1]) ? 'tabel' : /^(gambar|figure|grafik|bagan|diagram)\b/i.test(m[1]) ? 'gambar' : (paksa || 'gambar')) : (paksa || 'gambar');
       if (G.ak) ctxBab.ket.push({ id, jenis, teks: t, label: m ? m[1] : '', judul: DX.judulRingkas(m ? pk.judul_pendek : t, 95) });
       const n = { id, text: m ? [{ text: m[1] + ' ', bold: true }, { text: m[2] }] : t, style: 'caption', margin: jenis === 'tabel' ? [10, 6, 10, 3] : [10, 2, 10, 8] };
       if (jenis === 'tabel') n.headlineLevel = 2; return n;
@@ -354,16 +354,24 @@
       if (b.t === 'kutipan') { out.push(kunci({ text: T.runsPdf(b.runs, ctxBab), style: 'kutipan', margin: [22, 3, 22, 6] }, i, 'p')); awal = true; continue; }
       if (b.t === 'pemisah') { out.push(kunci(T.ornamen(lebarIsi, G), i, 'lain')); awal = true; continue; }
       if (b.t === 'penulis_bab' || b.t === 'afiliasi') { out.push(kunci({ text: teks(b.runs), alignment: 'center', italics: b.t === 'afiliasi', fontSize: 9 }, i, 'lain')); continue; }
-      if (b.t === 'caption') { const n = nodeKet(b, i); out.push(kunci(n, i, n.headlineLevel ? 'cap' : 'p')); awal = true; continue; }
+      if (b.t === 'caption') {
+        // keterangan tepat di atas tabel = keterangan tabel (walau tanpa label "Tabel"); keterangan gambar di ATAS
+        // gambar (gambar tanpa keterangan di bawahnya) disatukan dengan gambarnya agar tidak terpisah halaman
+        const nb = blok[i + 1]; const n = nodeKet(b, i, nb && nb.t === 'tabel' ? 'tabel' : nb && nb.t === 'gambar' ? 'gambar' : null);
+        if (!n.headlineLevel && nb && nb.t === 'gambar' && !(blok[i + 2] && blok[i + 2].t === 'caption')) { n.margin = [10, 6, 10, 3]; capAtas = n; continue; }
+        out.push(kunci(n, i, n.headlineLevel ? 'cap' : 'p')); awal = true; continue;
+      }
       if (b.t === 'gambar') {
         const g = ctxBab.gambar && ctxBab.gambar[b.rid]; const siap = g ? await T.gambarSiap(g.data, opsi.maks_px_gambar, opsi.kualitas_gambar) : null;
-        if (!siap) { out.push(kunci({ text: '[Gambar tidak dapat ditampilkan: ganti dengan PNG/JPG]', italics: true, color: '#b33', alignment: 'center', margin: [0, 4, 0, 4] }, i, 'lain')); continue; }
+        const atas = capAtas; capAtas = null;
+        if (!siap) { if (atas) out.push(kunci(atas, i - 1, 'p')); out.push(kunci({ text: '[Gambar tidak dapat ditampilkan: ganti dengan PNG/JPG]', italics: true, color: '#b33', alignment: 'center', margin: [0, 4, 0, 4] }, i, 'lain')); continue; }
         let w = b.cx ? b.cx / 914400 * 72 : siap.w * 0.75; let h = b.cy ? b.cy / 914400 * 72 : siap.h * 0.75;
         const skala = Math.min(1, lebarIsi / w, (opsi.tinggi_maks_gambar || 380) / h); w *= skala; h *= skala;
         const d = putusan[`${ctxBab.idBab}:${i}`]; if (d && d.skala) { w *= d.skala; h *= d.skala; }
         const img = { image: siap.data, width: w, height: h, alignment: 'center', margin: [0, 6, 0, 2] };
         // gambar dan keterangannya (di bawah) tidak boleh terpisah halaman
         const nx = blok[i + 1]; let node;
+        if (atas) { node = { stack: [atas, img], unbreakable: true }; node._cap = atas; node._img = img; out.push(kunci(node, i, 'fig')); awal = true; continue; }
         if (nx && nx.t === 'caption' && !/^tabel/i.test(teks(nx.runs).trim())) { const cap = nodeKet(nx, i + 1); node = { stack: [img, cap], unbreakable: true }; node._cap = cap; node._img = img; i++; } else { node = { stack: [img], unbreakable: true }; node._img = img; }
         out.push(kunci(node, i - (node._cap ? 1 : 0), 'fig'));
         awal = true; continue;
@@ -448,6 +456,7 @@
     const jalan = (v, maks, tebal, miring) => { if (Array.isArray(v)) v.forEach((x, k) => { if (typeof x === 'string') v[k] = ganti(x, tebal, miring, maks); else jalan(x, maks, tebal, miring); }); else if (v && typeof v === 'object') { const tb = v.bold != null ? v.bold : tebal; const mr = v.italics != null ? v.italics : miring; if (typeof v.text === 'string') v.text = ganti(v.text, tb, mr, maks); else jalan(v.text, maks, tb, mr); } };
     body.forEach((r) => { let k = 0; r.forEach((c) => { const sp = (c && c.colSpan) || 1; if (c && c.text != null && k < widths.length) { const maks = widths.slice(k, k + sp).reduce((a, x) => a + x, 0) + (sp - 1) * 8.3 - 0.5; if (typeof c.text === 'string') c.text = ganti(c.text, !!c.bold, false, maks); else jalan(c.text, maks, !!c.bold, false); } k += 1; }); });
   };
+  T.TINGGI_BARIS_PECAH = 120; // pt: baris tabel setinggi ini (± 10 baris teks) boleh terpotong di pergantian halaman
   T.tabelPdf = (b, ctxBab, lebarIsi, G) => {
     const kolom = Math.max(1, ...b.baris.map((r) => r.reduce((n, c) => n + (c.colspan || 1), 0)));
     const peta = T.gabungTabel(b);
@@ -468,10 +477,22 @@
     const lk = T.lebarKolomTabel(body, kolom, lebarIsi, gaya.font, gaya.fontSize || 8.6);
     if (!lk.muat) T.penggalSel(body, lk.widths, gaya.font, lk.fontSize);
     const hr = b.kepala && body.length > 1 ? 1 : 0;
-    // tabel baru dimulai bila judul kolom + minimal 2 baris isi muat; judul kolom diulang di tiap halaman
-    const node = { table: { headerRows: hr, keepWithHeaderRows: Math.min(2, Math.max(0, body.length - hr)), widths: lk.widths, body, dontBreakRows: true }, style: 'tabel', margin: [0, 2, 0, 8], layout: { hLineWidth: (i, n) => (i === 0 || i === n.table.body.length || i === (n.table.headerRows || 0) ? 0.8 : 0.3), vLineWidth: () => 0.3, hLineColor: () => '#555', vLineColor: () => '#bbb', paddingLeft: () => 4, paddingRight: () => 4, paddingTop: () => 2.5, paddingBottom: () => 2.5 } };
+    // perkiraan tinggi tiap baris (pt): baris yang tinggi boleh terpotong di pergantian halaman (judul kolom diulang)
+    // supaya tabel tidak melompat utuh ke halaman berikutnya dan meninggalkan halaman yang hampir kosong
+    const fs = lk.fontSize; const lhT = lk.fontSize !== gaya.fontSize ? 1.12 : (gaya.lineHeight || 1.15);
+    const tinggiBaris = body.map((r) => {
+      let maks = 0; let k = 0;
+      r.forEach((c) => { const sp = (c && c.colSpan) || 1; if (c && c.text != null && k < lk.widths.length && !(c.rowSpan > 1)) { const lebar = lk.widths.slice(k, k + sp).reduce((a, x) => a + x, 0) + (sp - 1) * 8.3; const n = teksNode(c.text).split('\n').reduce((a, l) => a + Math.max(1, Math.ceil(lebarTeks(l, gaya.font, fs, !!c.bold) * 1.05 / Math.max(10, lebar))), 0); maks = Math.max(maks, n); } k += 1; });
+      return maks * fs * lhT * 1.3 + 5;
+    });
+    const tinggi = tinggiBaris.slice(hr).some((t) => t > T.TINGGI_BARIS_PECAH);
+    // keterangan tabel + judul kolom + baris isi pertama selalu bersama; judul kolom diulang di tiap halaman
+    // baris isi pertama yang sangat tinggi tidak "dikunci" bersama judul kolom (blok tak terpecah setinggi itu bisa
+    // melompat ke halaman berikutnya atau bahkan melewati batas bawah halaman); cukup judul kolom + awal baris pertama
+    const keep = body.length > hr && hr && tinggiBaris[hr] + tinggiBaris[0] <= T.TINGGI_BARIS_PECAH * 1.6 ? 1 : 0;
+    const node = { table: { headerRows: hr, keepWithHeaderRows: keep, widths: lk.widths, body, dontBreakRows: !tinggi }, style: 'tabel', margin: [0, 2, 0, 8], layout: { hLineWidth: (i, n) => (i === 0 || i === n.table.body.length || i === (n.table.headerRows || 0) ? 0.8 : 0.3), vLineWidth: () => 0.3, hLineColor: () => '#555', vLineColor: () => '#bbb', paddingLeft: () => 4, paddingRight: () => 4, paddingTop: () => 2.5, paddingBottom: () => 2.5 } };
     if (lk.fontSize !== gaya.fontSize) { node.fontSize = lk.fontSize; node.lineHeight = 1.12; }
-    return node;
+    node._tinggiBaris = tinggiBaris; return node;
   };
   T.ornamen = (lebar) => { const c = lebar / 2; return { canvas: [{ type: 'line', x1: c - 34, y1: 5, x2: c - 7, y2: 5, lineWidth: 0.5, lineColor: '#888' }, { type: 'polyline', closePath: true, points: [{ x: c, y: 1 }, { x: c + 4, y: 5 }, { x: c, y: 9 }, { x: c - 4, y: 5 }], color: '#888' }, { type: 'line', x1: c + 7, y1: 5, x2: c + 34, y2: 5, lineWidth: 0.5, lineColor: '#888' }], margin: [0, 8, 0, 8] }; };
   const garisBawah = (lebar, warna) => ({ canvas: [{ type: 'line', x1: lebar / 2 - 22, y1: 0, x2: lebar / 2 + 22, y2: 0, lineWidth: 1.2, lineColor: warna || '#888' }], margin: [0, 6, 0, 18] });
@@ -500,7 +521,10 @@
       if (n._j === 'fig') return akhir;
       if (n._j !== 'tab' && n._j !== 'kotak') return ps[0].pageNumber;
       const per = new Map(); ps.forEach((q) => { if (!per.has(q.pageNumber)) per.set(q.pageNumber, new Set()); per.get(q.pageNumber).add(Math.round(q.top)); });
-      for (const [pg, tops] of per) if (tops.size >= 2 || pg === akhir) return pg;
+      // tabel yang barisnya boleh terpotong mencatat posisi per baris teks, sedangkan judul kolom (blok tak terpecah)
+      // satu posisi saja: judul kolom + minimal 2 baris teks isi, bukan judul kolom dengan secuil baris pertama
+      const t = n._j === 'tab' && n.table; const min = t && !t.dontBreakRows && t.headerRows && !t.keepWithHeaderRows ? 3 : 2;
+      for (const [pg, tops] of per) if (tops.size >= min || pg === akhir) return pg;
       return akhir;
     };
     T._halMulai = halMulai;
@@ -516,6 +540,18 @@
       if (target === (kini || node)) return true;
       target.pageBreak = 'before'; return 'ulang';
     };
+    // tabel yang melompat utuh ke halaman berikutnya padahal halaman ini masih lapang (≥ 30% tinggi halaman):
+    // baris boleh terpotong (judul kolom diulang), lalu bila perlu baris isi pertama pun boleh terpotong,
+    // sehingga tabel mulai tepat sesudah keterangan/teks sebelumnya. Mengembalikan 'ulang' atau false.
+    const longgarkan = (tab, pv) => {
+      if (!tab || tab._j !== 'tab' || !tab.table || !pv || !pv.positions || !pv.positions.length) return false;
+      const pl = pv.positions[pv.positions.length - 1]; const lh = lhDari(pv.positions) || lhBelajar;
+      const ruang = batas(pl) - (pl.top + lh) - margin(pv)[3]; if (ruang < pl.pageInnerHeight * 0.3) return false;
+      const t = tab.table; let k;
+      if (t.dontBreakRows) k = Math.min(1, t.keepWithHeaderRows || 0); else if ((t.keepWithHeaderRows || 0) > 0 && t.headerRows) k = 0; else return false;
+      t.dontBreakRows = false; t.keepWithHeaderRows = Math.min(t.keepWithHeaderRows || 0, k);
+      catatPutusan(tab, { longgar: k }, pl.pageNumber); tab.pageBreakCalculated = false; return 'ulang';
+    };
     const f = (ni, a1, a2, a3, daftar, idx) => {
       const node = ni._node; const pos = ni.positions;
       if (!node || !node._j || !daftar || !pos || !pos.length || o.mati) return false;
@@ -524,6 +560,9 @@
       // judul subbab dan keterangan tabel
       if (node._j === 'h' || node._j === 'cap') {
         const u = pos[pos.length - 1].pageNumber;
+        // keterangan/judul yang langsung diikuti tabel: tabel dimulai di halaman yang sama bila masih ada ruang
+        const nt = berikut(daftar, idx);
+        if (nt && nt._j === 'tab' && nt.positions && nt.positions.length && pos[0].pageNumber === u && halMulai(nt) > u) { const r = longgarkan(nt, node); if (r) return r; }
         if (pos[0].verticalRatio < 0.02) return false;
         if (pos[0].pageNumber !== u) return pindah(daftar, idx, node, 'judul terpotong');
         const nx = berikut(daftar, idx); if (!nx || !nx.positions.length) return false;
@@ -558,6 +597,17 @@
         }
         if (pv._j === 'h') return pindah(daftar, daftar.indexOf(pv), pv, 'judul subbab', node);
         return false;
+      }
+      // tabel sesudah paragraf/teks lain yang melompat ke halaman berikutnya dan meninggalkan ruang kosong besar
+      if (node._j === 'tab') {
+        const pv = sebelum(daftar, idx); if (!pv || !pv.positions || !pv.positions.length) return false;
+        const pl = pv.positions[pv.positions.length - 1]; const u0 = pos[0].pageNumber;
+        if (halMulai(node) <= u0 || pos[0].verticalRatio < 0.02) return false;
+        const r = longgarkan(node, pv); if (r) return r;
+        // tinggal judul kolom dan secuil baris pertama di dasar halaman: tabel (beserta keterangannya) pindah utuh
+        if (pl.pageNumber !== u0 || !pos.some((q) => q.pageNumber === u0)) return false;
+        if (pv._j === 'cap' || pv._j === 'h') return pv.positions[0].verticalRatio < 0.02 ? false : pindah(daftar, daftar.indexOf(pv), pv, pv._j === 'cap' ? 'keterangan tabel' : 'judul subbab', node);
+        catatPutusan(node, { putus: true, alasan: 'awal tabel' }, u0); return true;
       }
       // kotak panjang yang terpotong: minimal 2 baris di halaman pertama
       if (node._j === 'kotak') {
@@ -829,7 +879,7 @@
     const out = [];
     Object.values(putusan || {}).forEach((d) => {
       if (!d._hal) return; const dasar = d._rel ? pos[d._sek] : 1; if (!dasar) return; const abs = (d._rel ? dasar + d._hal - 1 : d._hal) + (d.putus ? 1 : 0);
-      const jenis = d.putus ? (d.alasan === 'baris yatim' || d.alasan === 'baris janda' ? 'paragraf pindah utuh agar tidak ada satu baris sendirian' : `${d.alasan || 'judul subbab'} pindah ke halaman berikutnya bersama teks sesudahnya`) : d.janda ? 'jarak antarparagraf dilonggarkan sedikit agar baris terakhir paragraf tidak sendirian' : d.skala ? `gambar diperkecil menjadi ${Math.round(d.skala * 100)}% agar muat` : d.geser ? 'gambar dipindah sesudah paragraf berikutnya agar tidak ada ruang kosong' : '';
+      const jenis = d.putus ? (d.alasan === 'baris yatim' || d.alasan === 'baris janda' ? 'paragraf pindah utuh agar tidak ada satu baris sendirian' : `${d.alasan || 'judul subbab'} pindah ke halaman berikutnya bersama teks sesudahnya`) : d.janda ? 'jarak antarparagraf dilonggarkan sedikit agar baris terakhir paragraf tidak sendirian' : d.skala ? `gambar diperkecil menjadi ${Math.round(d.skala * 100)}% agar muat` : d.geser ? 'gambar dipindah sesudah paragraf berikutnya agar tidak ada ruang kosong' : d.longgar != null ? 'baris tabel boleh terpotong di pergantian halaman agar tabel mulai tepat sesudah keterangannya' : '';
       if (jenis) out.push({ hal: abs >= awalArab ? abs - awalArab + 1 : PB.romawi(abs), urut: abs, jenis });
     });
     return out.sort((a, b) => a.urut - b.urut).map((x) => ({ hal: x.hal, jenis: x.jenis }));
