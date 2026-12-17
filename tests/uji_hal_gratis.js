@@ -19,7 +19,7 @@ const it = S.set.layanan.items.find((x) => x.id === 'terbit_akademik');
 cek('paket akademik: 200 halaman, Rp75.000 per 50 halaman', it.hal_termasuk === 200 && it.tambah_harga === 75000 && it.tambah_blok === 50);
 
 const p = PB.proyekBaru({ id: 'bc', judul: 'Blockchain', jenis: 'buku_ajar', penulis: [] }); p.layanan = { id: 'terbit_akademik', promo: true, promo_persen: 30, promo_nama: 'Program Perintis' };
-p.layout = { halaman_total: 484 }; S.pk = p; S.proyek.push(p);
+p.naskah = { nama_file: "naskah.docx", model: { statistik: { kata: 484 * 300, halaman_word: 484 } } }; S.pk = p; S.proyek.push(p);
 const paketPromo = L.hargaPromo(449000, { persen: 30, bulat: 1000 }); const lebih = Math.ceil((484 - 200) / 50) * 75000;
 let u = B.usulanLayanan(p, S.set); const bt = u.baris.find((b) => /_t$/.test(b.item_id));
 cek('tanpa centang: baris tambahan halaman ditagih (6 × Rp75.000)', bt && bt.qty === 6 && B.total(u) === paketPromo + lebih && !u.diskon_label, B.total(u));
@@ -34,10 +34,10 @@ cek('label potongan merinci promo klien pertama', u.diskon_label === 'Potongan P
 cek('catatan invoice menyebut kelebihan halaman digratiskan', /Kelebihan halaman digratiskan \(Promo klien pertama\)/.test(u.catatan));
 
 // proyek lain tetap bayar
-const q = PB.proyekBaru({ id: 'lain', judul: 'Lain', jenis: 'buku_ajar', penulis: [] }); q.layanan = { id: 'terbit_akademik' }; q.layout = { halaman_total: 484 };
+const q = PB.proyekBaru({ id: 'lain', judul: 'Lain', jenis: 'buku_ajar', penulis: [] }); q.layanan = { id: 'terbit_akademik' }; q.naskah = { nama_file: "naskah.docx", model: { statistik: { kata: 484 * 300, halaman_word: 484 } } };
 cek('proyek lain tetap membayar kelebihan halaman', B.total(B.usulanLayanan(q, S.set)) === 449000 + lebih);
 // halaman di bawah batas: tidak ada baris dan tidak ada potongan
-const r = PB.proyekBaru({ id: 'tipis', judul: 'Tipis', jenis: 'buku_ajar', penulis: [] }); r.layanan = { id: 'terbit_akademik', tambahan_hal_gratis: true }; r.layout = { halaman_total: 180 };
+const r = PB.proyekBaru({ id: 'tipis', judul: 'Tipis', jenis: 'buku_ajar', penulis: [] }); r.layanan = { id: 'terbit_akademik', tambahan_hal_gratis: true }; r.naskah = { nama_file: "naskah.docx", model: { statistik: { kata: 180 * 300, halaman_word: 180 } } };
 const ur = B.usulanLayanan(r, S.set); cek('di bawah 200 halaman: tanpa potongan tambahan', ur.diskon === 0 && !ur.diskon_label && ur.baris.length === 1);
 
 (async () => {

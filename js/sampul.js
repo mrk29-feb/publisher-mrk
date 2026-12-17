@@ -41,7 +41,10 @@
     const bid = lini.id === 'novel' ? null : D.BIDANG.find((b) => b.id === p.bidang);
     const dasar = bid ? { nama: 'Palet bidang ' + bid.nama, palet: bid.palet } : { nama: 'Palet lini ' + lini.nama, palet: [lini.sampul.warna, lini.sampul.warna2, '#f4f1ea', '#93a8ac'] };
     const jauh = (a, b) => { const x = keRgb(a), y = keRgb(b); return Math.hypot(x[0] - y[0], x[1] - y[1], x[2] - y[2]) > 40; };
-    return [dasar].concat(D.PALET_SAMPUL.filter((q) => jauh(q.palet[0], dasar.palet[0])));
+    // palet dari tema naskah lebih dulu, lalu palet bidang/lini, lalu pustaka palet
+    const tema = ((p.sampul && p.sampul.palet_tema && p.sampul.palet_tema.daftar) || []).map((d) => ({ nama: d.nama, palet: d.palet, suasana: 'Tema naskah' }));
+    const awal = tema.concat([dasar]).filter((d, i, a) => a.findIndex((x) => !jauh(x.palet[0], d.palet[0])) === i);
+    return awal.concat(D.PALET_SAMPUL.filter((q) => awal.every((d) => jauh(q.palet[0], d.palet[0]))));
   };
   // tiga usulan palet dari warna artwork (k-means sederhana pada piksel yang diperkecil)
   S.paletDariGambar = async (src) => {
@@ -60,7 +63,9 @@
       { nama: 'Dari artwork: terang & lembut', palet: [hex(terang(banyak)), hex(gelap(aksen.q, 0.8)), hex(gelap(dasar, 0.8)), hex(kedua)] }
     ];
   };
-  S.palet = (p, lini) => { const sp = p.sampul || {}; if (sp.palet && sp.palet.length) return sp.palet; const bid = (lini.id === 'novel' ? null : D.BIDANG.find((b) => b.id === p.bidang)); return bid ? bid.palet : [lini.sampul.warna, lini.sampul.warna2, '#f4f1ea', '#93a8ac']; };
+  // palet tema naskah dipakai sebagai bawaan bila belum ada palet pilihan (proyek lama yang sudah punya artwork tetap memakai palet bidang)
+  S.paletTemaAktif = (p) => { const sp = p.sampul || {}; return sp.palet_tema_pakai && sp.palet_tema && sp.palet_tema.palet && sp.palet_tema.palet.length ? sp.palet_tema : null; };
+  S.palet = (p, lini) => { const sp = p.sampul || {}; if (sp.palet && sp.palet.length) return sp.palet; const pt = S.paletTemaAktif(p); if (pt) return pt.palet; const bid = (lini.id === 'novel' ? null : D.BIDANG.find((b) => b.id === p.bidang)); return bid ? bid.palet : [lini.sampul.warna, lini.sampul.warna2, '#f4f1ea', '#93a8ac']; };
   S.teksSampul = (p, kamus, lini) => {
     const t = (p.sampul && p.sampul.teks) || {};
     // nama: daftar per orang. Byline manual dipisah dengan titik koma (;) atau baris baru.
@@ -336,7 +341,8 @@
     const { lini } = ctxData; o = Object.assign({}, (p.sampul && p.sampul.prompt_opsi) || {}, o || {});
     const novel = lini.id === 'novel'; const gaya = (p.sampul && p.sampul.gaya) || lini.sampul.gaya || (novel ? 'ilustrasi' : 'pita');
     const bid = D.BIDANG.find((b) => b.id === p.bidang) || D.BIDANG[D.BIDANG.length - 1]; const gen = D.GENRE_NOVEL.find((g) => g.id === p.genre);
-    const pal = S.palet(p, lini); const r = S.rasio(lini);
+    const pal = S.palet(p, lini); const r = S.rasio(lini); const sp0 = p.sampul || {};
+    const tema = sp0.palet_tema || null; const namaPal = String((sp0.palet && sp0.palet.length ? sp0.palet_nama : S.paletTemaAktif(p) ? tema.nama : '') || '').replace(/^Tema naskah:\s*/, '');
     const lebarPx = 1600, tinggiPx = Math.round(1600 * (gaya === 'pita' ? 0.55 * r : r));
     const ringkas = String(o.inti || p.metadata.sinopsis || '').replace(/\s+/g, ' ').split(/(?<=[.!?])\s/).slice(0, 2).join(' ');
     const baris = [
@@ -344,11 +350,12 @@
       `Ukuran: ${lebarPx} × ${tinggiPx} piksel (rasio ${(tinggiPx / lebarPx).toFixed(2)} : 1, ${tinggiPx > lebarPx ? 'potret' : 'melebar'}).`,
       `Judul buku (hanya sebagai konteks, jangan ditulis): "${p.judul || ''}"${p.subjudul ? ` — ${p.subjudul}` : ''}.`,
       ringkas ? `Inti isi: ${ringkas}` : '',
-      novel ? `Genre: ${gen ? gen.nama : 'fiksi'}. Suasana: ${o.suasana || 'hangat, emosional, sinematik'}. ${o.adegan ? 'Adegan/simbol utama: ' + o.adegan + '.' : 'Gunakan satu simbol kuat dari cerita, bukan potret wajah tokoh secara detail.'}`
-        : `Bidang ilmu: ${bid.nama}. Motif konseptual (metafora visual, bukan ilustrasi literal): ${o.motif || bid.motif[0]}. Kesan: profesional, akademis, tenang, kredibel; bukan gaya iklan atau kartun.`,
+      novel ? `Genre: ${gen ? gen.nama : 'fiksi'}. Suasana: ${o.suasana || (tema && tema.suasana) || 'hangat, emosional, sinematik'}. ${o.adegan ? 'Adegan/simbol utama: ' + o.adegan + '.' : 'Gunakan satu simbol kuat dari cerita, bukan potret wajah tokoh secara detail.'}`
+        : `Bidang ilmu: ${bid.nama}. Motif konseptual (metafora visual, bukan ilustrasi literal): ${o.motif || (tema && tema.motif) || bid.motif[0]}. Kesan: profesional, akademis, tenang, kredibel; bukan gaya iklan atau kartun.`,
       `Gaya visual: ${o.gaya_art || D.GAYA_ARTWORK[0]}.`,
       o.cahaya ? `Pencahayaan: ${o.cahaya}.` : '', o.sudut ? `Sudut pandang: ${o.sudut}.` : '',
-      `Palet warna utama: ${pal.join(', ')}${novel ? '' : ' (warna latar sampul ' + pal[0] + ')'}.`,
+      tema && tema.tema && tema.tema.length ? `Tema yang paling menonjol di naskah: ${tema.tema.join(', ')}.` : '',
+      `Palet warna utama: ${pal.join(', ')}${namaPal ? ` (${namaPal})` : ''}${novel ? '' : ' (warna latar sampul ' + pal[0] + ')'}. Jadikan warna-warna ini warna dominan; jangan menggantinya dengan kombinasi biru tua dan emas bila warna itu tidak ada di palet.`,
       `Komposisi: ${S.KOMPOSISI[gaya] || S.KOMPOSISI.ilustrasi}`,
       'Larangan: tidak ada teks atau huruf dalam bentuk apa pun, tidak ada logo/merek, tidak ada wajah orang terkenal, tidak ada bingkai atau mockup buku, tidak ada tanda air.',
       o.tambahan ? `Catatan tambahan: ${o.tambahan}` : ''

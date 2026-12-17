@@ -5,7 +5,7 @@ const PB = globalThis.PB, B = globalThis.PBBisnis; let gagal = 0; const cek = (n
 const set = { harga: { items: PB.salin(globalThis.PB_DATA.HARGA_BAWAAN), riwayat: [] } };
 const pen = PB.penulisBaru({ id: 'pn1', nama: 'Ani', jenis_wp: 'op' }); const pen2 = PB.penulisBaru({ id: 'pn2', nama: 'Budi' }); const kamus = { pn1: pen, pn2: pen2 };
 const p = PB.proyekBaru({ id: 'bk1', judul: 'Manajemen', jenis: 'buku_referensi', penulis: [{ penulis_id: 'pn1', peran: 'penulis' }, { penulis_id: 'pn2', peran: 'penulis' }] });
-p.layout.halaman_total = 260; p.hki.pilih = true;
+p.naskah = { nama_file: "naskah.docx", model: { statistik: { kata: 80000, halaman_word: 260 } } }; p.hki.pilih = true;
 const usul = B.usulanBaris(p, set); console.log(usul.map((x) => `${x.item_id}×${x.qty}=${x.harga}`).join(', '));
 cek('usulan paket + tambahan 2 + hki', usul.length === 3 && usul[1].qty === 2);
 set.harga = B.ubahHarga(set.harga, 'paket_akademik', 800000); cek('riwayat harga', set.harga.riwayat.length === 1 && B.hargaItem(p, set, 'paket_akademik') === 800000);

@@ -20,22 +20,32 @@
   B.hargaItem = (p, set, id) => { const kh = p && p.keu && p.keu.harga_khusus && p.keu.harga_khusus[id]; if (kh != null && kh !== '') return n(kh); const it = B.harga(set).find((x) => x.id === id); return it ? n(it.harga) : 0; };
   B.namaItem = (set, id) => { const it = B.harga(set).find((x) => x.id === id); return it ? it.nama : id; };
   B.satuanItem = (set, id) => { const it = B.harga(set).find((x) => x.id === id); return it ? it.satuan : ''; };
-  B.estimasiHalaman = (p) => (p.layout && p.layout.halaman_total) || Math.ceil(((p.naskah && p.naskah.model && p.naskah.model.statistik && p.naskah.model.statistik.kata) || 0) / 300) + 12;
+  // Jumlah halaman naskah untuk tagihan: dari halaman yang disimpan Word di berkas naskah penulis (naskah asli, bukan hasil koreksi),
+  // atau perkiraan dari jumlah kata bila berkas tidak menyimpannya (mis. ekspor Google Docs). Jumlah halaman hasil layout tidak mengubah harga.
+  B.KATA_PER_HALAMAN = 350;
+  B.halamanNaskah = (p) => {
+    const nk = p && (p.naskah_asli || p.naskah); const st = (nk && nk.model && nk.model.statistik) || {}; const kata = Number(st.kata) || 0; const hw = Number(st.halaman_word) || 0;
+    // angka halaman Word yang jelas basi (mis. berkas buatan program menulis "1") diabaikan
+    if (hw > 0 && hw >= kata / 900) return { hal: hw, sumber: 'word', label: 'dari file Word naskah' };
+    if (kata > 0) return { hal: Math.max(1, Math.ceil(kata / B.KATA_PER_HALAMAN)), sumber: 'kata', label: `perkiraan dari jumlah kata (${kata.toLocaleString('id-ID')} kata)` };
+    return { hal: 0, sumber: '', label: '' };
+  };
+  B.estimasiHalaman = (p) => B.halamanNaskah(p).hal;
   // Baris invoice usulan dari proyek (bisa diubah sebelum disimpan)
   B.usulanBaris = (p, set, opsi) => {
     opsi = opsi || {}; const out = []; const baris = (id, qty, catatan) => out.push({ item_id: id, nama: B.namaItem(set, id), qty, satuan: B.satuanItem(set, id), harga: B.hargaItem(p, set, id), catatan: catatan || '' });
     if (PB.bookChapter(p)) { const bab = opsi.bab; baris('book_chapter_bab', 1, bab ? `Bab: ${bab.judul || '-'}` : ''); }
     else if (p.lini === 'novel') { if (p.keu.model !== 'kurasi') baris('novel_berbayar', 1); if (p.isbn && p.isbn.pakai) baris('isbn_novel', 1); }
-    else { baris('paket_akademik', 1); const hal = B.estimasiHalaman(p); if (hal > 200) baris('tambahan_50_hal', Math.ceil((hal - 200) / 50), `Perkiraan ${hal} halaman`); }
+    else { baris('paket_akademik', 1); const hal = B.estimasiHalaman(p); if (hal > 200) baris('tambahan_50_hal', Math.ceil((hal - 200) / 50), `Naskah ${hal} halaman (${B.halamanNaskah(p).label})`); }
     if (p.hki && p.hki.pilih && !PB.bookChapter(p)) baris('hki', 1);
     if (opsi.ekspres) baris('ekspres', 1);
     return out;
   };
   // ---------------- invoice dari layanan yang dipilih di proyek (p.layanan) ----------------
-  // Harga pasti: paket + tambahan per kelipatan halaman (dari jumlah halaman final hasil layout).
+  // Harga pasti: paket + tambahan per kelipatan halaman (dari jumlah halaman naskah yang dikirim penulis, lihat B.halamanNaskah).
   // Promo yang dikunci di proyek (p.layanan.promo + promo_persen) mengurangi harga paket (bukan tambahan halaman).
   B.layananProyek = (p, set) => { const id = p && p.layanan && p.layanan.id; return id && set.layanan ? set.layanan.items.find((x) => x.id === id) || null : null; };
-  B.halamanTagih = (p) => (p.layout && p.layout.halaman_total) || 0;
+  B.halamanTagih = (p) => B.halamanNaskah(p).hal;
   B.usulanLayanan = (p, set, opsi) => {
     opsi = opsi || {}; const it = B.layananProyek(p, set); if (!it) return null; const LY = root.PBLayanan; const id = LY ? LY.idHarga(it) : 'lw_' + it.id;
     const baris = []; let diskon = 0; let halGratis = 0; const pr = p.layanan || {}; const persen = pr.promo ? Number(pr.promo_persen) || 0 : 0; const bulat = Number(((set.layanan || {}).promo || {}).bulat) || 1000;
@@ -45,7 +55,7 @@
     else {
       tambah(id, it.nama, 1, it.satuan || 'judul', it.harga, '', it.promo !== false);
       const hal = B.halamanTagih(p); const batas = n(it.hal_termasuk); const blok = n(it.tambah_blok) || 50;
-      if (hal && batas && hal > batas && n(it.tambah_harga)) { const q = Math.ceil((hal - batas) / blok); tambah(id + '_t', `${it.nama}: tambahan ${blok} halaman`, q, `${blok} hlm`, it.tambah_harga, `Total ${hal} halaman (termasuk harga paket: ${batas} halaman)`, false);
+      if (hal && batas && hal > batas && n(it.tambah_harga)) { const q = Math.ceil((hal - batas) / blok); tambah(id + '_t', `${it.nama}: tambahan ${blok} halaman`, q, `${blok} hlm`, it.tambah_harga, `Naskah ${hal} halaman, ${B.halamanNaskah(p).label} (termasuk harga paket: ${batas} halaman)`, false);
         // kelebihan halaman bisa digratiskan per proyek (mis. klien pertama): baris tetap tampil dengan harga normal, lalu dipotong 100%
         if (pr.tambahan_hal_gratis) halGratis = q * n(it.tambah_harga); }
     }

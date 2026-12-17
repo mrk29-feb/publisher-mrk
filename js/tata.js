@@ -241,6 +241,21 @@
   const warnaLini = (G) => (G.warna || '#1f3a5f');
   const campurPutih = (hex, k) => { const m = /^#?([0-9a-f]{6})$/i.exec(String(hex || '')); if (!m) return '#f2f4f7'; const n = parseInt(m[1], 16); const c = [n >> 16, (n >> 8) & 255, n & 255].map((v) => Math.round(v + (255 - v) * k)); return '#' + c.map((v) => v.toString(16).padStart(2, '0')).join(''); };
   T.adalahKotak = (b) => !!(b && b.t === 'p' && (b.kotak || (DX && DX.awalanKotak && DX.awalanKotak(teks(b.runs)))));
+  // Paragraf catatan tabel/gambar: diawali Sumber/Source/Keterangan/Ket./Catatan/Note dan berada tepat di bawah tabel atau
+  // gambar (boleh sesudah keterangan gambar, atau sesudah catatan lain). Nilai: 'tabel' | 'gambar' | ''.
+  T.RE_CATATAN_TABEL = /^\s*[(*]?\s*(sumber(\s+data)?|source|keterangan|ket\.|catatan|note|notes)\s*[:.]/i;
+  T.catatanTabel = (blok, i) => {
+    const b = blok[i]; if (!b || b.t !== 'p' || b.kotak || !T.RE_CATATAN_TABEL.test(teks(b.runs)) || teks(b.runs).length > 600) return '';
+    for (let k = i - 1, n = 0; k >= 0 && n < 3; k--, n++) {
+      const x = blok[k]; if (!x) return '';
+      if (x.t === 'tabel') return 'tabel';
+      if (x.t === 'gambar') return 'gambar';
+      if (x.t === 'caption') { const y = blok[k - 1]; if (y && y.t === 'gambar') return 'gambar'; if (y && y.t === 'tabel') return 'tabel'; return ''; }
+      if (x.t === 'p' && T.RE_CATATAN_TABEL.test(teks(x.runs))) continue;
+      return '';
+    }
+    return '';
+  };
   T.blokPdf = async (blok, ctxBab, G, lebarIsi, opsi) => {
     const out = []; let awal = true; let daftar = null; const putusan = (opsi && opsi._putusan) || {};
     const hitung = ctxBab.nomorDaftar || (ctxBab.nomorDaftar = {}); // nomor daftar Word berlanjut antarparagraf (soal 1, 2, 3 meski diselingi opsi a–d)
@@ -280,6 +295,10 @@
         out.push(kunci(node, i, 'h')); awal = true; continue;
       }
       if (b.t === 'pustaka' || (dalamPustaka && b.t === 'p')) { const rp = T.runsPustaka(b.runs, ctxBab, G.pustaka.font, G.pustaka.fontSize, lebarIsi, lebarIsi - 14); out.push(kunci({ text: rp, style: 'pustaka', alignment: rp.manual ? 'left' : 'justify', margin: [14, 0, 0, 4], leadingIndent: -14 }, i, 'p')); continue; }
+      // "Sumber: …" / "Keterangan: …" tepat di bawah tabel atau gambar: catatan kecil bergaya tabel (rata kiri di bawah tabel,
+      // di tengah di bawah gambar), bukan paragraf isi
+      const ct = T.catatanTabel(blok, i);
+      if (ct) { out.push(kunci({ text: T.runsPdf(b.runs, ctxBab), style: 'tabel', fontSize: 7.8, lineHeight: 1.2, color: '#333', alignment: ct === 'gambar' ? 'center' : 'left', margin: ct === 'tabel' ? [0, -5, 0, 8] : [10, -6, 10, 8] }, i, 'lain')); awal = true; continue; }
       // kotak (callout): paragraf berawalan "Kotak Wawasan:", "Studi Kasus:", "Catatan:", atau berarsir/berbingkai di Word
       if (T.adalahKotak(b)) {
         const isiK = []; let k = i; let barisK = 0;
@@ -357,7 +376,7 @@
         awal = true; continue;
       }
       if (b.t === 'rumus') { out.push(kunci({ text: b.teks || '(rumus)', italics: true, alignment: 'center', margin: [0, 4, 0, 6], font: 'SourceSerif' }, i, 'lain')); continue; }
-      if (b.t === 'tabel') { out.push(kunci(T.tabelPdf(b, ctxBab, lebarIsi), i, 'tab')); awal = true; continue; }
+      if (b.t === 'tabel') { out.push(kunci(T.tabelPdf(b, ctxBab, lebarIsi, G), i, 'tab')); awal = true; continue; }
     }
     tutupDaftar();
     // gambar yang dipindah ke sesudah paragraf berikutnya (agar tidak menyisakan ruang kosong besar)
@@ -380,7 +399,56 @@
     }));
     return rows;
   };
-  T.tabelPdf = (b, ctxBab) => {
+  // Lebar kolom tabel PDF: selalu dipaskan ke lebar isi halaman, berapa pun jumlah kolom dan panjang isinya.
+  // Seperti tabel HTML: tiap kolom minimal selebar kata terpanjangnya (dan tidak terlalu sempit), sisa ruang dibagi menurut
+  // panjang isi kolom. Tabel 6 kolom ke atas memakai huruf lebih kecil (7,6 pt; 8 kolom ke atas 7 pt), dan bila kata
+  // terpanjang tetap tidak muat, huruf diperkecil sampai 7 pt (8 kolom ke atas 6,6 pt). Kata yang masih lebih lebar dari
+  // kolomnya dipenggal dengan tanda hubung (T.penggalSel). Lebar dalam pt tanpa padding sel (4 + 4) dan garis (0,3).
+  const teksNode = (v) => (v == null ? '' : typeof v === 'string' ? v : Array.isArray(v) ? v.map(teksNode).join('') : typeof v === 'object' ? teksNode(v.text) : String(v));
+  T.UKURAN_TABEL = (kolom, dasar) => (kolom >= 8 ? Math.min(dasar, 7) : kolom >= 6 ? Math.min(dasar, 7.6) : dasar);
+  T.lebarKolomTabel = (body, kolom, lebarIsi, font, dasar) => {
+    const W = Math.max(40, (lebarIsi || 320) - kolom * 8 - (kolom + 1) * 0.3 - 0.6);
+    const isi = Array(kolom).fill(0); const kata = Array(kolom).fill(0); // lebar pada huruf 1 pt
+    body.forEach((r) => r.forEach((c, k) => {
+      if (!c || k >= kolom || (c.colSpan || 1) > 1) return; const t = teksNode(c.text); if (!t.trim()) return; const tb = !!c.bold;
+      t.split('\n').forEach((l) => { isi[k] = Math.max(isi[k], lebarTeks(l.trim(), font, 1, tb)); });
+      t.split(/\s+/).forEach((w) => { if (w) kata[k] = Math.max(kata[k], lebarTeks(w, font, 1, tb) * 1.04); });
+    }));
+    const bagi = (uk) => {
+      const maks = isi.map((x) => Math.max(x * uk * 1.03, 6)); const jumlahMaks = maks.reduce((a, x) => a + x, 0);
+      if (jumlahMaks <= W) return { lebar: maks.map((x) => x + (W - jumlahMaks) * x / jumlahMaks), muat: true };
+      // kolom tidak lebih sempit dari kata terpanjangnya, dan (bila isinya panjang) tidak kurang dari separuh bagian rata
+      const min = maks.map((x, k) => Math.min(x + 1.5, Math.max(kata[k] * uk + 1.5, Math.min(x, W / kolom * 0.5))));
+      const jumlahMin = min.reduce((a, x) => a + x, 0);
+      // tidak muat: kolom berisi pendek (mis. "No") tetap utuh; hanya bagian kolom lebar di atas dasar yang diperkecil
+      if (jumlahMin > W) { const dasar = min.map((x) => Math.min(x, W / kolom * 0.6)); const jd = dasar.reduce((a, x) => a + x, 0); const sisa = min.map((x, k) => x - dasar[k]); const js = sisa.reduce((a, x) => a + x, 0) || 1; return { lebar: dasar.map((x, k) => x + sisa[k] * (W - jd) / js), muat: false }; }
+      const lebih = maks.map((x, k) => Math.max(0, x - min[k])); const jl = lebih.reduce((a, x) => a + x, 0) || 1;
+      return { lebar: min.map((x, k) => x + (W - jumlahMin) * lebih[k] / jl), muat: true };
+    };
+    const batas = kolom >= 8 ? 6.6 : kolom >= 6 ? 7 : 7.6;
+    let uk = T.UKURAN_TABEL(kolom, dasar); let h = bagi(uk);
+    while (!h.muat && uk > batas) { uk = Math.max(batas, Math.round((uk - 0.2) * 10) / 10); h = bagi(uk); }
+    return { widths: h.lebar.map((x) => Math.floor(x * 100) / 100), fontSize: uk, muat: h.muat };
+  };
+  // Pemenggalan kata yang lebih lebar dari kolomnya: dipotong di batas suku kata (sebelum konsonan+vokal) sejauh mungkin
+  // ke kanan, diberi tanda hubung dan spasi sehingga pdfmake memutus baris di sana. Hanya kata yang memang tidak mungkin
+  // muat satu baris yang dipenggal, jadi kedua potongan tidak pernah berada di baris yang sama.
+  const VOKAL = /[aiueoAIUEO]/;
+  T.penggalKata = (w, maks, ukur, dalam) => {
+    if (w.length < 6 || ukur(w) <= (dalam ? maks * 0.97 : maks)) return w; maks *= 0.97; // potongan diberi sedikit kelonggaran
+    let pos = -1;
+    for (let k = w.length - 3; k >= 2; k--) { if (!/[A-Za-z]/.test(w[k]) || !/[A-Za-z]/.test(w[k - 1])) { if (w[k - 1] === '-' || w[k - 1] === '/') { if (ukur(w.slice(0, k)) <= maks) { pos = k; break; } } continue; } const dg = /^(ng|ny|kh|sy)$/i; const awalSuku = !VOKAL.test(w[k]) && (VOKAL.test(w[k + 1] || '') || (dg.test(w.slice(k, k + 2)) && VOKAL.test(w[k + 2] || ''))) && !dg.test(w.slice(k - 1, k + 1)); if (awalSuku && ukur(w.slice(0, k) + '-') <= maks) { pos = k; break; } }
+    if (pos < 0) { pos = w.length - 1; while (pos > 2 && ukur(w.slice(0, pos) + '-') > maks) pos--; if (pos <= 2) return w; }
+    const kepala = /[-/]$/.test(w.slice(0, pos)) ? w.slice(0, pos) : w.slice(0, pos) + '-';
+    return kepala + ' ' + T.penggalKata(w.slice(pos), maks / 0.97, ukur, true);
+  };
+  T.penggalSel = (body, widths, font, ukuran) => {
+    if (T.ukur('a', font, ukuran) == null) return; // tanpa ukuran huruf sungguhan: pdfmake sendiri memecah kata (tanpa tanda hubung)
+    const ganti = (t, tebal, miring, maks) => String(t).replace(/\S{6,}/g, (w) => (/\d/.test(w) || !/[A-Za-z]{4}/.test(w) ? w : T.penggalKata(w, maks, (x) => lebarTeks(x, font, ukuran, tebal, miring))));
+    const jalan = (v, maks, tebal, miring) => { if (Array.isArray(v)) v.forEach((x, k) => { if (typeof x === 'string') v[k] = ganti(x, tebal, miring, maks); else jalan(x, maks, tebal, miring); }); else if (v && typeof v === 'object') { const tb = v.bold != null ? v.bold : tebal; const mr = v.italics != null ? v.italics : miring; if (typeof v.text === 'string') v.text = ganti(v.text, tb, mr, maks); else jalan(v.text, maks, tb, mr); } };
+    body.forEach((r) => { let k = 0; r.forEach((c) => { const sp = (c && c.colSpan) || 1; if (c && c.text != null && k < widths.length) { const maks = widths.slice(k, k + sp).reduce((a, x) => a + x, 0) + (sp - 1) * 8.3 - 0.5; if (typeof c.text === 'string') c.text = ganti(c.text, !!c.bold, false, maks); else jalan(c.text, maks, !!c.bold, false); } k += 1; }); });
+  };
+  T.tabelPdf = (b, ctxBab, lebarIsi, G) => {
     const kolom = Math.max(1, ...b.baris.map((r) => r.reduce((n, c) => n + (c.colspan || 1), 0)));
     const peta = T.gabungTabel(b);
     const body = b.baris.map((r, ri) => {
@@ -396,11 +464,14 @@
       while (baris.length < kolom) baris.push({ text: '' });
       return baris.slice(0, kolom);
     });
-    const panjang = Array.from({ length: kolom }, (_, k) => Math.max(1, ...body.map((r) => (r[k] && r[k].text ? JSON.stringify(r[k].text).length : 1))));
-    const widths = panjang.every((x) => x < 40) ? Array(kolom).fill('*') : panjang.map((x) => (x > 60 ? '*' : 'auto'));
+    const gaya = (G && G.tabel) || { font: 'SourceSans', fontSize: 8.6 };
+    const lk = T.lebarKolomTabel(body, kolom, lebarIsi, gaya.font, gaya.fontSize || 8.6);
+    if (!lk.muat) T.penggalSel(body, lk.widths, gaya.font, lk.fontSize);
     const hr = b.kepala && body.length > 1 ? 1 : 0;
     // tabel baru dimulai bila judul kolom + minimal 2 baris isi muat; judul kolom diulang di tiap halaman
-    return { table: { headerRows: hr, keepWithHeaderRows: Math.min(2, Math.max(0, body.length - hr)), widths, body, dontBreakRows: true }, style: 'tabel', margin: [0, 2, 0, 8], layout: { hLineWidth: (i, node) => (i === 0 || i === node.table.body.length || i === (node.table.headerRows || 0) ? 0.8 : 0.3), vLineWidth: () => 0.3, hLineColor: () => '#555', vLineColor: () => '#bbb', paddingLeft: () => 4, paddingRight: () => 4, paddingTop: () => 2.5, paddingBottom: () => 2.5 } };
+    const node = { table: { headerRows: hr, keepWithHeaderRows: Math.min(2, Math.max(0, body.length - hr)), widths: lk.widths, body, dontBreakRows: true }, style: 'tabel', margin: [0, 2, 0, 8], layout: { hLineWidth: (i, n) => (i === 0 || i === n.table.body.length || i === (n.table.headerRows || 0) ? 0.8 : 0.3), vLineWidth: () => 0.3, hLineColor: () => '#555', vLineColor: () => '#bbb', paddingLeft: () => 4, paddingRight: () => 4, paddingTop: () => 2.5, paddingBottom: () => 2.5 } };
+    if (lk.fontSize !== gaya.fontSize) { node.fontSize = lk.fontSize; node.lineHeight = 1.12; }
+    return node;
   };
   T.ornamen = (lebar) => { const c = lebar / 2; return { canvas: [{ type: 'line', x1: c - 34, y1: 5, x2: c - 7, y2: 5, lineWidth: 0.5, lineColor: '#888' }, { type: 'polyline', closePath: true, points: [{ x: c, y: 1 }, { x: c + 4, y: 5 }, { x: c, y: 9 }, { x: c - 4, y: 5 }], color: '#888' }, { type: 'line', x1: c + 7, y1: 5, x2: c + 34, y2: 5, lineWidth: 0.5, lineColor: '#888' }], margin: [0, 8, 0, 8] }; };
   const garisBawah = (lebar, warna) => ({ canvas: [{ type: 'line', x1: lebar / 2 - 22, y1: 0, x2: lebar / 2 + 22, y2: 0, lineWidth: 1.2, lineColor: warna || '#888' }], margin: [0, 6, 0, 18] });
@@ -853,7 +924,7 @@ h1{font-size:1.45em;text-align:center;margin:2em 0 .2em;font-weight:${ak ? 'bold
 .label{text-align:center;font-size:.75em;letter-spacing:.2em;color:#666;margin-top:2.5em;text-indent:0;}
 h2{font-size:1.1em;margin:1.4em 0 .4em;} h3{font-size:1em;font-style:italic;margin:1.2em 0 .3em;} h4{font-size:1em;margin:1em 0 .3em;}
 p{margin:0;text-indent:1.4em;text-align:justify;} p.awal,p.tengah,p.ket,p.pustaka,li p{text-indent:0;} p.tengah{text-align:center;}
-p.ket{text-align:center;font-size:.85em;margin:.4em 0 1em;} p.pustaka{padding-left:1.5em;text-indent:-1.5em;margin-bottom:.4em;text-align:left;}
+p.ket{text-align:center;font-size:.85em;margin:.4em 0 1em;} p.catatan-tabel{text-indent:0;text-align:left;font-family:sans-serif;font-size:.75em;color:#333;margin:-.6em 0 1em;} p.catatan-tabel.tengah{text-align:center;} p.pustaka{padding-left:1.5em;text-indent:-1.5em;margin-bottom:.4em;text-align:left;}
 blockquote{margin:.6em 1.5em;font-style:italic;} figure{margin:1em 0;text-align:center;} figure img{max-width:100%;height:auto;}
 .daftarkarya{text-align:center;margin-top:1em;} .karya{display:inline-block;width:42%;margin:0 3% 1.4em;vertical-align:top;text-align:center;} .karya.tunggal{width:70%;} .karya img{width:100%;height:auto;box-shadow:0 2px 6px rgba(0,0,0,.25);} .karya p{text-indent:0;text-align:center;} .karya .kj{font-weight:bold;margin-top:.5em;} .karya .kt{font-style:italic;font-size:.85em;color:#555;}
 p.penutupkarya{margin-top:1em;font-size:.9em;font-style:italic;}
@@ -894,6 +965,7 @@ aside.kotak{margin:1em 0;padding:.6em .9em;background:#eef1f5;border-left:4px so
       for (const b of blok) {
         if (b.t !== 'li') tutup();
         if (['h2', 'h3', 'h4'].includes(b.t)) { html += `<${b.t}>${runsHtml(b.runs, catat)}</${b.t}>`; awal = true; }
+        else if (b.t === 'p' && T.RE_CATATAN_TABEL.test(teks(b.runs)) && T.catatanTabel(blok, blok.indexOf(b))) html += `<p class="catatan-tabel${T.catatanTabel(blok, blok.indexOf(b)) === 'gambar' ? ' tengah' : ''}">${runsHtml(b.runs, catat)}</p>`;
         else if (b.t === 'p' && T.adalahKotak(b)) {
           // kotak wawasan/studi kasus: paragraf kotak berurutan menjadi satu kotak; label di awal ditebalkan
           if (sudahK.has(b)) continue; const isiK = []; let k = blok.indexOf(b);

@@ -104,7 +104,7 @@
     penilaian: (p) => [{ dok: 'penilaian', label: 'Lembar penilaian kelayakan' }, { wa: 'penilaian' }],
     penyuntingan: (p) => [{ wa: 'revisi' }],
     proofreading: (p) => [{ dok: 'proofreading', label: 'Laporan proofreading' }],
-    layout: (p) => [{ teks: 'Invoice dibuat otomatis dari layanan proyek saat tahap ini ditandai selesai (harga dari jumlah halaman final).' }, { wa: 'invoice' }],
+    layout: (p) => [{ teks: 'Invoice dibuat otomatis dari layanan proyek saat tahap ini ditandai selesai (harga dari jumlah halaman naskah yang dikirim penulis).' }, { wa: 'invoice' }],
     persetujuan: (p) => (PB.bookChapter(p) ? (p.bab_penulis || []).filter((b) => !['ditolak', 'abstrak'].includes(b.status)).map((b) => ({ dok: 'perjanjianBersama', data: { bab: b.id }, label: 'Perjanjian dan Persetujuan Penerbitan bab ' + (b.judul || '').slice(0, 30) })) : [{ dok: 'perjanjianBersama', label: 'Perjanjian dan Persetujuan Penerbitan (ditandatangani penerbit dan semua penulis)' }]).concat([{ dok: 'kendali', label: 'Lembar kendali editorial (editor dan penerbit)' }, { wa: 'persetujuan' }, { wa: 'bayar' }]),
     isbn: (p) => (p.isbn.pakai ? [{ wa: 'spkk' }, { teks: 'SPKK versi penulis → SPKK final (blok penerbit ditempel) → satu PDF lampiran → e-meterai: di tab ISBN & Terbit, langkah "Berkas".' }, { wa: 'isbn_diajukan' }, { wa: 'isbn_terbit' }] : []),
     terbit: (p) => [{ teks: 'Halaman buku dengan tombol beli bertingkat (Google Play → toko langsung → WhatsApp) setelah "Perbarui website".' }, { wa: 'terbit' }],

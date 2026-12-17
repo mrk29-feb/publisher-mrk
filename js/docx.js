@@ -41,6 +41,13 @@
   const MIME = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', bmp: 'image/bmp', svg: 'image/svg+xml', webp: 'image/webp' };
 
   // ---------------- BACA ----------------
+  // docProps/app.xml: jumlah halaman yang disimpan Word saat berkas terakhir disimpan, dan nama aplikasinya
+  X.infoApp = (appXml) => {
+    const o = {}; if (!appXml) return o;
+    const hal = parseInt(((String(appXml).match(/<(?:\w+:)?Pages>\s*(\d+)\s*</) || [])[1]) || '', 10); if (hal > 0) o.halaman_word = hal;
+    const apl = (String(appXml).match(/<(?:\w+:)?Application>([^<]*)</) || [])[1]; if (apl && apl.trim()) o.aplikasi = apl.trim().slice(0, 60);
+    return o;
+  };
   X.baca = async (berkas) => {
     const zip = await root.JSZip.loadAsync(berkas);
     const ambil = async (n) => { const f = zip.file(n); return f ? f.async('string') : null; };
@@ -221,6 +228,9 @@
     });
     // keterangan paragraf biasa "Tabel 1.1 ..." diubah menjadi caption
     blok.forEach((b, i) => { if (b.t === 'p' && X.miripKeterangan(b, [blok[i - 1], blok[i + 1]].some((x) => x && (x.t === 'gambar' || x.t === 'tabel')))) b.t = 'caption'; });
+    // Jumlah halaman yang disimpan Word sendiri (docProps/app.xml), dipakai untuk tagihan
+    const appXml = await ambil('docProps/app.xml');
+    Object.assign(stat, X.infoApp(appXml));
     return { blok, gambar, catatan, temuan, statistik: stat, dibaca: new Date().toISOString() };
   };
 

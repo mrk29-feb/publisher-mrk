@@ -310,7 +310,12 @@
           const pk = Array(kolom).fill(0);
           baris.forEach((r) => { let kk = 0; r.forEach((c) => { const sp = c.colspan || 1; if (!c.lanjut && sp === 1 && kk < kolom) { const t = (c.paragraf || []).map(teks).join(' '); pk[kk] = Math.max(pk[kk], ...t.split(/\s+/).map((w) => w.length)); } kk += sp; }); });
           const minPt = pk.reduce((a, n) => a + Math.max(3, n) * 4.6 + 8, 0);
-          if (kolom > 6 || minPt > lebarIsi) tambah('tabel_lebar', 'Tabel terlalu lebar untuk halaman ebook', 'peringatan', { lokasi: lok, kata: lab, saran: `${kolom} kolom, perkiraan lebar minimum ${mm(minPt)} mm, lebar isi halaman ${mm(lebarIsi)} mm`, konteks: k }, 'Tabel selebar ini menjadi sangat sempit atau terpotong di halaman. Pertimbangkan menukar baris dan kolom, memecah tabel, menyingkat isi sel, atau memindahkannya ke lampiran.');
+          if (kolom > 6 || minPt > lebarIsi) {
+            const sempit = kolom > 9 || minPt * 0.82 > lebarIsi * 1.35;
+            const isiT = { lokasi: lok, kata: lab, saran: `${kolom} kolom, perkiraan lebar minimum ${mm(minPt)} mm, lebar isi halaman ${mm(lebarIsi)} mm`, konteks: k };
+            if (sempit) tambah('tabel_lebar', 'Tabel sangat lebar, tetap sempit meski dipaskan otomatis', 'peringatan', isiT, 'Layout memaskan tabel ini ke lebar halaman dengan huruf lebih kecil dan memenggal kata panjang, tetapi isinya tetap rapat. Pertimbangkan menukar baris dan kolom, memecah tabel, menyingkat isi sel, atau memindahkannya ke lampiran.');
+            else tambah('tabel_lebar', 'Tabel lebar dipaskan otomatis ke halaman', 'info', isiT, 'Layout memaskan lebar kolom ke halaman, mengecilkan huruf tabel bila perlu, dan memenggal kata panjang. Cek sekilas di pratinjau layout.');
+          }
           const datar = baris.some((r) => r.some((c) => (c.colspan || 1) > 1)); const tegak = baris.some((r) => r.some((c) => c.lanjut));
           if (datar || tegak) tambah('sel_gabung', 'Tabel dengan sel gabungan', 'info', { lokasi: lok, kata: lab, saran: [tegak ? 'sel digabung ke bawah' : '', datar ? 'sel digabung ke samping' : ''].filter(Boolean).join(' dan '), konteks: k }, 'Sel gabungan disusun ulang otomatis di PDF dan EPUB. Tetap cek tabel ini di pratinjau layout, terutama bila tabelnya terpotong halaman.');
           if (x.gambar_sel) tambah('gambar_dalam_tabel', 'Gambar di dalam sel tabel tidak ikut tampil', 'peringatan', { lokasi: lok, kata: lab, saran: `${x.gambar_sel} gambar di dalam sel`, konteks: k }, 'Layout hanya membaca teks di dalam sel tabel. Pindahkan gambar ke luar tabel (dengan keterangan sendiri), atau ganti dengan teks.');
